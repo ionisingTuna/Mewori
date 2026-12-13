@@ -600,4 +600,13 @@
         <item quantity="other">Vor %1$d Jahren</item>
     </plurals>
     <string name="sticker_recent_title">Zuletzt verwendet</string>
+    <string name="settings_storage_section">Speicher &amp; Cache</string>
+    <string name="settings_storage_total">Lokale Medien gesamt</string>
+    <string name="settings_storage_photos_videos">Fotos &amp; Videos</string>
+    <string name="settings_storage_voice">Sprachnotizen</string>
+    <string name="settings_storage_alarm_sounds">Eigene Wecktöne</string>
+    <string name="settings_storage_temp_cache">Temporärer Cache</string>
+    <string name="settings_storage_clear_cache">Cache leeren</string>
+    <string name="settings_storage_cache_cleared">Temporärer Cache geleert.</string>
+    <string name="settings_storage_cache_empty">Cache ist bereits leer.</string>
 </resources>

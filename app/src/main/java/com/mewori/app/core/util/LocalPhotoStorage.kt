@@ -13,6 +13,16 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 
+data class LocalStorageSummary(
+    val photosAndVideosBytes: Long = 0L,
+    val voiceNotesBytes: Long = 0L,
+    val alarmSoundsBytes: Long = 0L,
+    val tempCacheBytes: Long = 0L,
+) {
+    val totalMediaBytes: Long
+        get() = photosAndVideosBytes + voiceNotesBytes + alarmSoundsBytes
+}
+
 object LocalPhotoStorage {
 
     private const val FOLDER_NAME = "page_images"
@@ -278,5 +288,48 @@ object LocalPhotoStorage {
             sampleSize *= 2
         }
         return sampleSize
+    }
+
+    fun inspectStorageUsage(context: Context): LocalStorageSummary {
+        val photosAndVideos = calculateDirectorySize(File(context.filesDir, FOLDER_NAME)) +
+            calculateDirectorySize(File(context.filesDir, NOTE_MEDIA_FOLDER))
+        val voiceNotes = calculateDirectorySize(File(context.filesDir, VOICE_FOLDER_NAME))
+        val alarmSounds = calculateDirectorySize(File(context.filesDir, ALARM_SOUNDS_FOLDER))
+        val cameraCache = calculateDirectorySize(File(context.cacheDir, CAMERA_CACHE_FOLDER))
+        val backupTempCache = backupTempEntries(context).sumOf { calculateDirectorySize(it) }
+        return LocalStorageSummary(
+            photosAndVideosBytes = photosAndVideos,
+            voiceNotesBytes = voiceNotes,
+            alarmSoundsBytes = alarmSounds,
+            tempCacheBytes = cameraCache + backupTempCache,
+        )
+    }
+
+    fun clearTemporaryCache(context: Context): Long {
+        var freedBytes = 0L
+        val cameraDir = File(context.cacheDir, CAMERA_CACHE_FOLDER)
+        if (cameraDir.exists()) {
+            freedBytes += calculateDirectorySize(cameraDir)
+            cameraDir.deleteRecursively()
+        }
+        backupTempEntries(context).forEach { entry ->
+            freedBytes += calculateDirectorySize(entry)
+            entry.deleteRecursively()
+        }
+        LocalBitmapCache.evictAll()
+        return freedBytes
+    }
+
+    internal fun calculateDirectorySize(dir: File): Long {
+        if (!dir.exists()) return 0L
+        if (dir.isFile) return dir.length().coerceAtLeast(0L)
+        return dir.listFiles()?.sumOf { calculateDirectorySize(it) } ?: 0L
+    }
+
+    private fun backupTempEntries(context: Context): List<File> {
+        val prefixes = listOf("mewori_export_", "mewori_restore_", "mewori_rollback_")
+        return context.cacheDir.listFiles { file ->
+            prefixes.any { prefix -> file.name.startsWith(prefix) }
+        }?.toList().orEmpty()
     }
 }

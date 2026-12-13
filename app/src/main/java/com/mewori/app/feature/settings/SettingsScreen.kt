@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.os.Build
 import android.os.CancellationSignal
+import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -66,6 +67,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -103,6 +105,8 @@ fun SettingsScreen(
 ) {
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
     val backupStatus by viewModel.backupStatus.collectAsStateWithLifecycle()
+    val storageSummary by viewModel.storageSummary.collectAsStateWithLifecycle()
+    val cacheClearStatus by viewModel.cacheClearStatus.collectAsStateWithLifecycle()
     val colors = MeworiThemeTokens.colors
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -180,6 +184,7 @@ fun SettingsScreen(
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     viewModel.onSyncSystemLanguage(effective)
                 }
+                viewModel.refreshStorageSummary()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -893,6 +898,63 @@ fun SettingsScreen(
                 }
             }
 
+            SettingsSectionCard(title = stringResource(id = R.string.settings_storage_section)) {
+                StorageUsageRow(
+                    label = stringResource(id = R.string.settings_storage_total),
+                    sizeText = Formatter.formatShortFileSize(context, storageSummary.totalMediaBytes),
+                    emphasize = true,
+                )
+                StorageUsageRow(
+                    label = stringResource(id = R.string.settings_storage_photos_videos),
+                    sizeText = Formatter.formatShortFileSize(context, storageSummary.photosAndVideosBytes),
+                )
+                StorageUsageRow(
+                    label = stringResource(id = R.string.settings_storage_voice),
+                    sizeText = Formatter.formatShortFileSize(context, storageSummary.voiceNotesBytes),
+                )
+                StorageUsageRow(
+                    label = stringResource(id = R.string.settings_storage_alarm_sounds),
+                    sizeText = Formatter.formatShortFileSize(context, storageSummary.alarmSoundsBytes),
+                )
+
+                HorizontalDivider(color = colors.paperLine)
+
+                StorageUsageRow(
+                    label = stringResource(id = R.string.settings_storage_temp_cache),
+                    sizeText = Formatter.formatShortFileSize(context, storageSummary.tempCacheBytes),
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedButton(
+                        onClick = { viewModel.onClearTemporaryCache() },
+                        shape = MaterialTheme.shapes.small,
+                        border = BorderStroke(1.dp, colors.sakuraPink),
+                    ) {
+                        Text(
+                            text = stringResource(id = R.string.settings_storage_clear_cache),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.sakuraDeep,
+                        )
+                    }
+                    val clearStatusText = when (cacheClearStatus) {
+                        CacheClearStatus.IDLE -> null
+                        CacheClearStatus.CLEARED -> stringResource(id = R.string.settings_storage_cache_cleared)
+                        CacheClearStatus.ALREADY_EMPTY -> stringResource(id = R.string.settings_storage_cache_empty)
+                    }
+                    if (clearStatusText != null) {
+                        Text(
+                            text = clearStatusText,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.sakuraDeep,
+                        )
+                    }
+                }
+            }
+
             SettingsSectionCard(title = stringResource(id = R.string.settings_about_section)) {
                 Text(
                     text = stringResource(
@@ -1090,5 +1152,41 @@ private fun StatusSettingRow(
                 Text(text = actionLabel, style = MaterialTheme.typography.labelMedium)
             }
         }
+    }
+}
+
+@Composable
+private fun StorageUsageRow(
+    label: String,
+    sizeText: String,
+    emphasize: Boolean = false,
+) {
+    val colors = MeworiThemeTokens.colors
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = if (emphasize) {
+                MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold)
+            } else {
+                MaterialTheme.typography.bodyMedium
+            },
+            color = if (emphasize) colors.inkPrimary else colors.inkSecondary,
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 12.dp),
+        )
+        Text(
+            text = sizeText,
+            style = if (emphasize) {
+                MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold)
+            } else {
+                MaterialTheme.typography.bodyMedium
+            },
+            color = if (emphasize) colors.sakuraDeep else colors.inkPrimary,
+        )
     }
 }

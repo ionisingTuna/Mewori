@@ -600,4 +600,13 @@
         <item quantity="other">%1$d years ago</item>
     </plurals>
     <string name="sticker_recent_title">Recent</string>
+    <string name="settings_storage_section">Storage &amp; Cache</string>
+    <string name="settings_storage_total">Total local media</string>
+    <string name="settings_storage_photos_videos">Photos &amp; videos</string>
+    <string name="settings_storage_voice">Voice notes</string>
+    <string name="settings_storage_alarm_sounds">Custom alarm sounds</string>
+    <string name="settings_storage_temp_cache">Temporary cache</string>
+    <string name="settings_storage_clear_cache">Clear Cache</string>
+    <string name="settings_storage_cache_cleared">Temporary cache cleared.</string>
+    <string name="settings_storage_cache_empty">Cache is already clean.</string>
 </resources>

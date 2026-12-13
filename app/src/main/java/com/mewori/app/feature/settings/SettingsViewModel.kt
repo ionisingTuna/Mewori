@@ -7,6 +7,8 @@ import androidx.lifecycle.viewModelScope
 import com.mewori.app.core.alarm.AlarmScheduler
 import com.mewori.app.core.util.AppLocaleManager
 import com.mewori.app.core.util.BackupManager
+import com.mewori.app.core.util.LocalPhotoStorage
+import com.mewori.app.core.util.LocalStorageSummary
 import com.mewori.app.data.local.datastore.AppColorTheme
 import com.mewori.app.data.local.datastore.AppLanguage
 import com.mewori.app.data.local.datastore.PageTurnStyle
@@ -19,6 +21,7 @@ import com.mewori.app.domain.model.PageTemplate
 import com.mewori.app.feature.widget.MeworiWidgetProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -26,6 +29,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 enum class BackupUiStatus {
@@ -34,6 +38,12 @@ enum class BackupUiStatus {
     EXPORT_SUCCESS,
     IMPORT_SUCCESS,
     FAILED,
+}
+
+enum class CacheClearStatus {
+    IDLE,
+    CLEARED,
+    ALREADY_EMPTY,
 }
 
 @HiltViewModel
@@ -53,6 +63,39 @@ class SettingsViewModel @Inject constructor(
 
     private val _backupStatus = MutableStateFlow(BackupUiStatus.IDLE)
     val backupStatus: StateFlow<BackupUiStatus> = _backupStatus.asStateFlow()
+
+    private val _storageSummary = MutableStateFlow(LocalStorageSummary())
+    val storageSummary: StateFlow<LocalStorageSummary> = _storageSummary.asStateFlow()
+
+    private val _cacheClearStatus = MutableStateFlow(CacheClearStatus.IDLE)
+    val cacheClearStatus: StateFlow<CacheClearStatus> = _cacheClearStatus.asStateFlow()
+
+    init {
+        refreshStorageSummary()
+    }
+
+    fun refreshStorageSummary() {
+        viewModelScope.launch {
+            _storageSummary.value = withContext(Dispatchers.IO) {
+                LocalPhotoStorage.inspectStorageUsage(appContext)
+            }
+        }
+    }
+
+    fun onClearTemporaryCache() {
+        viewModelScope.launch {
+            val (freedBytes, updatedSummary) = withContext(Dispatchers.IO) {
+                val freed = LocalPhotoStorage.clearTemporaryCache(appContext)
+                freed to LocalPhotoStorage.inspectStorageUsage(appContext)
+            }
+            _storageSummary.value = updatedSummary
+            _cacheClearStatus.value = if (freedBytes > 0L) {
+                CacheClearStatus.CLEARED
+            } else {
+                CacheClearStatus.ALREADY_EMPTY
+            }
+        }
+    }
 
     fun onThemeModeChange(mode: ThemeMode) {
         viewModelScope.launch {
@@ -194,6 +237,7 @@ class SettingsViewModel @Inject constructor(
             _backupStatus.value = BackupUiStatus.BUSY
             val ok = BackupManager.exportBackup(appContext, database, destinationUri)
             _backupStatus.value = if (ok) BackupUiStatus.EXPORT_SUCCESS else BackupUiStatus.FAILED
+            refreshStorageSummary()
         }
     }
 
@@ -202,6 +246,7 @@ class SettingsViewModel @Inject constructor(
             _backupStatus.value = BackupUiStatus.BUSY
             val result = BackupManager.importBackupWithResult(appContext, database, sourceUri, alarmScheduler)
             _backupStatus.value = if (result.success) BackupUiStatus.IMPORT_SUCCESS else BackupUiStatus.FAILED
+            refreshStorageSummary()
             if (result.requiresRestart) {
                 BackupManager.restartApp(appContext)
             } else if (result.success) {

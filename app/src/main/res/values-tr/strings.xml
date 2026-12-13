@@ -600,4 +600,13 @@
         <item quantity="other">%1$d yıl önce</item>
     </plurals>
     <string name="sticker_recent_title">Son Kullanılanlar</string>
+    <string name="settings_storage_section">Depolama ve Önbellek</string>
+    <string name="settings_storage_total">Toplam yerel medya</string>
+    <string name="settings_storage_photos_videos">Fotoğraflar ve videolar</string>
+    <string name="settings_storage_voice">Sesli notlar</string>
+    <string name="settings_storage_alarm_sounds">Özel alarm sesleri</string>
+    <string name="settings_storage_temp_cache">Geçici önbellek</string>
+    <string name="settings_storage_clear_cache">Önbelleği Temizle</string>
+    <string name="settings_storage_cache_cleared">Geçici önbellek temizlendi.</string>
+    <string name="settings_storage_cache_empty">Önbellek zaten temiz.</string>
 </resources>
