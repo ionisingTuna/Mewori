@@ -29,30 +29,73 @@ class AlarmSoundPreviewPlayer(
         val fallbackUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
 
+        val isFilePathLike = soundUriString != null &&
+            (soundUriString.startsWith("/") || soundUriString.startsWith("file://"))
+
+        if (isFilePathLike) {
+            val rawPath = if (soundUriString.startsWith("file://")) {
+                Uri.parse(soundUriString).path
+            } else {
+                soundUriString
+            }
+            val validFile = rawPath?.takeIf { path ->
+                File(path).let { file -> file.exists() && file.length() > 0L }
+            }
+            return if (validFile != null) {
+                startPlayback(
+                    localPath = validFile,
+                    targetUri = null,
+                    fallbackUri = fallbackUri,
+                    allowFallback = fallbackUri != null,
+                    onStopped = onStopped,
+                )
+            } else if (fallbackUri != null) {
+                startPlayback(
+                    localPath = null,
+                    targetUri = fallbackUri,
+                    fallbackUri = null,
+                    allowFallback = false,
+                    onStopped = onStopped,
+                )
+            } else {
+                false
+            }
+        }
+
+        val targetUri = soundUriString?.let { runCatching { Uri.parse(it) }.getOrNull() } ?: fallbackUri
+            ?: return false
+        val allowFallback = fallbackUri != null && targetUri != fallbackUri
+        return startPlayback(
+            localPath = null,
+            targetUri = targetUri,
+            fallbackUri = fallbackUri,
+            allowFallback = allowFallback,
+            onStopped = onStopped,
+        )
+    }
+
+    private fun startPlayback(
+        localPath: String?,
+        targetUri: Uri?,
+        fallbackUri: Uri?,
+        allowFallback: Boolean,
+        onStopped: () -> Unit,
+    ): Boolean {
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ALARM)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
-
-        val localPath = soundUriString?.let { raw ->
-            when {
-                raw.startsWith("/") -> raw
-                raw.startsWith("file://") -> Uri.parse(raw).path
-                else -> null
-            }
-        }?.takeIf { File(it).let { file -> file.exists() && file.length() > 0L } }
 
         val player = MediaPlayer()
         return try {
             player.setAudioAttributes(audioAttributes)
             if (localPath != null) {
                 player.setDataSource(localPath)
-            } else {
-                val targetUri = soundUriString?.let { Uri.parse(it) } ?: fallbackUri ?: run {
-                    player.release()
-                    return false
-                }
+            } else if (targetUri != null) {
                 player.setDataSource(appContext, targetUri)
+            } else {
+                player.release()
+                return false
             }
             player.isLooping = false
             onStoppedCallback = onStopped
@@ -67,11 +110,34 @@ class AlarmSoundPreviewPlayer(
                     }
                 }
             }
-            player.setOnCompletionListener {
-                stop()
+            player.setOnCompletionListener { mp ->
+                if (mediaPlayer === mp) {
+                    stop()
+                } else {
+                    runCatching { mp.release() }
+                }
             }
-            player.setOnErrorListener { _, _, _ ->
-                stop()
+            player.setOnErrorListener { mp, _, _ ->
+                if (mediaPlayer !== mp) {
+                    runCatching { mp.release() }
+                    return@setOnErrorListener true
+                }
+                if (allowFallback && fallbackUri != null) {
+                    mediaPlayer = null
+                    runCatching { mp.release() }
+                    val fallbackStarted = startPlayback(
+                        localPath = null,
+                        targetUri = fallbackUri,
+                        fallbackUri = null,
+                        allowFallback = false,
+                        onStopped = onStopped,
+                    )
+                    if (!fallbackStarted) {
+                        stop()
+                    }
+                } else {
+                    stop()
+                }
                 true
             }
             mediaPlayer = player
@@ -82,8 +148,18 @@ class AlarmSoundPreviewPlayer(
                 mediaPlayer = null
             }
             runCatching { player.release() }
-            onStoppedCallback = null
-            false
+            if (allowFallback && fallbackUri != null) {
+                startPlayback(
+                    localPath = null,
+                    targetUri = fallbackUri,
+                    fallbackUri = null,
+                    allowFallback = false,
+                    onStopped = onStopped,
+                )
+            } else {
+                onStoppedCallback = null
+                false
+            }
         }
     }
 

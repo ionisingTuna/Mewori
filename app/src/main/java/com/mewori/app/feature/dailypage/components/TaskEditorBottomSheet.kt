@@ -60,6 +60,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.mewori.app.R
 import com.mewori.app.core.alarm.AlarmSoundPreviewPlayer
 import com.mewori.app.domain.model.PlanItemType
@@ -92,6 +95,7 @@ fun TaskEditorBottomSheet(
 
     val colors = MeworiThemeTokens.colors
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showTimePicker by remember { mutableStateOf(false) }
     val soundPreviewPlayer = remember(context) { AlarmSoundPreviewPlayer(context) }
@@ -101,6 +105,19 @@ fun TaskEditorBottomSheet(
         onDispose {
             soundPreviewPlayer.stop()
             isPreviewPlaying = false
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, soundPreviewPlayer) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && isPreviewPlaying) {
+                soundPreviewPlayer.stop()
+                isPreviewPlaying = false
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
 
@@ -415,7 +432,13 @@ fun TaskEditorBottomSheet(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             OutlinedButton(
-                                onClick = onPickSystemRingtone,
+                                onClick = {
+                                    if (isPreviewPlaying) {
+                                        soundPreviewPlayer.stop()
+                                        isPreviewPlaying = false
+                                    }
+                                    onPickSystemRingtone()
+                                },
                                 modifier = Modifier.weight(1f),
                                 shape = MaterialTheme.shapes.small,
                                 border = BorderStroke(1.dp, colors.paperLine),
@@ -435,7 +458,13 @@ fun TaskEditorBottomSheet(
                             }
 
                             OutlinedButton(
-                                onClick = onPickDeviceAudio,
+                                onClick = {
+                                    if (isPreviewPlaying) {
+                                        soundPreviewPlayer.stop()
+                                        isPreviewPlaying = false
+                                    }
+                                    onPickDeviceAudio()
+                                },
                                 modifier = Modifier.weight(1f),
                                 shape = MaterialTheme.shapes.small,
                                 border = BorderStroke(1.dp, colors.paperLine),
