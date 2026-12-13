@@ -215,4 +215,57 @@ class BackupManagerTest {
         val staging = tempFolder.newFolder("extract_truncated")
         assertFalse(BackupManager.extractAndVerifyArchive(ByteArrayInputStream(out.toByteArray()), staging))
     }
+
+    @Test
+    fun rebindMediaPath_rewritesCrossProfileAndPackagePathsToCurrentFilesDir() {
+        val currentFilesDir = tempFolder.newFolder("new_files_dir")
+
+        assertEquals(
+            File(currentFilesDir, "note_media/img_1.jpg").absolutePath,
+            BackupManager.rebindMediaPath(
+                "/data/user/0/com.tempestian.mewori/files/note_media/img_1.jpg",
+                currentFilesDir,
+            ),
+        )
+        assertEquals(
+            File(currentFilesDir, "page_images/bg.jpg").absolutePath,
+            BackupManager.rebindMediaPath(
+                "/data/data/com.tempestian.mewori.debug/files/page_images/bg.jpg",
+                currentFilesDir,
+            ),
+        )
+        assertEquals(
+            File(currentFilesDir, "alarm_sounds/alarm.mp3").absolutePath,
+            BackupManager.rebindMediaPath(
+                "file:///data/user/10/com.tempestian.mewori/files/alarm_sounds/alarm.mp3",
+                currentFilesDir,
+            ),
+        )
+        assertEquals(
+            File(currentFilesDir, "voice_notes/v1.m4a").absolutePath,
+            BackupManager.rebindMediaPath("voice_notes/v1.m4a", currentFilesDir),
+        )
+        assertEquals(
+            File(currentFilesDir, "note_media/thumb.jpg").absolutePath,
+            BackupManager.rebindMediaPath("media/note_media/thumb.jpg", currentFilesDir),
+        )
+    }
+
+    @Test
+    fun rebindMediaPath_preservesSystemUrisBlankNullAndRejectsTraversal() {
+        val currentFilesDir = tempFolder.newFolder("files_dir_preserve")
+
+        val contentUri = "content://media/external/audio/media/42"
+        assertEquals(contentUri, BackupManager.rebindMediaPath(contentUri, currentFilesDir))
+
+        val resourceUri = "android.resource://com.tempestian.mewori/raw/bell"
+        assertEquals(resourceUri, BackupManager.rebindMediaPath(resourceUri, currentFilesDir))
+
+        val traversal = "/data/user/0/com.tempestian.mewori/files/page_images/../../secret"
+        assertEquals(traversal, BackupManager.rebindMediaPath(traversal, currentFilesDir))
+
+        assertEquals(null, BackupManager.rebindMediaPath(null, currentFilesDir))
+        assertEquals("", BackupManager.rebindMediaPath("", currentFilesDir))
+        assertEquals("   ", BackupManager.rebindMediaPath("   ", currentFilesDir))
+    }
 }

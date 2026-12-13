@@ -182,6 +182,9 @@ object BackupManager {
             if (!verifyStagedSqliteDatabase(restoredDb)) {
                 return@withContext BackupImportResult(success = false, requiresRestart = false)
             }
+            if (!rebindRestoredMediaPaths(restoredDb, context.filesDir)) {
+                return@withContext BackupImportResult(success = false, requiresRestart = false)
+            }
             val targetDb = context.getDatabasePath(MeworiDatabase.DATABASE_NAME)
             val targetPrefs = File(context.filesDir, PREFS_ENTRY)
 
@@ -524,6 +527,115 @@ object BackupManager {
                 db.close()
             }
         }.getOrDefault(false)
+    }
+
+    internal fun rebindMediaPath(rawPath: String?, currentFilesDir: File): String? {
+        if (rawPath.isNullOrBlank()) return rawPath
+        val trimmed = rawPath.trim()
+        if (trimmed.startsWith("content://", ignoreCase = true) ||
+            trimmed.startsWith("android.resource://", ignoreCase = true)
+        ) {
+            return rawPath
+        }
+        val stripped = if (trimmed.startsWith("file://", ignoreCase = true)) {
+            trimmed.substring(7)
+        } else {
+            trimmed
+        }
+        val normalized = stripped.replace('\\', '/')
+        for (folder in MEDIA_FOLDERS) {
+            val fileName = when {
+                normalized.contains("/$folder/") -> normalized.substringAfterLast("/$folder/")
+                normalized.startsWith("media/$folder/") -> normalized.removePrefix("media/$folder/")
+                normalized.startsWith("$folder/") -> normalized.removePrefix("$folder/")
+                else -> continue
+            }
+            if (fileName.isBlank() || fileName == "." || fileName == ".." || fileName.contains('/')) {
+                return rawPath
+            }
+            return File(File(currentFilesDir, folder), fileName).absolutePath
+        }
+        return rawPath
+    }
+
+    private fun rebindRestoredMediaPaths(dbFile: File, currentFilesDir: File): Boolean {
+        val succeeded = runCatching {
+            val db = SQLiteDatabase.openDatabase(
+                dbFile.absolutePath,
+                null,
+                SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+            )
+            try {
+                db.beginTransaction()
+                try {
+                    rebindColumn(db, "daily_pages", "epoch_day", "background_image_uri", currentFilesDir)
+                    rebindColumn(db, "media_attachments", "id", "file_path", currentFilesDir)
+                    rebindColumn(db, "media_attachments", "id", "thumbnail_path", currentFilesDir)
+                    rebindColumn(db, "voice_notes", "id", "file_path", currentFilesDir)
+                    rebindColumn(db, "tasks", "id", "sound_uri", currentFilesDir)
+                    db.setTransactionSuccessful()
+                } finally {
+                    db.endTransaction()
+                }
+                db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { cursor ->
+                    cursor.moveToFirst()
+                }
+                true
+            } finally {
+                db.close()
+            }
+        }.getOrDefault(false)
+
+        File("${dbFile.absolutePath}-wal").delete()
+        File("${dbFile.absolutePath}-shm").delete()
+        File("${dbFile.absolutePath}-journal").delete()
+        return succeeded
+    }
+
+    private fun hasTableColumn(db: SQLiteDatabase, table: String, column: String): Boolean {
+        return db.rawQuery("PRAGMA table_info($table)", null).use { cursor ->
+            val nameIndex = cursor.getColumnIndex("name")
+            var found = false
+            while (cursor.moveToNext()) {
+                if (nameIndex >= 0 && cursor.getString(nameIndex) == column) {
+                    found = true
+                    break
+                }
+            }
+            found
+        }
+    }
+
+    private fun rebindColumn(
+        db: SQLiteDatabase,
+        table: String,
+        idColumn: String,
+        pathColumn: String,
+        currentFilesDir: File,
+    ) {
+        if (!hasTableColumn(db, table, idColumn) || !hasTableColumn(db, table, pathColumn)) {
+            return
+        }
+        val pendingUpdates = mutableListOf<Pair<Long, String>>()
+        db.rawQuery(
+            "SELECT $idColumn, $pathColumn FROM $table WHERE $pathColumn IS NOT NULL AND $pathColumn != ''",
+            null,
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val rowId = cursor.getLong(0)
+                val raw = cursor.getString(1)
+                val rebound = rebindMediaPath(raw, currentFilesDir)
+                if (rebound != null && rebound != raw) {
+                    pendingUpdates += rowId to rebound
+                }
+            }
+        }
+        pendingUpdates.forEach { (rowId, rebound) ->
+            db.execSQL(
+                "UPDATE $table SET $pathColumn = ? WHERE $idColumn = ?",
+                arrayOf<Any>(rebound, rowId),
+            )
+        }
     }
 
     private fun isValidSqliteHeader(file: File): Boolean {
