@@ -292,7 +292,7 @@ class UpcomingEventsViewModel @Inject constructor(
             notes = task.notes,
             isCheckable = task.effectiveCheckable,
             repeatRule = task.repeatRule,
-            repeatDaysMask = task.repeatDaysMask,
+            repeatDaysMask = SpecialDay.effectiveRepeatDaysMask(task.repeatRule, task.repeatDaysMask, task.epochDay),
             remindMe = task.alarmEnabled,
             remindHour = task.alarmHour ?: 9,
             remindMinute = task.alarmMinute ?: 0,
@@ -317,7 +317,7 @@ class UpcomingEventsViewModel @Inject constructor(
                 categoryLabel = persisted.categoryLabel,
                 isCheckable = false,
                 repeatRule = persisted.repeatRule,
-                repeatDaysMask = persisted.repeatDaysMask,
+                repeatDaysMask = SpecialDay.effectiveRepeatDaysMask(persisted.repeatRule, persisted.repeatDaysMask, persisted.epochDay),
                 remindMe = persisted.remindMe,
                 remindDaysBefore = persisted.remindDaysBefore,
                 remindHour = persisted.remindHour,
@@ -383,8 +383,14 @@ class UpcomingEventsViewModel @Inject constructor(
     }
 
     fun onEditorToggleRepeatDay(dayBit: Int) {
+        val anchorEpochDay = editorEpochDayFlow.value
         editorStateFlow.update { current ->
-            val toggled = current.repeatDaysMask xor dayBit
+            val baseMask = SpecialDay.effectiveRepeatDaysMask(
+                current.repeatRule,
+                current.repeatDaysMask,
+                anchorEpochDay,
+            )
+            val toggled = baseMask xor dayBit
             if (toggled == 0) current else current.copy(repeatDaysMask = toggled)
         }
     }
@@ -414,7 +420,11 @@ class UpcomingEventsViewModel @Inject constructor(
             return
         }
         val epochDay = editorEpochDayFlow.value
-        val effectiveMask = if (current.repeatRule == SpecialDayRepeat.WEEKLY) current.repeatDaysMask else 0
+        val effectiveMask = if (current.repeatRule == SpecialDayRepeat.WEEKLY) {
+            SpecialDay.effectiveRepeatDaysMask(SpecialDayRepeat.WEEKLY, current.repeatDaysMask, epochDay)
+        } else {
+            0
+        }
 
         isSavingEvent = true
         viewModelScope.launch {

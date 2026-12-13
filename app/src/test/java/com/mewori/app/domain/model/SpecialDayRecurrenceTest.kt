@@ -74,4 +74,32 @@ class SpecialDayRecurrenceTest {
             weekly.nextOccurrenceOnOrAfter(LocalDate.of(2026, 6, 4)),
         )
     }
+
+    @Test
+    fun effectiveRepeatDaysMask_normalizesLegacyWeeklyZeroAndPresetRules() {
+        val wednesdayEpochDay = LocalDate.of(2026, 6, 3).toEpochDay() // Wednesday
+        val wedBit = SpecialDay.bitFor(DayOfWeek.WEDNESDAY)
+        val friBit = SpecialDay.bitFor(DayOfWeek.FRIDAY)
+
+        assertEquals(
+            wedBit,
+            SpecialDay.effectiveRepeatDaysMask(SpecialDayRepeat.WEEKLY, 0, wednesdayEpochDay),
+        )
+        assertEquals(
+            friBit,
+            SpecialDay.effectiveRepeatDaysMask(SpecialDayRepeat.WEEKLY, friBit, wednesdayEpochDay),
+        )
+        assertEquals(
+            SpecialDay.MASK_WEEKDAYS,
+            SpecialDay.effectiveRepeatDaysMask(SpecialDayRepeat.WEEKDAYS, 0, wednesdayEpochDay),
+        )
+        assertEquals(
+            SpecialDay.MASK_WEEKENDS,
+            SpecialDay.effectiveRepeatDaysMask(SpecialDayRepeat.WEEKENDS, 0, wednesdayEpochDay),
+        )
+        assertEquals(
+            0,
+            SpecialDay.effectiveRepeatDaysMask(SpecialDayRepeat.NONE, friBit, wednesdayEpochDay),
+        )
+    }
 }

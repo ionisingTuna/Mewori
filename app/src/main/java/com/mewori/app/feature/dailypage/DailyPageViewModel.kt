@@ -654,7 +654,7 @@ class DailyPageViewModel @Inject constructor(
             itemType = task.itemType,
             isCheckable = task.effectiveCheckable,
             repeatRule = task.repeatRule,
-            repeatDaysMask = task.repeatDaysMask,
+            repeatDaysMask = SpecialDay.effectiveRepeatDaysMask(task.repeatRule, task.repeatDaysMask, task.epochDay),
             alarmEnabled = task.alarmEnabled,
             alarmHour = task.alarmHour ?: 9,
             alarmMinute = task.alarmMinute ?: 0,
@@ -716,8 +716,14 @@ class DailyPageViewModel @Inject constructor(
     }
 
     fun onEditorToggleRepeatDay(dayBit: Int) {
+        val anchorEpochDay = selectedEpochDayFlow.value
         editorStateFlow.update { current ->
-            val toggled = current.repeatDaysMask xor dayBit
+            val baseMask = SpecialDay.effectiveRepeatDaysMask(
+                current.repeatRule,
+                current.repeatDaysMask,
+                anchorEpochDay,
+            )
+            val toggled = baseMask xor dayBit
             if (toggled == 0) current else current.copy(repeatDaysMask = toggled)
         }
     }
@@ -753,11 +759,19 @@ class DailyPageViewModel @Inject constructor(
 
         val epochDay = selectedEpochDayFlow.value
         val effectiveCheckable = current.itemType == PlanItemType.TASK || current.isCheckable
-        val effectiveMask = if (current.repeatRule == SpecialDayRepeat.WEEKLY) current.repeatDaysMask else 0
         isSavingTask = true
         viewModelScope.launch {
             try {
                 val existing = current.editingTaskId?.let { taskRepository.getTaskById(it) }
+                val effectiveMask = if (current.repeatRule == SpecialDayRepeat.WEEKLY) {
+                    SpecialDay.effectiveRepeatDaysMask(
+                        SpecialDayRepeat.WEEKLY,
+                        current.repeatDaysMask,
+                        existing?.epochDay ?: epochDay,
+                    )
+                } else {
+                    0
+                }
                 val taskToSave = if (existing != null) {
                     existing.copy(
                         title = trimmedTitle,
@@ -819,7 +833,7 @@ class DailyPageViewModel @Inject constructor(
             title = specialDay.title,
             categoryLabel = specialDay.categoryLabel,
             repeatRule = specialDay.repeatRule,
-            repeatDaysMask = specialDay.repeatDaysMask,
+            repeatDaysMask = SpecialDay.effectiveRepeatDaysMask(specialDay.repeatRule, specialDay.repeatDaysMask, specialDay.epochDay),
             remindMe = specialDay.remindMe,
             remindDaysBefore = specialDay.remindDaysBefore,
             remindHour = specialDay.remindHour,
@@ -855,8 +869,14 @@ class DailyPageViewModel @Inject constructor(
     }
 
     fun onSpecialDayToggleRepeatDay(dayBit: Int) {
+        val anchorEpochDay = selectedEpochDayFlow.value
         specialDayEditorFlow.update { current ->
-            val toggled = current.repeatDaysMask xor dayBit
+            val baseMask = SpecialDay.effectiveRepeatDaysMask(
+                current.repeatRule,
+                current.repeatDaysMask,
+                anchorEpochDay,
+            )
+            val toggled = baseMask xor dayBit
             if (toggled == 0) current else current.copy(repeatDaysMask = toggled)
         }
     }
@@ -892,12 +912,21 @@ class DailyPageViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val existing = current.editingId?.let { specialDayRepository.getById(it) }
+                val effectiveMask = if (current.repeatRule == SpecialDayRepeat.WEEKLY) {
+                    SpecialDay.effectiveRepeatDaysMask(
+                        SpecialDayRepeat.WEEKLY,
+                        current.repeatDaysMask,
+                        existing?.epochDay ?: epochDay,
+                    )
+                } else {
+                    0
+                }
                 val toSave = if (existing != null) {
                     existing.copy(
                         title = trimmedTitle,
                         categoryLabel = cleanCategory,
                         repeatRule = current.repeatRule,
-                        repeatDaysMask = if (current.repeatRule == SpecialDayRepeat.WEEKLY) current.repeatDaysMask else 0,
+                        repeatDaysMask = effectiveMask,
                         remindMe = current.remindMe,
                         remindDaysBefore = current.remindDaysBefore,
                         remindHour = current.remindHour,
@@ -910,7 +939,7 @@ class DailyPageViewModel @Inject constructor(
                         title = trimmedTitle,
                         categoryLabel = cleanCategory,
                         repeatRule = current.repeatRule,
-                        repeatDaysMask = if (current.repeatRule == SpecialDayRepeat.WEEKLY) current.repeatDaysMask else 0,
+                        repeatDaysMask = effectiveMask,
                         remindMe = current.remindMe,
                         remindDaysBefore = current.remindDaysBefore,
                         remindHour = current.remindHour,

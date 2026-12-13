@@ -32,15 +32,7 @@ data class SpecialDay(
         get() = LocalDate.ofEpochDay(epochDay)
 
     val effectiveWeekdayMask: Int
-        get() = when (repeatRule) {
-            SpecialDayRepeat.WEEKDAYS -> MASK_WEEKDAYS
-            SpecialDayRepeat.WEEKENDS -> MASK_WEEKENDS
-            SpecialDayRepeat.WEEKLY -> {
-                val masked = repeatDaysMask and MASK_ALL_DAYS
-                if (masked != 0) masked else bitFor(baseDate.dayOfWeek)
-            }
-            else -> 0
-        }
+        get() = effectiveRepeatDaysMask(repeatRule, repeatDaysMask, epochDay)
 
     val selectedWeekdays: List<DayOfWeek>
         get() {
@@ -146,5 +138,21 @@ data class SpecialDay(
         const val MASK_ALL_DAYS: Int = 0b1111111
 
         fun bitFor(day: DayOfWeek): Int = 1 shl (day.value - 1)
+
+        fun effectiveRepeatDaysMask(
+            repeatRule: SpecialDayRepeat,
+            repeatDaysMask: Int,
+            epochDay: Long,
+        ): Int {
+            return when (repeatRule) {
+                SpecialDayRepeat.WEEKDAYS -> MASK_WEEKDAYS
+                SpecialDayRepeat.WEEKENDS -> MASK_WEEKENDS
+                SpecialDayRepeat.WEEKLY -> {
+                    val masked = repeatDaysMask and MASK_ALL_DAYS
+                    if (masked != 0) masked else bitFor(LocalDate.ofEpochDay(epochDay).dayOfWeek)
+                }
+                else -> 0
+            }
+        }
     }
 }
