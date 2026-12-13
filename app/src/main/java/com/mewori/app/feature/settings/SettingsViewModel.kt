@@ -196,7 +196,7 @@ class SettingsViewModel @Inject constructor(
 
     fun onLastPeriodStartChange(epochDay: Long) {
         viewModelScope.launch {
-            cycleLogRepository.logPeriodStart(
+            cycleLogRepository.setLatestPeriodStart(
                 startEpochDay = epochDay,
                 durationDays = preferences.value.periodDurationDays,
             )
@@ -226,7 +226,7 @@ class SettingsViewModel @Inject constructor(
 
     fun onPeriodDurationChange(days: Int) {
         viewModelScope.launch {
-            userPreferencesDataStore.setPeriodDurationDays(days)
+            cycleLogRepository.updateLatestOrDefaultDuration(days)
             MeworiWidgetProvider.requestUpdate(appContext)
         }
     }

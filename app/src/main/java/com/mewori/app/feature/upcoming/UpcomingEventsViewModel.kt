@@ -609,7 +609,7 @@ class UpcomingEventsViewModel @Inject constructor(
 
     fun onSetPeriodDuration(days: Int) {
         viewModelScope.launch {
-            userPreferencesDataStore.setPeriodDurationDays(days)
+            cycleLogRepository.updateLatestOrDefaultDuration(days)
             MeworiWidgetProvider.requestUpdate(appContext)
         }
     }

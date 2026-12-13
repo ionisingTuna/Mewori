@@ -56,6 +56,61 @@ class CycleLogRepositoryImpl @Inject constructor(
         syncCyclePreferencesFromLogs()
     }
 
+    override suspend fun setLatestPeriodStart(startEpochDay: Long, durationDays: Int) {
+        val clampedDuration = durationDays.coerceIn(2, 10)
+        val currentPrefs = userPreferencesDataStore.preferencesFlow.first()
+        database.withTransaction {
+            val existingAll = cycleLogDao.getAll()
+            if (existingAll.isEmpty()) {
+                val legacyStart = currentPrefs.lastPeriodStartEpochDay
+                if (legacyStart != null && legacyStart < startEpochDay) {
+                    cycleLogDao.upsert(
+                        CycleLogEntity(
+                            startEpochDay = legacyStart,
+                            durationDays = currentPrefs.periodDurationDays.coerceIn(2, 10),
+                        ),
+                    )
+                }
+                cycleLogDao.upsert(
+                    CycleLogEntity(
+                        startEpochDay = startEpochDay,
+                        durationDays = clampedDuration,
+                    ),
+                )
+            } else {
+                val latest = existingAll.first()
+                when {
+                    startEpochDay > latest.startEpochDay -> {
+                        cycleLogDao.upsert(
+                            CycleLogEntity(
+                                startEpochDay = startEpochDay,
+                                durationDays = clampedDuration,
+                            ),
+                        )
+                    }
+                    startEpochDay == latest.startEpochDay -> {
+                        cycleLogDao.upsert(latest.copy(durationDays = clampedDuration))
+                    }
+                    else -> {
+                        cycleLogDao.deleteById(latest.id)
+                        val existingForDate = cycleLogDao.getByStartEpochDay(startEpochDay)
+                        if (existingForDate != null) {
+                            cycleLogDao.upsert(existingForDate.copy(durationDays = clampedDuration))
+                        } else {
+                            cycleLogDao.upsert(
+                                CycleLogEntity(
+                                    startEpochDay = startEpochDay,
+                                    durationDays = clampedDuration,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        syncCyclePreferencesFromLogs()
+    }
+
     override suspend fun updateDuration(logId: Long, durationDays: Int) {
         val clampedDuration = durationDays.coerceIn(2, 10)
         val existing = cycleLogDao.getById(logId) ?: return
@@ -64,6 +119,17 @@ class CycleLogRepositoryImpl @Inject constructor(
         if (updated.firstOrNull()?.id == logId) {
             userPreferencesDataStore.setPeriodDurationDays(clampedDuration)
         }
+    }
+
+    override suspend fun updateLatestOrDefaultDuration(durationDays: Int) {
+        val clampedDuration = durationDays.coerceIn(2, 10)
+        database.withTransaction {
+            val latest = cycleLogDao.getAll().firstOrNull()
+            if (latest != null) {
+                cycleLogDao.upsert(latest.copy(durationDays = clampedDuration))
+            }
+        }
+        userPreferencesDataStore.setPeriodDurationDays(clampedDuration)
     }
 
     override suspend fun deleteLog(logId: Long) {

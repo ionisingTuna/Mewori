@@ -10,6 +10,7 @@ import com.mewori.app.R
 import com.mewori.app.core.util.AppLocaleManager
 import com.mewori.app.core.util.CycleCalculator
 import com.mewori.app.core.util.CyclePhase
+import com.mewori.app.domain.model.CycleLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import java.time.LocalDate
@@ -80,10 +81,8 @@ open class MeworiCycleWidgetProvider : AppWidgetProvider() {
             localizedContext: Context,
         ): CycleWidgetSummary {
             return try {
-                val prefs = MeworiWidgetRouter.entryPoint(appContext)
-                    .userPreferencesDataStore()
-                    .preferencesFlow
-                    .first()
+                val entryPoint = MeworiWidgetRouter.entryPoint(appContext)
+                val prefs = entryPoint.userPreferencesDataStore().preferencesFlow.first()
                 if (!prefs.cycleTrackingEnabled) {
                     return CycleWidgetSummary(
                         phaseLabel = "",
@@ -94,10 +93,27 @@ open class MeworiCycleWidgetProvider : AppWidgetProvider() {
                         openSettingsOnClick = true,
                     )
                 }
+                val cycleLogs = entryPoint.database().cycleLogDao().getAll().map { entity ->
+                    CycleLog(
+                        id = entity.id,
+                        startEpochDay = entity.startEpochDay,
+                        durationDays = entity.durationDays,
+                        notes = entity.notes,
+                        createdAtMillis = entity.createdAtMillis,
+                    )
+                }
+                val effectiveLastStart = CycleCalculator.effectiveLastStartEpochDay(
+                    logs = cycleLogs,
+                    fallbackLastStartEpochDay = prefs.lastPeriodStartEpochDay,
+                )
+                val effectiveDuration = CycleCalculator.effectivePeriodDurationDays(
+                    logs = cycleLogs,
+                    fallbackDurationDays = prefs.periodDurationDays,
+                )
                 val status = CycleCalculator.currentStatus(
-                    lastStartEpochDay = prefs.lastPeriodStartEpochDay,
+                    lastStartEpochDay = effectiveLastStart,
                     cycleLengthDays = prefs.cycleLengthDays,
-                    periodDurationDays = prefs.periodDurationDays,
+                    periodDurationDays = effectiveDuration,
                     today = LocalDate.now(),
                 ) ?: return CycleWidgetSummary(
                     phaseLabel = "",

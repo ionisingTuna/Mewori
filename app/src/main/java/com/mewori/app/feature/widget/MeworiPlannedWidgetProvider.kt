@@ -10,6 +10,7 @@ import com.mewori.app.R
 import com.mewori.app.core.util.AppLocaleManager
 import com.mewori.app.core.util.CycleCalculator
 import com.mewori.app.data.repository.TaskRepositoryImpl.Companion.toDomain
+import com.mewori.app.domain.model.CycleLog
 import com.mewori.app.domain.model.PlanItemType
 import com.mewori.app.domain.model.SpecialDay
 import com.mewori.app.domain.model.SpecialDayRepeat
@@ -152,10 +153,27 @@ open class MeworiPlannedWidgetProvider : AppWidgetProvider() {
                     }
 
                 val cycleItems = if (prefs.cycleTrackingEnabled) {
+                    val cycleLogs = db.cycleLogDao().getAll().map { entity ->
+                        CycleLog(
+                            id = entity.id,
+                            startEpochDay = entity.startEpochDay,
+                            durationDays = entity.durationDays,
+                            notes = entity.notes,
+                            createdAtMillis = entity.createdAtMillis,
+                        )
+                    }
+                    val effectiveLastStart = CycleCalculator.effectiveLastStartEpochDay(
+                        logs = cycleLogs,
+                        fallbackLastStartEpochDay = prefs.lastPeriodStartEpochDay,
+                    )
+                    val effectiveDuration = CycleCalculator.effectivePeriodDurationDays(
+                        logs = cycleLogs,
+                        fallbackDurationDays = prefs.periodDurationDays,
+                    )
                     CycleCalculator.upcomingPredictedWindows(
-                        lastStartEpochDay = prefs.lastPeriodStartEpochDay,
+                        lastStartEpochDay = effectiveLastStart,
                         cycleLengthDays = prefs.cycleLengthDays,
-                        periodDurationDays = prefs.periodDurationDays,
+                        periodDurationDays = effectiveDuration,
                         fromDate = today,
                         count = 1,
                     ).map { window ->
@@ -164,7 +182,7 @@ open class MeworiPlannedWidgetProvider : AppWidgetProvider() {
                             title = "♥ ${localizedContext.getString(R.string.cycle_predicted_title)}",
                             badge = formatBadge(localizedContext, daysLeft),
                             customColorInt = prefs.cycleColorArgb.toInt(),
-                            sortEpochDay = window.startEpochDay,
+                            sortEpochDay = maxOf(window.startEpochDay, todayEpoch),
                         )
                     }
                 } else {
