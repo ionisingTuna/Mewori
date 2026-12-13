@@ -1,13 +1,14 @@
 package com.mewori.app
 
 import android.app.Application
+import android.content.res.Configuration
 import com.mewori.app.core.alarm.AlarmNotificationChannels
 import com.mewori.app.core.alarm.AlarmScheduler
 import com.mewori.app.core.util.BackupManager
 import com.mewori.app.core.util.LocalBitmapCache
 import com.mewori.app.domain.repository.SpecialDayRepository
 import com.mewori.app.domain.repository.TaskRepository
-import com.mewori.app.feature.widget.MeworiWidgetProvider
+import com.mewori.app.feature.widget.MeworiWidgetRouter
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,6 +33,8 @@ class MeworiApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         AlarmNotificationChannels.createAll(this)
+        MeworiWidgetRouter.requestUpdateAll(this)
+        MeworiWidgetRouter.scheduleMidnightRefresh(this)
 
         if (BackupManager.consumeAlarmsNeedReschedule(this)) {
             appScope.launch {
@@ -42,10 +45,15 @@ class MeworiApplication : Application() {
                     specialDayRepository.getAllActiveReminders().forEach { specialDay ->
                         alarmScheduler.scheduleSpecialDayReminders(specialDay)
                     }
-                    MeworiWidgetProvider.requestUpdate(this@MeworiApplication)
+                    MeworiWidgetRouter.updateAllNow(this@MeworiApplication)
                 }
             }
         }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        MeworiWidgetRouter.requestUpdateAll(this)
     }
 
     override fun onTrimMemory(level: Int) {

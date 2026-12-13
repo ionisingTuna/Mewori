@@ -189,6 +189,8 @@ class SettingsViewModel @Inject constructor(
             _backupStatus.value = if (result.success) BackupUiStatus.IMPORT_SUCCESS else BackupUiStatus.FAILED
             if (result.requiresRestart) {
                 BackupManager.restartApp(appContext)
+            } else if (result.success) {
+                MeworiWidgetProvider.requestUpdate(appContext)
             }
         }
     }

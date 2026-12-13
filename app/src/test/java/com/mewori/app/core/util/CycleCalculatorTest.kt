@@ -95,4 +95,33 @@ class CycleCalculatorTest {
         assertTrue(periods.isNotEmpty())
         assertTrue(fertiles.isNotEmpty())
     }
+
+    @Test
+    fun currentStatus_dailyRolloverDecrementsCountdownAndTransitionsToExpectedAndLate() {
+        val lastStart = LocalDate.of(2026, 11, 1)
+        val lastStartEpoch = lastStart.toEpochDay()
+        val cycleLen = 28
+        val duration = 5
+
+        val day27 = CycleCalculator.currentStatus(lastStartEpoch, cycleLen, duration, lastStart.plusDays(26))!!
+        assertEquals(27, day27.cycleDay)
+        assertEquals(2L, day27.daysUntilNextPeriod)
+        assertEquals(0L, day27.lateDays)
+
+        val day28 = CycleCalculator.currentStatus(lastStartEpoch, cycleLen, duration, lastStart.plusDays(27))!!
+        assertEquals(28, day28.cycleDay)
+        assertEquals(1L, day28.daysUntilNextPeriod)
+        assertEquals(0L, day28.lateDays)
+
+        val expectedDay = CycleCalculator.currentStatus(lastStartEpoch, cycleLen, duration, lastStart.plusDays(28))!!
+        assertEquals(29, expectedDay.cycleDay)
+        assertEquals(0L, expectedDay.daysUntilNextPeriod)
+        assertEquals(0L, expectedDay.lateDays)
+
+        val lateDay1 = CycleCalculator.currentStatus(lastStartEpoch, cycleLen, duration, lastStart.plusDays(29))!!
+        assertEquals(30, lateDay1.cycleDay)
+        assertEquals(0L, lateDay1.daysUntilNextPeriod)
+        assertEquals(1L, lateDay1.lateDays)
+        assertEquals(CyclePhase.LATE, lateDay1.phase)
+    }
 }

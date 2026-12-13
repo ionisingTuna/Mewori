@@ -72,6 +72,30 @@ object AppLocaleManager {
         }
     }
 
+    fun wrapForWidgets(base: Context): Context {
+        val tag = readLanguageTag(base)
+        val locale = when {
+            !tag.isNullOrBlank() -> Locale.forLanguageTag(tag)
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> {
+                val appLocales = base.getSystemService(LocaleManager::class.java)?.applicationLocales
+                if (appLocales != null && !appLocales.isEmpty) {
+                    appLocales[0]
+                } else {
+                    Resources.getSystem().configuration.locales[0] ?: Locale.getDefault()
+                }
+            }
+            else -> Resources.getSystem().configuration.locales[0] ?: Locale.getDefault()
+        }
+        val config = Configuration(base.resources.configuration)
+        config.setLocale(locale)
+        config.setLayoutDirection(locale)
+        return base.createConfigurationContext(config)
+    }
+
+    fun resolveWidgetLocale(localizedContext: Context): Locale {
+        return localizedContext.resources.configuration.locales[0] ?: Locale.getDefault()
+    }
+
     private fun Context.findActivity(): Activity? {
         var current: Context? = this
         while (current is ContextWrapper) {

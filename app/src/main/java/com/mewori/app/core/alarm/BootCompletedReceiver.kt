@@ -7,12 +7,13 @@ import android.content.Intent
 import android.os.Build
 import com.mewori.app.domain.repository.SpecialDayRepository
 import com.mewori.app.domain.repository.TaskRepository
-import com.mewori.app.feature.widget.MeworiWidgetProvider
+import com.mewori.app.feature.widget.MeworiWidgetRouter
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -49,7 +50,10 @@ class BootCompletedReceiver : BroadcastReceiver() {
                 specialDayRepository.getAllActiveReminders().forEach { specialDay ->
                     alarmScheduler.scheduleSpecialDayReminders(specialDay)
                 }
-                MeworiWidgetProvider.requestUpdate(context)
+                withTimeoutOrNull(8_000L) {
+                    MeworiWidgetRouter.updateAllNow(context)
+                }
+                MeworiWidgetRouter.scheduleMidnightRefresh(context)
             } catch (_: Throwable) {
                 // Ignore recovery errors in boot receiver
             } finally {

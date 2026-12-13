@@ -21,6 +21,9 @@ interface TaskCompletionDao {
     @Query("SELECT * FROM task_completions WHERE epoch_day >= :fromEpochDay")
     fun observeFromDay(fromEpochDay: Long): Flow<List<TaskCompletionEntity>>
 
+    @Query("SELECT * FROM task_completions WHERE epoch_day >= :fromEpochDay")
+    suspend fun getFromDay(fromEpochDay: Long): List<TaskCompletionEntity>
+
     @Upsert
     suspend fun upsert(entity: TaskCompletionEntity)
 

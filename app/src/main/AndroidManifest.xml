@@ -67,6 +67,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".feature.widget.WidgetMidnightRefreshReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".core.alarm.BootCompletedReceiver"
             android:enabled="true"
             android:exported="true">

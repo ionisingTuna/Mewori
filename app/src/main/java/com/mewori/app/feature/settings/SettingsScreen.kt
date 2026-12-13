@@ -350,8 +350,8 @@ fun SettingsScreen(
                             FilterChip(
                                 selected = prefs.appLanguage == language,
                                 onClick = {
-                                    viewModel.onAppLanguageChange(language)
                                     AppLocaleManager.applyLanguage(context, language.tag)
+                                    viewModel.onAppLanguageChange(language)
                                 },
                                 label = { Text(text = label) },
                                 colors = chipColors,

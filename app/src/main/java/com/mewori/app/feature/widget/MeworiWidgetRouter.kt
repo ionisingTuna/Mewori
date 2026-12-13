@@ -1,7 +1,10 @@
 package com.mewori.app.feature.widget
 
+import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -12,6 +15,16 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+import java.time.ZonedDateTime
+import java.util.EnumMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 @EntryPoint
 @InstallIn(SingletonComponent::class)
@@ -26,6 +39,23 @@ object MeworiWidgetRouter {
     const val DEST_UPCOMING = "upcoming"
     const val DEST_DIARY_TODAY = "diary_today"
     const val DEST_CYCLE = "cycle"
+    const val ACTION_WIDGET_MIDNIGHT_REFRESH = "com.tempestian.mewori.action.WIDGET_MIDNIGHT_REFRESH"
+    private const val REQUEST_CODE_MIDNIGHT_REFRESH = 9001
+
+    enum class WidgetKind(val providerClass: Class<out AppWidgetProvider>) {
+        TODAY(com.tempestian.mewori.widget.MeworiWidgetProvider::class.java),
+        PLANNED(com.tempestian.mewori.widget.MeworiPlannedWidgetProvider::class.java),
+        DIARY_MOOD(com.tempestian.mewori.widget.MeworiDiaryMoodWidgetProvider::class.java),
+        CYCLE(com.tempestian.mewori.widget.MeworiCycleWidgetProvider::class.java),
+    }
+
+    private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val mutexes = EnumMap<WidgetKind, Mutex>(WidgetKind::class.java).apply {
+        WidgetKind.entries.forEach { put(it, Mutex()) }
+    }
+    private val dirtyFlags = EnumMap<WidgetKind, AtomicBoolean>(WidgetKind::class.java).apply {
+        WidgetKind.entries.forEach { put(it, AtomicBoolean(false)) }
+    }
 
     fun entryPoint(context: Context): WidgetEntryPoint {
         return EntryPointAccessors.fromApplication(
@@ -51,24 +81,163 @@ object MeworiWidgetRouter {
         )
     }
 
+    internal fun launchProviderUpdate(
+        pendingResult: BroadcastReceiver.PendingResult,
+        context: Context,
+        kind: WidgetKind,
+        widgetIds: IntArray,
+        scheduleMidnight: Boolean,
+    ) {
+        val appContext = context.applicationContext
+        widgetScope.launch {
+            try {
+                withTimeoutOrNull(8_000L) {
+                    updateKindNow(appContext, kind, widgetIds)
+                }
+                if (scheduleMidnight) {
+                    scheduleMidnightRefresh(appContext)
+                }
+            } finally {
+                pendingResult.finish()
+            }
+        }
+    }
+
+    internal suspend fun updateKindNow(
+        context: Context,
+        kind: WidgetKind,
+        explicitIds: IntArray? = null,
+    ) {
+        val appContext = context.applicationContext
+        val manager = AppWidgetManager.getInstance(appContext)
+        val initialIds = mergeWidgetIds(
+            manager.getAppWidgetIds(ComponentName(appContext, kind.providerClass)),
+            explicitIds,
+        )
+        if (initialIds.isEmpty()) return
+
+        val dirty = dirtyFlags.getValue(kind)
+        val mutex = mutexes.getValue(kind)
+        dirty.set(true)
+        mutex.withLock {
+            while (dirty.getAndSet(false)) {
+                val resolvedIds = mergeWidgetIds(
+                    manager.getAppWidgetIds(ComponentName(appContext, kind.providerClass)),
+                    explicitIds,
+                )
+                if (resolvedIds.isNotEmpty()) {
+                    dispatchUpdate(appContext, manager, kind, resolvedIds)
+                }
+            }
+        }
+    }
+
+    suspend fun updateAllNow(context: Context) {
+        val appContext = context.applicationContext
+        WidgetKind.entries.forEach { kind ->
+            updateKindNow(appContext, kind)
+        }
+    }
+
     fun requestUpdateAll(context: Context) {
         val appContext = context.applicationContext
         val manager = AppWidgetManager.getInstance(appContext)
-        val providers = listOf(
-            com.tempestian.mewori.widget.MeworiWidgetProvider::class.java,
-            com.tempestian.mewori.widget.MeworiPlannedWidgetProvider::class.java,
-            com.tempestian.mewori.widget.MeworiDiaryMoodWidgetProvider::class.java,
-            com.tempestian.mewori.widget.MeworiCycleWidgetProvider::class.java,
-        )
-        providers.forEach { clazz ->
-            val ids = manager.getAppWidgetIds(ComponentName(appContext, clazz))
+        var anyActive = false
+        WidgetKind.entries.forEach { kind ->
+            val ids = manager.getAppWidgetIds(ComponentName(appContext, kind.providerClass))
             if (ids.isNotEmpty()) {
-                val intent = Intent(appContext, clazz).apply {
-                    action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
-                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+                anyActive = true
+                dirtyFlags.getValue(kind).set(true)
+                widgetScope.launch {
+                    updateKindNow(appContext, kind)
                 }
-                appContext.sendBroadcast(intent)
             }
+        }
+        if (anyActive) {
+            scheduleMidnightRefresh(appContext)
+        }
+    }
+
+    fun hasAnyActiveWidgets(context: Context): Boolean {
+        val appContext = context.applicationContext
+        val manager = AppWidgetManager.getInstance(appContext)
+        return WidgetKind.entries.any { kind ->
+            manager.getAppWidgetIds(ComponentName(appContext, kind.providerClass)).isNotEmpty()
+        }
+    }
+
+    fun scheduleMidnightRefresh(context: Context) {
+        val appContext = context.applicationContext
+        if (!hasAnyActiveWidgets(appContext)) {
+            cancelMidnightRefresh(appContext)
+            return
+        }
+        val alarmManager = appContext.getSystemService(AlarmManager::class.java) ?: return
+        val pi = midnightPendingIntent(appContext, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            ?: return
+        val triggerAtMillis = nextMidnightTriggerMillis()
+        runCatching {
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
+        }.onFailure {
+            runCatching {
+                alarmManager.set(AlarmManager.RTC, triggerAtMillis, pi)
+            }
+        }
+    }
+
+    fun cancelMidnightRefresh(context: Context) {
+        val appContext = context.applicationContext
+        val alarmManager = appContext.getSystemService(AlarmManager::class.java) ?: return
+        val pi = midnightPendingIntent(appContext, PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)
+            ?: return
+        alarmManager.cancel(pi)
+        pi.cancel()
+    }
+
+    fun cancelMidnightRefreshIfUnused(context: Context) {
+        val appContext = context.applicationContext
+        if (!hasAnyActiveWidgets(appContext)) {
+            cancelMidnightRefresh(appContext)
+        }
+    }
+
+    internal fun nextMidnightTriggerMillis(now: ZonedDateTime = ZonedDateTime.now()): Long {
+        return now.toLocalDate()
+            .plusDays(1)
+            .atStartOfDay(now.zone)
+            .toInstant()
+            .toEpochMilli() + 5_000L
+    }
+
+    private fun midnightPendingIntent(context: Context, flags: Int): PendingIntent? {
+        val intent = Intent(context, WidgetMidnightRefreshReceiver::class.java).apply {
+            action = ACTION_WIDGET_MIDNIGHT_REFRESH
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            REQUEST_CODE_MIDNIGHT_REFRESH,
+            intent,
+            flags,
+        )
+    }
+
+    private fun mergeWidgetIds(currentIds: IntArray, explicitIds: IntArray?): IntArray {
+        if (explicitIds == null || explicitIds.isEmpty()) return currentIds
+        if (currentIds.isEmpty()) return explicitIds.distinct().toIntArray()
+        return (currentIds.asSequence() + explicitIds.asSequence()).distinct().toList().toIntArray()
+    }
+
+    private suspend fun dispatchUpdate(
+        context: Context,
+        manager: AppWidgetManager,
+        kind: WidgetKind,
+        widgetIds: IntArray,
+    ) {
+        when (kind) {
+            WidgetKind.TODAY -> MeworiWidgetProvider.updateWidgets(context, manager, widgetIds)
+            WidgetKind.PLANNED -> MeworiPlannedWidgetProvider.updateWidgets(context, manager, widgetIds)
+            WidgetKind.DIARY_MOOD -> MeworiDiaryMoodWidgetProvider.updateWidgets(context, manager, widgetIds)
+            WidgetKind.CYCLE -> MeworiCycleWidgetProvider.updateWidgets(context, manager, widgetIds)
         }
     }
 }

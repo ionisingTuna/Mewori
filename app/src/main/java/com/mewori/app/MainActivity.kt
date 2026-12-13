@@ -81,12 +81,19 @@ class MainActivity : ComponentActivity() {
         outState.putBoolean(STATE_IS_UNLOCKED, isUnlocked)
     }
 
+    override fun onResume() {
+        super.onResume()
+        MeworiWidgetRouter.requestUpdateAll(this)
+        MeworiWidgetRouter.scheduleMidnightRefresh(this)
+    }
+
     override fun onStop() {
         super.onStop()
         authCancellationSignal?.cancel()
         authCancellationSignal = null
         if (!isChangingConfigurations) {
             isUnlocked = false
+            MeworiWidgetRouter.requestUpdateAll(this)
         }
     }
 
