@@ -115,9 +115,17 @@ open class MeworiCycleWidgetProvider : AppWidgetProvider() {
                     CyclePhase.LATE -> localizedContext.getString(R.string.cycle_phase_late)
                 }
                 val headline = when {
-                    status.lateDays > 0L -> localizedContext.getString(R.string.cycle_late_days_headline, status.lateDays)
+                    status.lateDays > 0L -> localizedContext.resources.getQuantityString(
+                        R.plurals.cycle_late_days_headline,
+                        status.lateDays.toInt(),
+                        status.lateDays,
+                    )
                     status.daysUntilNextPeriod == 0L -> localizedContext.getString(R.string.cycle_expected_today_headline)
-                    else -> localizedContext.getString(R.string.cycle_days_until_next_headline, status.daysUntilNextPeriod)
+                    else -> localizedContext.resources.getQuantityString(
+                        R.plurals.cycle_days_until_next_headline,
+                        status.daysUntilNextPeriod.toInt(),
+                        status.daysUntilNextPeriod,
+                    )
                 }
                 val subtitle = localizedContext.getString(
                     R.string.cycle_day_progress_short,

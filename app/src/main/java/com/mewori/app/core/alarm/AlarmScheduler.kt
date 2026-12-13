@@ -145,8 +145,9 @@ class AlarmScheduler @Inject constructor(
                     R.string.alarm_special_day_tomorrow,
                     specialDay.title,
                 )
-                else -> context.getString(
-                    R.string.alarm_special_day_days_left,
+                else -> context.resources.getQuantityString(
+                    R.plurals.alarm_special_day_days_left,
+                    offset,
                     specialDay.title,
                     offset,
                 )

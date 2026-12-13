@@ -64,6 +64,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -580,7 +581,11 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = stringResource(id = R.string.cycle_length_label, prefs.cycleLengthDays),
+                            text = pluralStringResource(
+                                R.plurals.cycle_length_label,
+                                prefs.cycleLengthDays,
+                                prefs.cycleLengthDays,
+                            ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.inkPrimary,
                         )
@@ -614,7 +619,11 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = stringResource(id = R.string.cycle_duration_label, prefs.periodDurationDays),
+                            text = pluralStringResource(
+                                R.plurals.cycle_duration_label,
+                                prefs.periodDurationDays,
+                                prefs.periodDurationDays,
+                            ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.inkPrimary,
                         )

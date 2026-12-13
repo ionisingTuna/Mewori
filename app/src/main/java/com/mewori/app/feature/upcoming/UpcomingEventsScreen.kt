@@ -78,6 +78,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -286,7 +287,11 @@ fun UpcomingEventsScreen(
                             val badge = when {
                                 daysLeft == 0L -> stringResource(id = R.string.special_day_today)
                                 daysLeft == 1L -> stringResource(id = R.string.special_day_tomorrow)
-                                else -> stringResource(id = R.string.special_day_days_left, daysLeft)
+                                else -> pluralStringResource(
+                                    R.plurals.special_day_days_left,
+                                    daysLeft.toInt(),
+                                    daysLeft,
+                                )
                             }
                             val nextDateLabel = LocalDate.ofEpochDay(item.sortEpochDay).format(dateFormatter)
                             val repeatDisplay = repeatDisplayLabel(task.repeatRule, task.selectedWeekdays)
@@ -408,7 +413,11 @@ fun UpcomingEventsScreen(
                             val badge = when {
                                 daysLeft == 0L -> stringResource(id = R.string.special_day_today)
                                 daysLeft == 1L -> stringResource(id = R.string.special_day_tomorrow)
-                                else -> stringResource(id = R.string.special_day_days_left, daysLeft)
+                                else -> pluralStringResource(
+                                    R.plurals.special_day_days_left,
+                                    daysLeft.toInt(),
+                                    daysLeft,
+                                )
                             }
                             val nextDateLabel = LocalDate.ofEpochDay(item.sortEpochDay).format(dateFormatter)
                             val repeatDisplay = specialDayRepeatDisplayLabel(event)
@@ -497,7 +506,11 @@ fun UpcomingEventsScreen(
                                 isOngoing -> stringResource(id = R.string.cycle_predicted_in_progress)
                                 rawDaysLeft == 0L -> stringResource(id = R.string.special_day_today)
                                 rawDaysLeft == 1L -> stringResource(id = R.string.special_day_tomorrow)
-                                else -> stringResource(id = R.string.special_day_days_left, rawDaysLeft)
+                                else -> pluralStringResource(
+                                    R.plurals.special_day_days_left,
+                                    rawDaysLeft.toInt(),
+                                    rawDaysLeft,
+                                )
                             }
                             val startLabel = LocalDate.ofEpochDay(window.startEpochDay).format(dateFormatter)
                             val subtitleText = if (isOngoing) {
@@ -745,15 +758,17 @@ private fun CycleTrackerCard(
                             verticalAlignment = Alignment.Bottom,
                         ) {
                             val headline = when {
-                                cycleStatus.lateDays > 0L -> stringResource(
-                                    id = R.string.cycle_late_days_headline,
+                                cycleStatus.lateDays > 0L -> pluralStringResource(
+                                    R.plurals.cycle_late_days_headline,
+                                    cycleStatus.lateDays.toInt(),
                                     cycleStatus.lateDays,
                                 )
                                 cycleStatus.daysUntilNextPeriod == 0L -> stringResource(
                                     id = R.string.cycle_expected_today_headline,
                                 )
-                                else -> stringResource(
-                                    id = R.string.cycle_days_until_next_headline,
+                                else -> pluralStringResource(
+                                    R.plurals.cycle_days_until_next_headline,
+                                    cycleStatus.daysUntilNextPeriod.toInt(),
                                     cycleStatus.daysUntilNextPeriod,
                                 )
                             }
@@ -838,7 +853,7 @@ private fun CycleTrackerCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = stringResource(id = R.string.cycle_length_label, cycleLengthDays),
+                    text = pluralStringResource(R.plurals.cycle_length_label, cycleLengthDays, cycleLengthDays),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.inkSecondary,
                 )
@@ -872,7 +887,7 @@ private fun CycleTrackerCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = stringResource(id = R.string.cycle_duration_label, periodDurationDays),
+                    text = pluralStringResource(R.plurals.cycle_duration_label, periodDurationDays, periodDurationDays),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.inkSecondary,
                 )

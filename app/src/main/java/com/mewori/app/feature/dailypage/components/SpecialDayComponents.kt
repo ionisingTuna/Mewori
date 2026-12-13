@@ -49,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -201,7 +202,11 @@ fun SpecialDayCountdownCard(
     val countdownLabel = when {
         daysRemaining == 0L -> stringResource(id = R.string.special_day_today)
         daysRemaining == 1L -> stringResource(id = R.string.special_day_tomorrow)
-        daysRemaining > 1L -> stringResource(id = R.string.special_day_days_left, daysRemaining)
+        daysRemaining > 1L -> pluralStringResource(
+            R.plurals.special_day_days_left,
+            daysRemaining.toInt(),
+            daysRemaining,
+        )
         else -> stringResource(id = R.string.special_day_passed)
     }
 
@@ -277,8 +282,9 @@ fun SpecialDayCountdownCard(
                                 specialDay.remindMinute,
                             )
                         } else {
-                            " • " + stringResource(
-                                id = R.string.special_day_remind_days_before,
+                            " • " + pluralStringResource(
+                                R.plurals.special_day_remind_days_before,
+                                specialDay.remindDaysBefore,
                                 specialDay.remindDaysBefore,
                                 specialDay.remindHour,
                                 specialDay.remindMinute,

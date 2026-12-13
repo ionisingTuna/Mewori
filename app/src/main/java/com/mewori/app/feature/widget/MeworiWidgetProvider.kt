@@ -163,8 +163,9 @@ open class MeworiWidgetProvider : AppWidgetProvider() {
                 val countLabel = if (checkableItems.isEmpty()) {
                     ""
                 } else {
-                    localizedContext.getString(
-                        R.string.widget_task_progress,
+                    localizedContext.resources.getQuantityString(
+                        R.plurals.widget_task_progress,
+                        checkableItems.size,
                         checkableItems.count { it.isCompleted },
                         checkableItems.size,
                     )

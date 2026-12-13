@@ -214,10 +214,16 @@
     <string name="special_day_days_option">%1$d d</string>
     <string name="special_day_today">Today!</string>
     <string name="special_day_tomorrow">Tomorrow!</string>
-    <string name="special_day_days_left">%1$d days left</string>
+    <plurals name="special_day_days_left">
+        <item quantity="one">%1$d day left</item>
+        <item quantity="other">%1$d days left</item>
+    </plurals>
     <string name="special_day_passed">Passed</string>
     <string name="special_day_remind_same_day">On the day at %1$02d:%2$02d</string>
-    <string name="special_day_remind_days_before">%1$d days before at %2$02d:%3$02d</string>
+    <plurals name="special_day_remind_days_before">
+        <item quantity="one">%1$d day before at %2$02d:%3$02d</item>
+        <item quantity="other">%1$d days before at %2$02d:%3$02d</item>
+    </plurals>
 
     <string name="task_editor_new_title">New Task</string>
     <string name="task_editor_edit_title">Edit Task</string>
@@ -338,8 +344,14 @@
     <string name="cycle_not_set">Not set yet</string>
     <string name="cycle_started_today">Started Today</string>
     <string name="cycle_pick_date">Pick Date</string>
-    <string name="cycle_length_label">Cycle length: %1$d days</string>
-    <string name="cycle_duration_label">Period duration: %1$d days</string>
+    <plurals name="cycle_length_label">
+        <item quantity="one">Cycle length: %1$d day</item>
+        <item quantity="other">Cycle length: %1$d days</item>
+    </plurals>
+    <plurals name="cycle_duration_label">
+        <item quantity="one">Period duration: %1$d day</item>
+        <item quantity="other">Period duration: %1$d days</item>
+    </plurals>
     <string name="cycle_predicted_title">Estimated Period</string>
     <string name="cycle_predicted_in_progress">In progress</string>
 
@@ -363,9 +375,15 @@
     <string name="cycle_phase_fertile">Fertile Window</string>
     <string name="cycle_phase_luteal">Luteal</string>
     <string name="cycle_phase_late">Late</string>
-    <string name="cycle_days_until_next_headline">Next estimated period in %1$d days</string>
+    <plurals name="cycle_days_until_next_headline">
+        <item quantity="one">Next estimated period in %1$d day</item>
+        <item quantity="other">Next estimated period in %1$d days</item>
+    </plurals>
     <string name="cycle_expected_today_headline">Estimated period starts today</string>
-    <string name="cycle_late_days_headline">%1$d days past estimated start</string>
+    <plurals name="cycle_late_days_headline">
+        <item quantity="one">%1$d day past estimated start</item>
+        <item quantity="other">%1$d days past estimated start</item>
+    </plurals>
     <string name="cycle_ovulation_estimate">Estimated ovulation: %1$s</string>
     <string name="cycle_estimate_disclaimer">Predictions are personal estimates stored only on your device, not medical advice.</string>
 
@@ -405,7 +423,10 @@
     <string name="widget_description">Shows today\'s tasks and progress on your home screen.</string>
     <string name="widget_no_tasks">No tasks yet for today. Tap to open Mewori.</string>
     <string name="widget_all_done">All tasks for today are done!</string>
-    <string name="widget_task_progress">%1$d / %2$d completed</string>
+    <plurals name="widget_task_progress">
+        <item quantity="one">%1$d / %2$d completed</item>
+        <item quantity="other">%1$d / %2$d completed</item>
+    </plurals>
 
     <string name="nav_tab_calendar">Calendar</string>
     <string name="nav_tab_diary">Diary</string>
@@ -441,7 +462,10 @@
     <string name="diary_stat_total">Entries</string>
     <string name="diary_stat_this_month">This month</string>
     <string name="diary_stat_top_mood">Top mood</string>
-    <string name="diary_word_count">%1$d words</string>
+    <plurals name="diary_word_count">
+        <item quantity="one">%1$d word</item>
+        <item quantity="other">%1$d words</item>
+    </plurals>
     <string name="diary_memories_section">Photos &amp; Voice Notes</string>
     <string name="reminder_color_label">Reminder color</string>
     <string name="reminder_color_default">Default color</string>
@@ -484,7 +508,10 @@
     <string name="alarm_sound_custom">Custom Sound</string>
     <string name="alarm_special_day_today">Today: %1$s (%2$s)</string>
     <string name="alarm_special_day_tomorrow">Tomorrow: %1$s — 1 day left!</string>
-    <string name="alarm_special_day_days_left">%2$d days left until %1$s.</string>
+    <plurals name="alarm_special_day_days_left">
+        <item quantity="one">%2$d day left until %1$s.</item>
+        <item quantity="other">%2$d days left until %1$s.</item>
+    </plurals>
     <string name="cd_media_gallery">Media gallery</string>
     <string name="gallery_title">Media &amp; Memories</string>
     <string name="gallery_filter_all">All</string>

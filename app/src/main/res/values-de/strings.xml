@@ -214,10 +214,16 @@
     <string name="special_day_days_option">%1$d Tage</string>
     <string name="special_day_today">Heute!</string>
     <string name="special_day_tomorrow">Morgen!</string>
-    <string name="special_day_days_left">Noch %1$d Tage</string>
+    <plurals name="special_day_days_left">
+        <item quantity="one">Noch %1$d Tag</item>
+        <item quantity="other">Noch %1$d Tage</item>
+    </plurals>
     <string name="special_day_passed">Vorbei</string>
     <string name="special_day_remind_same_day">Am selben Tag um %1$02d:%2$02d</string>
-    <string name="special_day_remind_days_before">%1$d Tage vorher um %2$02d:%3$02d</string>
+    <plurals name="special_day_remind_days_before">
+        <item quantity="one">%1$d Tag vorher um %2$02d:%3$02d</item>
+        <item quantity="other">%1$d Tage vorher um %2$02d:%3$02d</item>
+    </plurals>
 
     <string name="task_editor_new_title">Neue Aufgabe</string>
     <string name="task_editor_edit_title">Aufgabe bearbeiten</string>
@@ -338,8 +344,14 @@
     <string name="cycle_not_set">Noch nicht festgelegt</string>
     <string name="cycle_started_today">Heute begonnen</string>
     <string name="cycle_pick_date">Datum wählen</string>
-    <string name="cycle_length_label">Zykluslänge: %1$d Tage</string>
-    <string name="cycle_duration_label">Periodendauer: %1$d Tage</string>
+    <plurals name="cycle_length_label">
+        <item quantity="one">Zykluslänge: %1$d Tag</item>
+        <item quantity="other">Zykluslänge: %1$d Tage</item>
+    </plurals>
+    <plurals name="cycle_duration_label">
+        <item quantity="one">Periodendauer: %1$d Tag</item>
+        <item quantity="other">Periodendauer: %1$d Tage</item>
+    </plurals>
     <string name="cycle_predicted_title">Voraussichtliche Periode</string>
     <string name="cycle_predicted_in_progress">Läuft</string>
 
@@ -363,9 +375,15 @@
     <string name="cycle_phase_fertile">Fruchtbares Fenster</string>
     <string name="cycle_phase_luteal">Lutealphase</string>
     <string name="cycle_phase_late">Überfällig</string>
-    <string name="cycle_days_until_next_headline">Nächste Periode in vorauss. %1$d Tagen</string>
+    <plurals name="cycle_days_until_next_headline">
+        <item quantity="one">Nächste Periode in vorauss. %1$d Tag</item>
+        <item quantity="other">Nächste Periode in vorauss. %1$d Tagen</item>
+    </plurals>
     <string name="cycle_expected_today_headline">Voraussichtlicher Periodenbeginn heute</string>
-    <string name="cycle_late_days_headline">%1$d Tage über dem geschätzten Beginn</string>
+    <plurals name="cycle_late_days_headline">
+        <item quantity="one">%1$d Tag über dem geschätzten Beginn</item>
+        <item quantity="other">%1$d Tage über dem geschätzten Beginn</item>
+    </plurals>
     <string name="cycle_ovulation_estimate">Geschätzter Eisprung: %1$s</string>
     <string name="cycle_estimate_disclaimer">Vorhersagen sind persönliche Schätzungen nur auf deinem Gerät und keine medizinische Beratung.</string>
 
@@ -405,7 +423,10 @@
     <string name="widget_description">Zeigt heutige Aufgaben und Fortschritt auf dem Startbildschirm.</string>
     <string name="widget_no_tasks">Heute noch keine Aufgaben. Tippe, um Mewori zu öffnen.</string>
     <string name="widget_all_done">Alle Aufgaben für heute sind erledigt!</string>
-    <string name="widget_task_progress">%1$d / %2$d erledigt</string>
+    <plurals name="widget_task_progress">
+        <item quantity="one">%1$d / %2$d erledigt</item>
+        <item quantity="other">%1$d / %2$d erledigt</item>
+    </plurals>
 
     <string name="nav_tab_calendar">Kalender</string>
     <string name="nav_tab_diary">Tagebuch</string>
@@ -441,7 +462,10 @@
     <string name="diary_stat_total">Einträge</string>
     <string name="diary_stat_this_month">Diesen Monat</string>
     <string name="diary_stat_top_mood">Häufigste Stimmung</string>
-    <string name="diary_word_count">%1$d Wörter</string>
+    <plurals name="diary_word_count">
+        <item quantity="one">%1$d Wort</item>
+        <item quantity="other">%1$d Wörter</item>
+    </plurals>
     <string name="diary_memories_section">Fotos &amp; Sprachnotizen</string>
     <string name="reminder_color_label">Farbe der Erinnerung</string>
     <string name="reminder_color_default">Standardfarbe</string>
@@ -484,7 +508,10 @@
     <string name="alarm_sound_custom">Eigener Ton</string>
     <string name="alarm_special_day_today">Heute: %1$s (%2$s)</string>
     <string name="alarm_special_day_tomorrow">Morgen: %1$s — noch 1 Tag!</string>
-    <string name="alarm_special_day_days_left">Noch %2$d Tage bis %1$s.</string>
+    <plurals name="alarm_special_day_days_left">
+        <item quantity="one">Noch %2$d Tag bis %1$s.</item>
+        <item quantity="other">Noch %2$d Tage bis %1$s.</item>
+    </plurals>
     <string name="cd_media_gallery">Mediengalerie</string>
     <string name="gallery_title">Medien &amp; Erinnerungen</string>
     <string name="gallery_filter_all">Alle</string>

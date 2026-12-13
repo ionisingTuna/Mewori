@@ -182,7 +182,11 @@ open class MeworiPlannedWidgetProvider : AppWidgetProvider() {
         private fun formatBadge(localizedContext: Context, daysLeft: Long): String = when (daysLeft) {
             0L -> localizedContext.getString(R.string.special_day_today)
             1L -> localizedContext.getString(R.string.special_day_tomorrow)
-            else -> localizedContext.getString(R.string.special_day_days_left, daysLeft)
+            else -> localizedContext.resources.getQuantityString(
+                R.plurals.special_day_days_left,
+                daysLeft.toInt(),
+                daysLeft,
+            )
         }
 
         private fun updateWidgetView(

@@ -214,10 +214,16 @@
     <string name="special_day_days_option">%1$d gün</string>
     <string name="special_day_today">Bugün!</string>
     <string name="special_day_tomorrow">Yarın!</string>
-    <string name="special_day_days_left">%1$d gün kaldı</string>
+    <plurals name="special_day_days_left">
+        <item quantity="one">%1$d gün kaldı</item>
+        <item quantity="other">%1$d gün kaldı</item>
+    </plurals>
     <string name="special_day_passed">Geçti</string>
     <string name="special_day_remind_same_day">O gün %1$02d:%2$02d</string>
-    <string name="special_day_remind_days_before">%1$d gün önceden %2$02d:%3$02d</string>
+    <plurals name="special_day_remind_days_before">
+        <item quantity="one">%1$d gün önceden %2$02d:%3$02d</item>
+        <item quantity="other">%1$d gün önceden %2$02d:%3$02d</item>
+    </plurals>
 
     <string name="task_editor_new_title">Yeni Görev</string>
     <string name="task_editor_edit_title">Görevi Düzenle</string>
@@ -338,8 +344,14 @@
     <string name="cycle_not_set">Henüz seçilmedi</string>
     <string name="cycle_started_today">Bugün Başladı</string>
     <string name="cycle_pick_date">Tarih Seç</string>
-    <string name="cycle_length_label">Döngü süresi: %1$d gün</string>
-    <string name="cycle_duration_label">Regl süresi: %1$d gün</string>
+    <plurals name="cycle_length_label">
+        <item quantity="one">Döngü süresi: %1$d gün</item>
+        <item quantity="other">Döngü süresi: %1$d gün</item>
+    </plurals>
+    <plurals name="cycle_duration_label">
+        <item quantity="one">Regl süresi: %1$d gün</item>
+        <item quantity="other">Regl süresi: %1$d gün</item>
+    </plurals>
     <string name="cycle_predicted_title">Tahmini Regl Günü</string>
     <string name="cycle_predicted_in_progress">Devam ediyor</string>
 
@@ -363,9 +375,15 @@
     <string name="cycle_phase_fertile">Doğurgan Pencere</string>
     <string name="cycle_phase_luteal">Luteal</string>
     <string name="cycle_phase_late">Gecikme</string>
-    <string name="cycle_days_until_next_headline">Sonraki tahmini regle %1$d gün kaldı</string>
+    <plurals name="cycle_days_until_next_headline">
+        <item quantity="one">Sonraki tahmini regle %1$d gün kaldı</item>
+        <item quantity="other">Sonraki tahmini regle %1$d gün kaldı</item>
+    </plurals>
     <string name="cycle_expected_today_headline">Tahmini regl bugün başlıyor</string>
-    <string name="cycle_late_days_headline">Tahmini başlangıç %1$d gün geçti</string>
+    <plurals name="cycle_late_days_headline">
+        <item quantity="one">Tahmini başlangıç %1$d gün geçti</item>
+        <item quantity="other">Tahmini başlangıç %1$d gün geçti</item>
+    </plurals>
     <string name="cycle_ovulation_estimate">Tahmini yumurtlama: %1$s</string>
     <string name="cycle_estimate_disclaimer">Tahminler yalnızca cihazında saklanan kişisel hesaplamalardır, tıbbi tavsiye yerine geçmez.</string>
 
@@ -405,7 +423,10 @@
     <string name="widget_description">Bugünün görevlerini ve ilerlemesini ana ekranda gösterir.</string>
     <string name="widget_no_tasks">Bugün için henüz görev yok. Mewori\'yi açmak için dokun.</string>
     <string name="widget_all_done">Bugünün tüm görevleri tamamlandı!</string>
-    <string name="widget_task_progress">%1$d / %2$d tamamlandı</string>
+    <plurals name="widget_task_progress">
+        <item quantity="one">%1$d / %2$d tamamlandı</item>
+        <item quantity="other">%1$d / %2$d tamamlandı</item>
+    </plurals>
 
     <string name="nav_tab_calendar">Takvim</string>
     <string name="nav_tab_diary">Günlük</string>
@@ -441,7 +462,10 @@
     <string name="diary_stat_total">Kayıt</string>
     <string name="diary_stat_this_month">Bu ay</string>
     <string name="diary_stat_top_mood">En sık ruh hali</string>
-    <string name="diary_word_count">%1$d kelime</string>
+    <plurals name="diary_word_count">
+        <item quantity="one">%1$d kelime</item>
+        <item quantity="other">%1$d kelime</item>
+    </plurals>
     <string name="diary_memories_section">Fotoğraflar &amp; Sesli Notlar</string>
     <string name="reminder_color_label">Hatırlatma rengi</string>
     <string name="reminder_color_default">Varsayılan renk</string>
@@ -484,7 +508,10 @@
     <string name="alarm_sound_custom">Özel Ses</string>
     <string name="alarm_special_day_today">Bugün: %1$s (%2$s)</string>
     <string name="alarm_special_day_tomorrow">Yarın: %1$s — 1 gün kaldı!</string>
-    <string name="alarm_special_day_days_left">%1$s için %2$d gün kaldı.</string>
+    <plurals name="alarm_special_day_days_left">
+        <item quantity="one">%1$s için %2$d gün kaldı.</item>
+        <item quantity="other">%1$s için %2$d gün kaldı.</item>
+    </plurals>
     <string name="cd_media_gallery">Medya galerisi</string>
     <string name="gallery_title">Medya ve Anılar</string>
     <string name="gallery_filter_all">Tümü</string>

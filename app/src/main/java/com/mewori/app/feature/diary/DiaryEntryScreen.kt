@@ -74,6 +74,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextLayoutResult
@@ -971,7 +972,7 @@ fun DiaryEntryScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Text(
-                                text = stringResource(id = R.string.diary_word_count, wordCount),
+                                text = pluralStringResource(R.plurals.diary_word_count, wordCount, wordCount),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.inkMuted,
                             )

@@ -69,6 +69,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -402,11 +403,16 @@ fun CalendarScreen(
                         }
 
                         uiState.nextPredictedCycle?.let { window ->
-                            val daysLeft = window.daysRemainingFrom(uiState.today).coerceAtLeast(0L)
-                            val badgeText = when (daysLeft) {
-                                0L -> stringResource(id = R.string.special_day_today)
-                                1L -> stringResource(id = R.string.special_day_tomorrow)
-                                else -> stringResource(id = R.string.special_day_days_left, daysLeft)
+                            val rawDaysLeft = window.daysRemainingFrom(uiState.today)
+                            val badgeText = when {
+                                rawDaysLeft < 0L -> stringResource(id = R.string.cycle_predicted_in_progress)
+                                rawDaysLeft == 0L -> stringResource(id = R.string.special_day_today)
+                                rawDaysLeft == 1L -> stringResource(id = R.string.special_day_tomorrow)
+                                else -> pluralStringResource(
+                                    R.plurals.special_day_days_left,
+                                    rawDaysLeft.toInt(),
+                                    rawDaysLeft,
+                                )
                             }
                             Row(
                                 modifier = Modifier
@@ -465,7 +471,11 @@ fun CalendarScreen(
                             val badgeText = when {
                                 daysLeft == 0L -> stringResource(id = R.string.special_day_today)
                                 daysLeft == 1L -> stringResource(id = R.string.special_day_tomorrow)
-                                else -> stringResource(id = R.string.special_day_days_left, daysLeft)
+                                else -> pluralStringResource(
+                                    R.plurals.special_day_days_left,
+                                    daysLeft.toInt(),
+                                    daysLeft,
+                                )
                             }
                             Row(
                                 modifier = Modifier
