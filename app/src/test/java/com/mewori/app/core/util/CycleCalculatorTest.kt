@@ -1,6 +1,8 @@
 package com.mewori.app.core.util
 
+import com.mewori.app.domain.model.CycleLog
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -123,5 +125,39 @@ class CycleCalculatorTest {
         assertEquals(0L, lateDay1.daysUntilNextPeriod)
         assertEquals(1L, lateDay1.lateDays)
         assertEquals(CyclePhase.LATE, lateDay1.phase)
+    }
+
+    @Test
+    fun multiEntryCycleHistory_computesLoggedDaysIntervalsAndAverage() {
+        val log1 = CycleLog(id = 1L, startEpochDay = LocalDate.of(2026, 8, 1).toEpochDay(), durationDays = 5)
+        val log2 = CycleLog(id = 2L, startEpochDay = LocalDate.of(2026, 8, 29).toEpochDay(), durationDays = 4) // +28d
+        val log3 = CycleLog(id = 3L, startEpochDay = LocalDate.of(2026, 9, 28).toEpochDay(), durationDays = 5) // +30d
+        val gapLog = CycleLog(id = 4L, startEpochDay = LocalDate.of(2026, 5, 1).toEpochDay(), durationDays = 5) // >60d gap before log1
+
+        assertNull(CycleCalculator.computeAverageCycleLengthDays(listOf(log1)))
+        assertEquals(29, CycleCalculator.computeAverageCycleLengthDays(listOf(gapLog, log1, log2, log3)))
+
+        val intervals = CycleCalculator.computeCycleIntervalsByLogId(listOf(gapLog, log1, log2, log3))
+        assertNull(intervals[log1.id])
+        assertEquals(28, intervals[log2.id])
+        assertEquals(30, intervals[log3.id])
+
+        val loggedDays = CycleCalculator.loggedPeriodEpochDays(
+            logs = listOf(log1, log2),
+            fallbackLastStartEpochDay = null,
+            fallbackDurationDays = 5,
+        )
+        assertEquals(9, loggedDays.size)
+        assertTrue(LocalDate.of(2026, 8, 1).toEpochDay() in loggedDays)
+        assertTrue(LocalDate.of(2026, 9, 1).toEpochDay() in loggedDays)
+
+        val fallbackDays = CycleCalculator.loggedPeriodEpochDays(
+            logs = emptyList(),
+            fallbackLastStartEpochDay = LocalDate.of(2026, 10, 1).toEpochDay(),
+            fallbackDurationDays = 4,
+        )
+        assertEquals(4, fallbackDays.size)
+        assertEquals(log3.startEpochDay, CycleCalculator.effectiveLastStartEpochDay(listOf(log1, log3, log2), null))
+        assertEquals(4, CycleCalculator.effectivePeriodDurationDays(listOf(log1, log2), 5))
     }
 }

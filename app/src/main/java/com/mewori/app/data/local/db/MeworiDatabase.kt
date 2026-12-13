@@ -3,6 +3,7 @@ package com.mewori.app.data.local.db
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import com.mewori.app.data.local.db.dao.AlarmHistoryDao
+import com.mewori.app.data.local.db.dao.CycleLogDao
 import com.mewori.app.data.local.db.dao.DailyPageDao
 import com.mewori.app.data.local.db.dao.DiaryEntryDao
 import com.mewori.app.data.local.db.dao.DiaryReferenceDao
@@ -15,6 +16,7 @@ import com.mewori.app.data.local.db.dao.TaskCompletionDao
 import com.mewori.app.data.local.db.dao.TaskDao
 import com.mewori.app.data.local.db.dao.VoiceNoteDao
 import com.mewori.app.data.local.db.entity.AlarmHistoryEntity
+import com.mewori.app.data.local.db.entity.CycleLogEntity
 import com.mewori.app.data.local.db.entity.DailyPageEntity
 import com.mewori.app.data.local.db.entity.DiaryEntryEntity
 import com.mewori.app.data.local.db.entity.DiaryReferenceEntity
@@ -41,8 +43,9 @@ import com.mewori.app.data.local.db.entity.VoiceNoteEntity
         MediaAttachmentEntity::class,
         DiaryEntryEntity::class,
         DiaryReferenceEntity::class,
+        CycleLogEntity::class,
     ],
-    version = 16,
+    version = 17,
     exportSchema = true,
 )
 abstract class MeworiDatabase : RoomDatabase() {
@@ -58,6 +61,7 @@ abstract class MeworiDatabase : RoomDatabase() {
     abstract fun mediaAttachmentDao(): MediaAttachmentDao
     abstract fun diaryEntryDao(): DiaryEntryDao
     abstract fun diaryReferenceDao(): DiaryReferenceDao
+    abstract fun cycleLogDao(): CycleLogDao
 
     companion object {
         const val DATABASE_NAME = "mewori.db"

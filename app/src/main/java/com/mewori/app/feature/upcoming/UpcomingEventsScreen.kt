@@ -93,6 +93,7 @@ import com.mewori.app.core.permission.AlarmPermissionDialog
 import com.mewori.app.core.permission.AlarmPermissionHelper
 import com.mewori.app.core.util.CyclePhase
 import com.mewori.app.core.util.CycleStatus
+import com.mewori.app.domain.model.CycleLog
 import com.mewori.app.domain.model.PlanItemType
 import com.mewori.app.domain.model.SpecialDayRepeat
 import com.mewori.app.core.media.PageTurnSoundPlayer
@@ -206,12 +207,17 @@ fun UpcomingEventsScreen(
                         cycleLengthDays = uiState.cycleLengthDays,
                         periodDurationDays = uiState.periodDurationDays,
                         cycleStatus = uiState.cycleStatus,
+                        cycleLogs = uiState.cycleLogs,
+                        cycleIntervalsByLogId = uiState.cycleIntervalsByLogId,
+                        averageCycleLengthDays = uiState.averageCycleLengthDays,
                         dateFormatter = dateFormatter,
                         shortDateFormatter = shortDateFormatter,
                         onLogToday = { viewModel.onSetLastPeriodStart(uiState.today.toEpochDay()) },
                         onPickDate = { showPeriodDatePicker = true },
                         onCycleLengthChange = viewModel::onSetCycleLength,
                         onPeriodDurationChange = viewModel::onSetPeriodDuration,
+                        onUpdateCycleLogDuration = viewModel::onUpdateCycleLogDuration,
+                        onDeleteCycleLog = viewModel::onDeleteCycleLog,
                     )
                 }
             }
@@ -678,14 +684,21 @@ private fun CycleTrackerCard(
     cycleLengthDays: Int,
     periodDurationDays: Int,
     cycleStatus: CycleStatus?,
+    cycleLogs: List<CycleLog>,
+    cycleIntervalsByLogId: Map<Long, Int>,
+    averageCycleLengthDays: Int?,
     dateFormatter: DateTimeFormatter,
     shortDateFormatter: DateTimeFormatter,
     onLogToday: () -> Unit,
     onPickDate: () -> Unit,
     onCycleLengthChange: (Int) -> Unit,
     onPeriodDurationChange: (Int) -> Unit,
+    onUpdateCycleLogDuration: (Long, Int) -> Unit,
+    onDeleteCycleLog: (Long) -> Unit,
 ) {
     val colors = MeworiThemeTokens.colors
+    var editingLog by remember { mutableStateOf<CycleLog?>(null) }
+    var editingDuration by remember { mutableStateOf(5) }
     val lastDateLabel = lastPeriodStartEpochDay?.let {
         LocalDate.ofEpochDay(it).format(dateFormatter)
     } ?: stringResource(id = R.string.cycle_not_set)
@@ -915,12 +928,173 @@ private fun CycleTrackerCard(
                 }
             }
 
+            if (averageCycleLengthDays != null) {
+                Text(
+                    text = stringResource(
+                        id = R.string.cycle_average_summary,
+                        averageCycleLengthDays,
+                        cycleLogs.size,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.sakuraDeep,
+                )
+            }
+
+            if (cycleLogs.isNotEmpty()) {
+                HorizontalDivider(color = colors.paperLine)
+                Text(
+                    text = stringResource(id = R.string.cycle_history_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.inkPrimary,
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    cycleLogs.take(6).forEach { log ->
+                        val startLabel = LocalDate.ofEpochDay(log.startEpochDay).format(dateFormatter)
+                        val durationText = pluralStringResource(
+                            R.plurals.cycle_log_duration_days,
+                            log.durationDays,
+                            log.durationDays,
+                        )
+                        val intervalDays = cycleIntervalsByLogId[log.id]
+                        val metaText = if (intervalDays != null) {
+                            "$durationText • " + stringResource(
+                                id = R.string.cycle_log_interval_short,
+                                intervalDays,
+                            )
+                        } else {
+                            durationText
+                        }
+
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = colors.paperElevated,
+                            border = BorderStroke(1.dp, colors.paperLine),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(MaterialTheme.shapes.small)
+                                .clickable {
+                                    editingLog = log
+                                    editingDuration = log.durationDays
+                                },
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 12.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = startLabel,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = colors.inkPrimary,
+                                    )
+                                    Text(
+                                        text = metaText,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.inkSecondary,
+                                    )
+                                }
+                                IconButton(onClick = { onDeleteCycleLog(log.id) }) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.DeleteOutline,
+                                        contentDescription = stringResource(id = R.string.cd_delete_cycle_log),
+                                        tint = colors.inkMuted,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             Text(
                 text = stringResource(id = R.string.cycle_estimate_disclaimer),
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.inkMuted,
             )
         }
+    }
+
+    editingLog?.let { targetLog ->
+        AlertDialog(
+            onDismissRequest = { editingLog = null },
+            containerColor = colors.paperSurface,
+            title = {
+                Text(
+                    text = stringResource(id = R.string.cycle_log_edit_duration_title),
+                    color = colors.inkPrimary,
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = LocalDate.ofEpochDay(targetLog.startEpochDay).format(dateFormatter),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.inkSecondary,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = pluralStringResource(
+                                R.plurals.cycle_log_duration_days,
+                                editingDuration,
+                                editingDuration,
+                            ),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.inkPrimary,
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = { editingDuration = (editingDuration - 1).coerceIn(2, 10) },
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Remove,
+                                    contentDescription = stringResource(id = R.string.cd_decrease),
+                                    tint = colors.inkPrimary,
+                                )
+                            }
+                            IconButton(
+                                onClick = { editingDuration = (editingDuration + 1).coerceIn(2, 10) },
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = stringResource(id = R.string.cd_increase),
+                                    tint = colors.inkPrimary,
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onUpdateCycleLogDuration(targetLog.id, editingDuration)
+                        editingLog = null
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.alarmCoral,
+                        contentColor = colors.paperElevated,
+                    ),
+                ) {
+                    Text(text = stringResource(id = R.string.action_save))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingLog = null }) {
+                    Text(
+                        text = stringResource(id = R.string.action_cancel),
+                        color = colors.inkSecondary,
+                    )
+                }
+            },
+        )
     }
 }
 

@@ -10,11 +10,13 @@ import com.mewori.app.core.util.CycleStatus
 import com.mewori.app.data.local.datastore.UserPreferences
 import com.mewori.app.data.local.datastore.UserPreferencesDataStore
 import com.mewori.app.domain.model.CalendarDay
+import com.mewori.app.domain.model.CycleLog
 import com.mewori.app.domain.model.DailyMood
 import com.mewori.app.domain.model.SpecialDay
 import com.mewori.app.domain.model.TaskItem
 import com.mewori.app.domain.repository.AlarmHistoryRepository
 import com.mewori.app.domain.repository.CalendarRepository
+import com.mewori.app.domain.repository.CycleLogRepository
 import com.mewori.app.domain.repository.DailyPageRepository
 import com.mewori.app.domain.repository.SpecialDayRepository
 import com.mewori.app.domain.repository.TaskRepository
@@ -67,6 +69,13 @@ data class CalendarUiState(
         get() = displayedMonth == YearMonth.from(today)
 }
 
+private data class CalendarCycleInputs(
+    val month: YearMonth,
+    val today: LocalDate,
+    val prefs: UserPreferences,
+    val cycleLogs: List<CycleLog>,
+)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class CalendarViewModel @Inject constructor(
@@ -75,6 +84,7 @@ class CalendarViewModel @Inject constructor(
     private val dailyPageRepository: DailyPageRepository,
     private val specialDayRepository: SpecialDayRepository,
     private val taskRepository: TaskRepository,
+    private val cycleLogRepository: CycleLogRepository,
     private val alarmHistoryRepository: AlarmHistoryRepository,
     private val userPreferencesDataStore: UserPreferencesDataStore,
 ) : ViewModel() {
@@ -86,26 +96,36 @@ class CalendarViewModel @Inject constructor(
         displayedMonthFlow,
         todayFlow,
         userPreferencesDataStore.preferencesFlow,
-    ) { month, today, prefs ->
-        Triple(month, today, prefs)
-    }.flatMapLatest { (month, today, prefs) ->
+        cycleLogRepository.observeAllLogs(),
+    ) { month, today, prefs, cycleLogs ->
+        CalendarCycleInputs(month, today, prefs, cycleLogs)
+    }.flatMapLatest { (month, today, prefs, cycleLogs) ->
         val (gridStart, gridEnd) = CalendarGridBuilder.gridDateRange(
             yearMonth = month,
             weekStartsOnMonday = prefs.weekStartsOnMonday,
         )
+        val effectiveLastStart = CycleCalculator.effectiveLastStartEpochDay(
+            logs = cycleLogs,
+            fallbackLastStartEpochDay = prefs.lastPeriodStartEpochDay,
+        )
+        val effectiveDuration = CycleCalculator.effectivePeriodDurationDays(
+            logs = cycleLogs,
+            fallbackDurationDays = prefs.periodDurationDays,
+        )
         val loggedPeriodDays = if (prefs.cycleTrackingEnabled) {
             CycleCalculator.loggedPeriodEpochDays(
-                lastStartEpochDay = prefs.lastPeriodStartEpochDay,
-                periodDurationDays = prefs.periodDurationDays,
+                logs = cycleLogs,
+                fallbackLastStartEpochDay = prefs.lastPeriodStartEpochDay,
+                fallbackDurationDays = prefs.periodDurationDays,
             )
         } else {
             emptySet()
         }
         val predictedPeriodDays = if (prefs.cycleTrackingEnabled) {
             CycleCalculator.predictedPeriodEpochDaysInRange(
-                lastStartEpochDay = prefs.lastPeriodStartEpochDay,
+                lastStartEpochDay = effectiveLastStart,
                 cycleLengthDays = prefs.cycleLengthDays,
-                periodDurationDays = prefs.periodDurationDays,
+                periodDurationDays = effectiveDuration,
                 rangeStartEpochDay = gridStart.toEpochDay(),
                 rangeEndEpochDay = gridEnd.toEpochDay(),
             )
@@ -114,20 +134,20 @@ class CalendarViewModel @Inject constructor(
         }
         val fertileDays = if (prefs.cycleTrackingEnabled) {
             CycleCalculator.predictedFertileEpochDaysInRange(
-                lastStartEpochDay = prefs.lastPeriodStartEpochDay,
+                lastStartEpochDay = effectiveLastStart,
                 cycleLengthDays = prefs.cycleLengthDays,
                 rangeStartEpochDay = gridStart.toEpochDay(),
                 rangeEndEpochDay = gridEnd.toEpochDay(),
-                periodDurationDays = prefs.periodDurationDays,
+                periodDurationDays = effectiveDuration,
             )
         } else {
             emptySet()
         }
         val nextPredicted = if (prefs.cycleTrackingEnabled) {
             CycleCalculator.upcomingPredictedWindows(
-                lastStartEpochDay = prefs.lastPeriodStartEpochDay,
+                lastStartEpochDay = effectiveLastStart,
                 cycleLengthDays = prefs.cycleLengthDays,
-                periodDurationDays = prefs.periodDurationDays,
+                periodDurationDays = effectiveDuration,
                 fromDate = today,
                 count = 1,
             ).firstOrNull()
@@ -136,9 +156,9 @@ class CalendarViewModel @Inject constructor(
         }
         val cycleStatus = if (prefs.cycleTrackingEnabled) {
             CycleCalculator.currentStatus(
-                lastStartEpochDay = prefs.lastPeriodStartEpochDay,
+                lastStartEpochDay = effectiveLastStart,
                 cycleLengthDays = prefs.cycleLengthDays,
-                periodDurationDays = prefs.periodDurationDays,
+                periodDurationDays = effectiveDuration,
                 today = today,
             )
         } else {

@@ -617,4 +617,13 @@
     <string name="settings_snooze_minutes_option">%1$d Min.</string>
     <string name="cd_preview_alarm_sound">Weckton anhören</string>
     <string name="cd_stop_preview_alarm_sound">Vorschau stoppen</string>
+    <string name="cycle_history_title">Periodenverlauf</string>
+    <string name="cycle_average_summary">Ø Zyklus: %1$d Tage (%2$d Einträge)</string>
+    <plurals name="cycle_log_duration_days">
+        <item quantity="one">%1$d Tag</item>
+        <item quantity="other">%1$d Tage</item>
+    </plurals>
+    <string name="cycle_log_interval_short">%1$d-Tage-Zyklus</string>
+    <string name="cycle_log_edit_duration_title">Periodendauer bearbeiten</string>
+    <string name="cd_delete_cycle_log">Periodeneintrag löschen</string>
 </resources>

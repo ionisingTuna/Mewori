@@ -18,6 +18,7 @@ import com.mewori.app.data.local.datastore.UserPreferences
 import com.mewori.app.data.local.datastore.UserPreferencesDataStore
 import com.mewori.app.data.local.db.MeworiDatabase
 import com.mewori.app.domain.model.PageTemplate
+import com.mewori.app.domain.repository.CycleLogRepository
 import com.mewori.app.feature.widget.MeworiWidgetProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -52,6 +53,7 @@ class SettingsViewModel @Inject constructor(
     private val userPreferencesDataStore: UserPreferencesDataStore,
     private val database: MeworiDatabase,
     private val alarmScheduler: AlarmScheduler,
+    private val cycleLogRepository: CycleLogRepository,
 ) : ViewModel() {
 
     val preferences: StateFlow<UserPreferences> = userPreferencesDataStore.preferencesFlow
@@ -182,7 +184,10 @@ class SettingsViewModel @Inject constructor(
 
     fun onLastPeriodStartChange(epochDay: Long) {
         viewModelScope.launch {
-            userPreferencesDataStore.setLastPeriodStartEpochDay(epochDay)
+            cycleLogRepository.logPeriodStart(
+                startEpochDay = epochDay,
+                durationDays = preferences.value.periodDurationDays,
+            )
             MeworiWidgetProvider.requestUpdate(appContext)
         }
     }

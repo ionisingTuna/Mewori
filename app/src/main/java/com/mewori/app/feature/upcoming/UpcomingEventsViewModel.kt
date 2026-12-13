@@ -9,10 +9,12 @@ import com.mewori.app.core.util.CycleCalculator
 import com.mewori.app.core.util.CyclePeriodWindow
 import com.mewori.app.core.util.CycleStatus
 import com.mewori.app.data.local.datastore.UserPreferencesDataStore
+import com.mewori.app.domain.model.CycleLog
 import com.mewori.app.domain.model.PlanItemType
 import com.mewori.app.domain.model.SpecialDay
 import com.mewori.app.domain.model.SpecialDayRepeat
 import com.mewori.app.domain.model.TaskItem
+import com.mewori.app.domain.repository.CycleLogRepository
 import com.mewori.app.domain.repository.SpecialDayRepository
 import com.mewori.app.domain.repository.TaskRepository
 import com.mewori.app.feature.widget.MeworiWidgetProvider
@@ -90,6 +92,9 @@ data class UpcomingEventsUiState(
     val cycleLengthDays: Int = 28,
     val periodDurationDays: Int = 5,
     val cycleStatus: CycleStatus? = null,
+    val cycleLogs: List<CycleLog> = emptyList(),
+    val cycleIntervalsByLogId: Map<Long, Int> = emptyMap(),
+    val averageCycleLengthDays: Int? = null,
     val editorEpochDay: Long = LocalDate.now().toEpochDay(),
     val editorState: UnifiedPlannedEditorState = UnifiedPlannedEditorState(),
     val pageTurnSoundEnabled: Boolean = true,
@@ -107,6 +112,7 @@ class UpcomingEventsViewModel @Inject constructor(
     @ApplicationContext private val appContext: Context,
     private val specialDayRepository: SpecialDayRepository,
     private val taskRepository: TaskRepository,
+    private val cycleLogRepository: CycleLogRepository,
     private val userPreferencesDataStore: UserPreferencesDataStore,
     private val alarmScheduler: AlarmScheduler,
 ) : ViewModel() {
@@ -129,9 +135,13 @@ class UpcomingEventsViewModel @Inject constructor(
         combine(
             specialDayRepository.observeUpcoming(fromEpochDay = today.toEpochDay(), limit = 200),
             taskRepository.observeUpcoming(fromEpochDay = today.toEpochDay(), limit = 200),
-            userPreferencesDataStore.preferencesFlow,
+            combine(
+                userPreferencesDataStore.preferencesFlow,
+                cycleLogRepository.observeAllLogs(),
+                ::Pair,
+            ),
             editorBundleFlow,
-        ) { upcomingEvents, upcomingTasks, prefs, editorBundle ->
+        ) { upcomingEvents, upcomingTasks, (prefs, cycleLogs), editorBundle ->
             val eventItems = upcomingEvents.map { event ->
                 val nextDate = event.nextOccurrenceOnOrAfter(today) ?: LocalDate.ofEpochDay(event.epochDay)
                 UpcomingTimelineItem.PlannedEvent(
@@ -147,11 +157,22 @@ class UpcomingEventsViewModel @Inject constructor(
                 )
             }
 
+            val effectiveLastStart = CycleCalculator.effectiveLastStartEpochDay(
+                logs = cycleLogs,
+                fallbackLastStartEpochDay = prefs.lastPeriodStartEpochDay,
+            )
+            val effectiveDuration = CycleCalculator.effectivePeriodDurationDays(
+                logs = cycleLogs,
+                fallbackDurationDays = prefs.periodDurationDays,
+            )
+            val averageCycleLengthDays = CycleCalculator.computeAverageCycleLengthDays(cycleLogs)
+            val intervalsByLogId = CycleCalculator.computeCycleIntervalsByLogId(cycleLogs)
+
             val cycleItems = if (prefs.cycleTrackingEnabled) {
                 CycleCalculator.upcomingPredictedWindows(
-                    lastStartEpochDay = prefs.lastPeriodStartEpochDay,
+                    lastStartEpochDay = effectiveLastStart,
                     cycleLengthDays = prefs.cycleLengthDays,
-                    periodDurationDays = prefs.periodDurationDays,
+                    periodDurationDays = effectiveDuration,
                     fromDate = today,
                     count = 3,
                 ).map { window ->
@@ -166,9 +187,9 @@ class UpcomingEventsViewModel @Inject constructor(
 
             val cycleStatus = if (prefs.cycleTrackingEnabled) {
                 CycleCalculator.currentStatus(
-                    lastStartEpochDay = prefs.lastPeriodStartEpochDay,
+                    lastStartEpochDay = effectiveLastStart,
                     cycleLengthDays = prefs.cycleLengthDays,
-                    periodDurationDays = prefs.periodDurationDays,
+                    periodDurationDays = effectiveDuration,
                     today = today,
                 )
             } else {
@@ -212,10 +233,13 @@ class UpcomingEventsViewModel @Inject constructor(
                 activeFilter = effectiveFilter,
                 timelineItems = filteredItems,
                 cycleTrackingEnabled = prefs.cycleTrackingEnabled,
-                lastPeriodStartEpochDay = prefs.lastPeriodStartEpochDay,
+                lastPeriodStartEpochDay = effectiveLastStart,
                 cycleLengthDays = prefs.cycleLengthDays,
-                periodDurationDays = prefs.periodDurationDays,
+                periodDurationDays = effectiveDuration,
                 cycleStatus = cycleStatus,
+                cycleLogs = cycleLogs,
+                cycleIntervalsByLogId = intervalsByLogId,
+                averageCycleLengthDays = averageCycleLengthDays,
                 editorEpochDay = editorBundle.editorEpochDay,
                 editorState = editorBundle.editorState,
                 pageTurnSoundEnabled = prefs.pageTurnSoundEnabled,
@@ -554,7 +578,24 @@ class UpcomingEventsViewModel @Inject constructor(
 
     fun onSetLastPeriodStart(epochDay: Long) {
         viewModelScope.launch {
-            userPreferencesDataStore.setLastPeriodStartEpochDay(epochDay)
+            cycleLogRepository.logPeriodStart(
+                startEpochDay = epochDay,
+                durationDays = uiState.value.periodDurationDays,
+            )
+            MeworiWidgetProvider.requestUpdate(appContext)
+        }
+    }
+
+    fun onUpdateCycleLogDuration(logId: Long, durationDays: Int) {
+        viewModelScope.launch {
+            cycleLogRepository.updateDuration(logId, durationDays)
+            MeworiWidgetProvider.requestUpdate(appContext)
+        }
+    }
+
+    fun onDeleteCycleLog(logId: Long) {
+        viewModelScope.launch {
+            cycleLogRepository.deleteLog(logId)
             MeworiWidgetProvider.requestUpdate(appContext)
         }
     }

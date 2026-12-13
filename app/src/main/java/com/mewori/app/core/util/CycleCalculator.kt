@@ -1,7 +1,9 @@
 package com.mewori.app.core.util
 
+import com.mewori.app.domain.model.CycleLog
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
+import kotlin.math.roundToInt
 
 enum class CyclePhase {
     MENSTRUAL,
@@ -84,6 +86,61 @@ object CycleCalculator {
         if (lastStartEpochDay == null) return emptySet()
         val duration = periodDurationDays.coerceIn(2, 10)
         return (0L until duration.toLong()).map { lastStartEpochDay + it }.toSet()
+    }
+
+    fun loggedPeriodEpochDays(
+        logs: List<CycleLog>,
+        fallbackLastStartEpochDay: Long?,
+        fallbackDurationDays: Int,
+    ): Set<Long> {
+        if (logs.isEmpty()) {
+            return loggedPeriodEpochDays(fallbackLastStartEpochDay, fallbackDurationDays)
+        }
+        val days = HashSet<Long>()
+        logs.forEach { log ->
+            val duration = log.durationDays.coerceIn(2, 10)
+            for (offset in 0 until duration) {
+                days += log.startEpochDay + offset.toLong()
+            }
+        }
+        return days.toSet()
+    }
+
+    fun effectiveLastStartEpochDay(
+        logs: List<CycleLog>,
+        fallbackLastStartEpochDay: Long?,
+    ): Long? {
+        return logs.maxOfOrNull { it.startEpochDay } ?: fallbackLastStartEpochDay
+    }
+
+    fun effectivePeriodDurationDays(
+        logs: List<CycleLog>,
+        fallbackDurationDays: Int,
+    ): Int {
+        return (logs.maxByOrNull { it.startEpochDay }?.durationDays ?: fallbackDurationDays)
+            .coerceIn(2, 10)
+    }
+
+    fun computeAverageCycleLengthDays(logs: List<CycleLog>): Int? {
+        val sorted = logs.sortedBy { it.startEpochDay }
+        if (sorted.size < 2) return null
+        val diffs = sorted.zipWithNext { prev, curr -> curr.startEpochDay - prev.startEpochDay }
+            .filter { it in 18L..60L }
+        if (diffs.isEmpty()) return null
+        return diffs.average().roundToInt().coerceIn(21, 45)
+    }
+
+    fun computeCycleIntervalsByLogId(logs: List<CycleLog>): Map<Long, Int> {
+        val sorted = logs.sortedBy { it.startEpochDay }
+        if (sorted.size < 2) return emptyMap()
+        return buildMap {
+            sorted.zipWithNext { prev, curr ->
+                val diff = curr.startEpochDay - prev.startEpochDay
+                if (diff in 18L..60L) {
+                    put(curr.id, diff.toInt())
+                }
+            }
+        }
     }
 
     fun predictedPeriodEpochDaysInRange(

@@ -20,7 +20,7 @@ class MeworiDatabaseMigrationTest {
 
     @Test
     fun database_registersAllSequentialMigrations() {
-        assertEquals(15, DatabaseMigrations.ALL_MIGRATIONS.size)
+        assertEquals(16, DatabaseMigrations.ALL_MIGRATIONS.size)
         for (i in DatabaseMigrations.ALL_MIGRATIONS.indices) {
             assertEquals(i + 1, DatabaseMigrations.ALL_MIGRATIONS[i].startVersion)
             assertEquals(i + 2, DatabaseMigrations.ALL_MIGRATIONS[i].endVersion)
@@ -28,18 +28,18 @@ class MeworiDatabaseMigrationTest {
     }
 
     @Test
-    fun migrate5To16_preservesSchemaIntegrity() {
+    fun migrate5To17_preservesSchemaIntegrity() {
         helper.createDatabase(TEST_DB, 5).close()
         helper.runMigrationsAndValidate(
             TEST_DB,
-            16,
+            17,
             true,
             *DatabaseMigrations.ALL_MIGRATIONS,
         ).close()
     }
 
     @Test
-    fun migrate14To16_opensCleanlyWithRoom() {
+    fun migrate14To17_opensCleanlyWithRoom() {
         helper.createDatabase(TEST_DB_14, 14).close()
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val db = Room.databaseBuilder(context, MeworiDatabase::class.java, TEST_DB_14)
@@ -53,7 +53,7 @@ class MeworiDatabaseMigrationTest {
     }
 
     companion object {
-        private const val TEST_DB = "mewori_migration_5_to_16.db"
-        private const val TEST_DB_14 = "mewori_migration_14_to_16.db"
+        private const val TEST_DB = "mewori_migration_5_to_17.db"
+        private const val TEST_DB_14 = "mewori_migration_14_to_17.db"
     }
 }

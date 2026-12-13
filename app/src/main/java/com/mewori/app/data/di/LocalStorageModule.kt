@@ -8,6 +8,7 @@ import androidx.room.Room
 import com.mewori.app.data.local.db.DatabaseMigrations
 import com.mewori.app.data.local.db.MeworiDatabase
 import com.mewori.app.data.local.db.dao.AlarmHistoryDao
+import com.mewori.app.data.local.db.dao.CycleLogDao
 import com.mewori.app.data.local.db.dao.DailyPageDao
 import com.mewori.app.data.local.db.dao.DiaryEntryDao
 import com.mewori.app.data.local.db.dao.DiaryReferenceDao
@@ -87,6 +88,9 @@ object LocalStorageModule {
     @Provides
     fun provideDiaryReferenceDao(database: MeworiDatabase): DiaryReferenceDao =
         database.diaryReferenceDao()
+
+    @Provides
+    fun provideCycleLogDao(database: MeworiDatabase): CycleLogDao = database.cycleLogDao()
 
     @Provides
     @Singleton
