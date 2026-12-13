@@ -467,7 +467,11 @@ fun SpecialDayEditorDialog(
                                             text = if (days == 0) {
                                                 stringResource(id = R.string.special_day_same_day_only)
                                             } else {
-                                                stringResource(id = R.string.special_day_days_option, days)
+                                                pluralStringResource(
+                                                    id = R.plurals.special_day_days_option,
+                                                    count = days,
+                                                    days,
+                                                )
                                             },
                                         )
                                     },

@@ -211,7 +211,10 @@
     <string name="special_day_remind_me_label">Bana hatırlat</string>
     <string name="special_day_days_before_label">Kaç gün önceden her gün hatırlatsın?</string>
     <string name="special_day_same_day_only">Sadece o gün</string>
-    <string name="special_day_days_option">%1$d gün</string>
+    <plurals name="special_day_days_option">
+        <item quantity="one">%1$d gün</item>
+        <item quantity="other">%1$d gün</item>
+    </plurals>
     <string name="special_day_today">Bugün!</string>
     <string name="special_day_tomorrow">Yarın!</string>
     <plurals name="special_day_days_left">

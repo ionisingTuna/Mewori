@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mewori.app.R
+import com.mewori.app.core.util.AppLocaleManager
 import com.mewori.app.data.local.db.dao.DailyPageDao
 import com.mewori.app.data.local.db.dao.DiaryEntryDao
 import com.mewori.app.data.local.db.dao.ExtraPageDao
@@ -101,7 +102,10 @@ class SearchViewModel @Inject constructor(
         combine(taskDao.observeAll(), specialDayDao.observeAll(), ::Pair),
         combine(mediaAttachmentDao.observeAll(), voiceNoteDao.observeAll(), ::Pair),
     ) { queryState, (pages, diaryEntries, extraPages), (tasks, specialDays), (mediaItems, voiceNotes) ->
-        val locale = Locale.getDefault()
+        val localizedContext = AppLocaleManager.wrapForWidgets(appContext)
+        val locale = localizedContext.resources.configuration.locales.let { list ->
+            if (list.isEmpty) Locale.getDefault() else list[0] ?: Locale.getDefault()
+        }
         val shortDateFmt = DateTimeFormatter.ofPattern("d MMM yyyy", locale)
         val fullDateFmt = DateTimeFormatter.ofPattern("d MMMM yyyy", locale)
         val dotDateFmt = DateTimeFormatter.ofPattern("dd.MM.yyyy")
@@ -132,7 +136,7 @@ class SearchViewModel @Inject constructor(
         }
         specialDays.forEach { s ->
             collectTags(s.title)
-            collectTags(SpecialDayRepositoryImpl.mapLegacyCategory(appContext, s.category))
+            collectTags(SpecialDayRepositoryImpl.mapLegacyCategory(localizedContext, s.category))
         }
         mediaItems.forEach { m -> collectTags(m.caption) }
         voiceNotes.forEach { v -> collectTags(v.title) }
@@ -159,7 +163,7 @@ class SearchViewModel @Inject constructor(
             if (category == SearchCategoryFilter.ALL || category == SearchCategoryFilter.DIARY) {
                 diaryEntries.forEach { d ->
                     val mood = DailyMood.fromId(d.mood)
-                    val moodLabel = mood?.let { "${it.emoji} ${appContext.getString(it.labelRes)}" }.orEmpty()
+                    val moodLabel = mood?.let { "${it.emoji} ${localizedContext.getString(it.labelRes)}" }.orEmpty()
                     val combined = "${d.title} ${d.content} $moodLabel"
                     if ((combined.isNotBlank() || mood != null) && matches(combined, d.epochDay)) {
                         val title = d.title.ifBlank {
@@ -224,7 +228,7 @@ class SearchViewModel @Inject constructor(
 
             if (category == SearchCategoryFilter.ALL || category == SearchCategoryFilter.EVENTS) {
                 specialDays.forEach { s ->
-                    val localizedCategory = SpecialDayRepositoryImpl.mapLegacyCategory(appContext, s.category)
+                    val localizedCategory = SpecialDayRepositoryImpl.mapLegacyCategory(localizedContext, s.category)
                     val combined = "${s.title} $localizedCategory"
                     if (matches(combined, s.epochDay)) {
                         results += SearchResultItem(

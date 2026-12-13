@@ -2,6 +2,7 @@ package com.mewori.app.data.repository
 
 import android.content.Context
 import com.mewori.app.R
+import com.mewori.app.core.util.AppLocaleManager
 import com.mewori.app.data.local.db.dao.SpecialDayDao
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.mewori.app.data.local.db.entity.SpecialDayEntity
@@ -98,22 +99,27 @@ class SpecialDayRepositoryImpl @Inject constructor(
         createdAtMillis = createdAtMillis,
     )
 
-    private fun SpecialDay.toEntity(): SpecialDayEntity = SpecialDayEntity(
-        id = id,
-        epochDay = epochDay,
-        title = title,
-        category = categoryLabel.trim().ifEmpty { appContext.getString(R.string.special_day_default_category) },
-        repeatRule = repeatRule.name,
-        repeatDaysMask = repeatDaysMask,
-        remindMe = remindMe,
-        remindDaysBefore = remindDaysBefore,
-        remindHour = remindHour,
-        remindMinute = remindMinute,
-        colorArgb = colorArgb,
-        createdAtMillis = createdAtMillis,
-    )
+    private fun SpecialDay.toEntity(): SpecialDayEntity {
+        val localizedContext = AppLocaleManager.wrapForWidgets(appContext)
+        return SpecialDayEntity(
+            id = id,
+            epochDay = epochDay,
+            title = title,
+            category = categoryLabel.trim().ifEmpty { localizedContext.getString(R.string.special_day_default_category) },
+            repeatRule = repeatRule.name,
+            repeatDaysMask = repeatDaysMask,
+            remindMe = remindMe,
+            remindDaysBefore = remindDaysBefore,
+            remindHour = remindHour,
+            remindMinute = remindMinute,
+            colorArgb = colorArgb,
+            createdAtMillis = createdAtMillis,
+        )
+    }
 
-    private fun mapLegacyCategory(raw: String): String = mapLegacyCategory(appContext, raw)
+    private fun mapLegacyCategory(raw: String): String {
+        return mapLegacyCategory(AppLocaleManager.wrapForWidgets(appContext), raw)
+    }
 
     companion object {
         fun mapLegacyCategory(context: Context, raw: String): String {

@@ -211,7 +211,10 @@
     <string name="special_day_remind_me_label">Erinnern</string>
     <string name="special_day_days_before_label">Wie viele Tage vorher täglich erinnern?</string>
     <string name="special_day_same_day_only">Nur am selben Tag</string>
-    <string name="special_day_days_option">%1$d Tage</string>
+    <plurals name="special_day_days_option">
+        <item quantity="one">%1$d Tag</item>
+        <item quantity="other">%1$d Tage</item>
+    </plurals>
     <string name="special_day_today">Heute!</string>
     <string name="special_day_tomorrow">Morgen!</string>
     <plurals name="special_day_days_left">
