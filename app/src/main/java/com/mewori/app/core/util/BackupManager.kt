@@ -118,11 +118,7 @@ object BackupManager {
 
                 val prefsFile = File(context.filesDir, PREFS_ENTRY)
                 val mediaFiles = collectMediaFiles(context.filesDir)
-                val dbHash = if (dbFileToArchive != null && dbFileToArchive.exists()) {
-                    sha256Hex(dbFileToArchive)
-                } else {
-                    ""
-                }
+                val dbHash = sha256Hex(dbFileToArchive)
 
                 val manifest = MeworiBackupManifest(
                     formatVersion = CURRENT_FORMAT_VERSION,
@@ -141,7 +137,7 @@ object BackupManager {
                     writeMeworiArchive(
                         outputStream = stream,
                         manifest = manifest,
-                        dbFile = dbFileToArchive?.takeIf { it.exists() },
+                        dbFile = dbFileToArchive,
                         prefsFile = prefsFile.takeIf { it.exists() },
                         mediaEntries = mediaFiles,
                     )

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
@@ -76,11 +77,11 @@ class AlarmAlertActivity : ComponentActivity() {
     @Inject
     lateinit var userPreferencesDataStore: UserPreferencesDataStore
 
-    private var alarmTaskId by mutableStateOf(-1L)
-    private var alarmHistoryId by mutableStateOf(-1L)
+    private var alarmTaskId by mutableLongStateOf(-1L)
+    private var alarmHistoryId by mutableLongStateOf(-1L)
     private var alarmTitle by mutableStateOf("")
     private var alarmNotes by mutableStateOf("")
-    private var alarmEpochDay by mutableStateOf(0L)
+    private var alarmEpochDay by mutableLongStateOf(0L)
     private var alarmSoundUri by mutableStateOf<String?>(null)
 
     private val alarmStoppedReceiver = object : BroadcastReceiver() {
