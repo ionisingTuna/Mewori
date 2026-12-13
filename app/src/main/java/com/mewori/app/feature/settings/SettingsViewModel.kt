@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mewori.app.core.alarm.AlarmScheduler
 import com.mewori.app.core.util.AppLocaleManager
+import com.mewori.app.core.util.BackupImportError
 import com.mewori.app.core.util.BackupManager
 import com.mewori.app.core.util.LocalPhotoStorage
 import com.mewori.app.core.util.LocalStorageSummary
@@ -71,6 +72,12 @@ class SettingsViewModel @Inject constructor(
 
     private val _cacheClearStatus = MutableStateFlow(CacheClearStatus.IDLE)
     val cacheClearStatus: StateFlow<CacheClearStatus> = _cacheClearStatus.asStateFlow()
+
+    private val _pendingEncryptedImportUri = MutableStateFlow<Uri?>(null)
+    val pendingEncryptedImportUri: StateFlow<Uri?> = _pendingEncryptedImportUri.asStateFlow()
+
+    private val _importPasswordError = MutableStateFlow(false)
+    val importPasswordError: StateFlow<Boolean> = _importPasswordError.asStateFlow()
 
     init {
         refreshStorageSummary()
@@ -243,26 +250,79 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun onExportBackup(@Suppress("UNUSED_PARAMETER") context: Context, destinationUri: Uri) {
+    fun onExportBackup(
+        @Suppress("UNUSED_PARAMETER") context: Context,
+        destinationUri: Uri,
+        password: String? = null,
+    ) {
         viewModelScope.launch {
             _backupStatus.value = BackupUiStatus.BUSY
-            val ok = BackupManager.exportBackup(appContext, database, destinationUri)
+            val ok = BackupManager.exportBackup(appContext, database, destinationUri, password)
+            if (ok) {
+                userPreferencesDataStore.setLastBackupAtMillis(System.currentTimeMillis())
+            }
             _backupStatus.value = if (ok) BackupUiStatus.EXPORT_SUCCESS else BackupUiStatus.FAILED
             refreshStorageSummary()
         }
     }
 
-    fun onImportBackup(@Suppress("UNUSED_PARAMETER") context: Context, sourceUri: Uri) {
+    fun onSelectBackupForImport(sourceUri: Uri) {
         viewModelScope.launch {
-            _backupStatus.value = BackupUiStatus.BUSY
-            val result = BackupManager.importBackupWithResult(appContext, database, sourceUri, alarmScheduler)
-            _backupStatus.value = if (result.success) BackupUiStatus.IMPORT_SUCCESS else BackupUiStatus.FAILED
-            refreshStorageSummary()
-            if (result.requiresRestart) {
-                BackupManager.restartApp(appContext)
-            } else if (result.success) {
-                MeworiWidgetProvider.requestUpdate(appContext)
+            _importPasswordError.value = false
+            val encrypted = BackupManager.isBackupEncrypted(appContext, sourceUri)
+            if (encrypted) {
+                _pendingEncryptedImportUri.value = sourceUri
+            } else {
+                importBackupInternal(sourceUri, password = null)
             }
+        }
+    }
+
+    fun onConfirmEncryptedImport(password: String) {
+        val sourceUri = _pendingEncryptedImportUri.value ?: return
+        viewModelScope.launch {
+            importBackupInternal(sourceUri, password = password)
+        }
+    }
+
+    fun onDismissEncryptedImport() {
+        _pendingEncryptedImportUri.value = null
+        _importPasswordError.value = false
+    }
+
+    fun onImportBackup(@Suppress("UNUSED_PARAMETER") context: Context, sourceUri: Uri) {
+        onSelectBackupForImport(sourceUri)
+    }
+
+    private suspend fun importBackupInternal(sourceUri: Uri, password: String?) {
+        _backupStatus.value = BackupUiStatus.BUSY
+        val result = BackupManager.importBackupWithResult(
+            context = appContext,
+            database = database,
+            sourceUri = sourceUri,
+            alarmScheduler = alarmScheduler,
+            password = password,
+        )
+        if (result.success) {
+            _pendingEncryptedImportUri.value = null
+            _importPasswordError.value = false
+            _backupStatus.value = BackupUiStatus.IMPORT_SUCCESS
+        } else if (result.error == BackupImportError.WRONG_PASSWORD ||
+            result.error == BackupImportError.PASSWORD_REQUIRED
+        ) {
+            _pendingEncryptedImportUri.value = sourceUri
+            _importPasswordError.value = true
+            _backupStatus.value = BackupUiStatus.IDLE
+        } else {
+            _pendingEncryptedImportUri.value = null
+            _importPasswordError.value = false
+            _backupStatus.value = BackupUiStatus.FAILED
+        }
+        refreshStorageSummary()
+        if (result.requiresRestart) {
+            BackupManager.restartApp(appContext)
+        } else if (result.success) {
+            MeworiWidgetProvider.requestUpdate(appContext)
         }
     }
 }

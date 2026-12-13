@@ -310,4 +310,82 @@ class BackupManagerTest {
         }
         assertNull(BackupManager.readRestoredPreferences(prefsFile))
     }
+
+    @Test
+    fun encryptedBackupV2_roundTripSucceedsAndRejectsWrongOrMissingPassword() {
+        val db = createFakeSqliteDb("encrypted.db")
+        val photo = tempFolder.newFile("secret.jpg").apply { writeBytes(byteArrayOf(9, 8, 7, 6)) }
+        val scratchZip = tempFolder.newFile("scratch_enc.zip")
+        val manifest = MeworiBackupManifest(
+            formatVersion = BackupManager.FORMAT_VERSION_V2,
+            appVersionName = "0.6.0",
+            appVersionCode = 30,
+            dbSchemaVersion = BackupManager.CURRENT_DB_SCHEMA_VERSION,
+            dbSha256 = BackupManager.sha256Hex(db),
+            mediaCount = 1,
+        )
+
+        val out = ByteArrayOutputStream()
+        BackupManager.writeEncryptedMeworiArchive(
+            outputStream = out,
+            manifest = manifest,
+            dbFile = db,
+            prefsFile = null,
+            mediaEntries = listOf("media/note_media/secret.jpg" to photo),
+            password = "correct-horse-battery",
+            scratchZipFile = scratchZip,
+            iterations = BackupManager.V2_MIN_ITERATIONS,
+        )
+        val encryptedBytes = out.toByteArray()
+        assertTrue(
+            encryptedBytes.take(BackupManager.MAGIC_HEADER_V2.size)
+                .toByteArray()
+                .contentEquals(BackupManager.MAGIC_HEADER_V2),
+        )
+
+        val missingPwDir = tempFolder.newFolder("extract_missing_pw")
+        assertEquals(
+            BackupImportError.PASSWORD_REQUIRED,
+            BackupManager.extractAndVerifyArchiveWithStatus(
+                ByteArrayInputStream(encryptedBytes),
+                missingPwDir,
+                password = null,
+            ),
+        )
+
+        val wrongPwDir = tempFolder.newFolder("extract_wrong_pw")
+        assertEquals(
+            BackupImportError.WRONG_PASSWORD,
+            BackupManager.extractAndVerifyArchiveWithStatus(
+                ByteArrayInputStream(encryptedBytes),
+                wrongPwDir,
+                password = "wrong-password",
+            ),
+        )
+
+        val tampered = encryptedBytes.copyOf().apply {
+            this[lastIndex] = (this[lastIndex].toInt() xor 0xFF).toByte()
+        }
+        val tamperedDir = tempFolder.newFolder("extract_tampered_v2")
+        assertEquals(
+            BackupImportError.WRONG_PASSWORD,
+            BackupManager.extractAndVerifyArchiveWithStatus(
+                ByteArrayInputStream(tampered),
+                tamperedDir,
+                password = "correct-horse-battery",
+            ),
+        )
+
+        val okDir = tempFolder.newFolder("extract_ok_v2")
+        assertEquals(
+            BackupImportError.NONE,
+            BackupManager.extractAndVerifyArchiveWithStatus(
+                ByteArrayInputStream(encryptedBytes),
+                okDir,
+                password = "correct-horse-battery",
+            ),
+        )
+        assertEquals(db.readBytes().toList(), File(okDir, BackupManager.DB_ENTRY).readBytes().toList())
+        assertEquals(photo.readBytes().toList(), File(okDir, "media/note_media/secret.jpg").readBytes().toList())
+    }
 }

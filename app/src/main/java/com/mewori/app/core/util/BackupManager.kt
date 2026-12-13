@@ -24,9 +24,17 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.io.PushbackInputStream
 import java.security.MessageDigest
+import java.security.SecureRandom
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import javax.crypto.AEADBadTagException
+import javax.crypto.BadPaddingException
+import javax.crypto.Cipher
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.PBEKeySpec
+import javax.crypto.spec.SecretKeySpec
 
 @Serializable
 data class MeworiBackupManifest(
@@ -39,23 +47,41 @@ data class MeworiBackupManifest(
     val mediaCount: Int = 0,
 )
 
+enum class BackupImportError {
+    NONE,
+    PASSWORD_REQUIRED,
+    WRONG_PASSWORD,
+    INVALID_ARCHIVE,
+}
+
 data class BackupImportResult(
     val success: Boolean,
     val requiresRestart: Boolean,
+    val error: BackupImportError = BackupImportError.NONE,
 )
 
 object BackupManager {
 
     const val BACKUP_EXTENSION = "mewori"
     const val BACKUP_MIME_TYPE = "application/octet-stream"
-    const val CURRENT_FORMAT_VERSION = 1
-    const val CURRENT_DB_SCHEMA_VERSION = 16
+    const val FORMAT_VERSION_V1 = 1
+    const val FORMAT_VERSION_V2 = 2
+    const val CURRENT_FORMAT_VERSION = FORMAT_VERSION_V2
+    const val CURRENT_DB_SCHEMA_VERSION = 17
 
     internal const val MAX_ARCHIVE_ENTRIES = 5_000
     internal const val MAX_TOTAL_EXTRACTED_BYTES = 1_024L * 1024L * 1024L
     internal const val MAX_MANIFEST_BYTES = 64L * 1024L
     internal const val SQLITE_HEADER_SIZE = 100
     private const val SQLITE_USER_VERSION_OFFSET = 60
+
+    internal const val V2_SALT_BYTES = 16
+    internal const val V2_IV_BYTES = 12
+    internal const val V2_GCM_TAG_BITS = 128
+    internal const val V2_KEY_BITS = 256
+    internal const val V2_DEFAULT_PBKDF2_ITERATIONS = 120_000
+    internal const val V2_MIN_ITERATIONS = 10_000
+    internal const val V2_MAX_ITERATIONS = 1_000_000
 
     internal val MAGIC_HEADER = byteArrayOf(
         'M'.code.toByte(),
@@ -66,6 +92,17 @@ object BackupManager {
         'I'.code.toByte(),
         0x00,
         0x01,
+    )
+
+    internal val MAGIC_HEADER_V2 = byteArrayOf(
+        'M'.code.toByte(),
+        'E'.code.toByte(),
+        'W'.code.toByte(),
+        'O'.code.toByte(),
+        'R'.code.toByte(),
+        'I'.code.toByte(),
+        0x00,
+        0x02,
     )
 
     private val SQLITE_MAGIC = "SQLite format 3\u0000".toByteArray(Charsets.US_ASCII)
@@ -81,12 +118,25 @@ object BackupManager {
         prettyPrint = true
     }
 
+    suspend fun isBackupEncrypted(context: Context, sourceUri: Uri): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val stream = context.contentResolver.openInputStream(sourceUri) ?: return@runCatching false
+            stream.use { input ->
+                val header = ByteArray(MAGIC_HEADER_V2.size)
+                readFully(input, header) == MAGIC_HEADER_V2.size && header.contentEquals(MAGIC_HEADER_V2)
+            }
+        }.getOrDefault(false)
+    }
+
     suspend fun exportBackup(
         context: Context,
         database: MeworiDatabase,
         destinationUri: Uri,
+        password: String? = null,
     ): Boolean = withContext(Dispatchers.IO) {
-        val snapshotFile = File(context.cacheDir, "mewori_export_${System.currentTimeMillis()}.db")
+        val timestamp = System.currentTimeMillis()
+        val snapshotFile = File(context.cacheDir, "mewori_export_$timestamp.db")
+        val tempZipFile = File(context.cacheDir, "mewori_export_zip_$timestamp.zip")
         try {
             runCatching {
                 val sqlDb = database.openHelper.writableDatabase
@@ -119,9 +169,10 @@ object BackupManager {
                 val prefsFile = File(context.filesDir, PREFS_ENTRY)
                 val mediaFiles = collectMediaFiles(context.filesDir)
                 val dbHash = sha256Hex(dbFileToArchive)
+                val hasPassword = !password.isNullOrEmpty()
 
                 val manifest = MeworiBackupManifest(
-                    formatVersion = CURRENT_FORMAT_VERSION,
+                    formatVersion = if (hasPassword) FORMAT_VERSION_V2 else FORMAT_VERSION_V1,
                     appVersionName = BuildConfig.VERSION_NAME,
                     appVersionCode = BuildConfig.VERSION_CODE,
                     dbSchemaVersion = dbVersion,
@@ -134,18 +185,31 @@ object BackupManager {
                     ?: return@runCatching false
 
                 outStream.use { stream ->
-                    writeMeworiArchive(
-                        outputStream = stream,
-                        manifest = manifest,
-                        dbFile = dbFileToArchive,
-                        prefsFile = prefsFile.takeIf { it.exists() },
-                        mediaEntries = mediaFiles,
-                    )
+                    if (hasPassword) {
+                        writeEncryptedMeworiArchive(
+                            outputStream = stream,
+                            manifest = manifest,
+                            dbFile = dbFileToArchive,
+                            prefsFile = prefsFile.takeIf { it.exists() },
+                            mediaEntries = mediaFiles,
+                            password = password!!,
+                            scratchZipFile = tempZipFile,
+                        )
+                    } else {
+                        writeMeworiArchive(
+                            outputStream = stream,
+                            manifest = manifest,
+                            dbFile = dbFileToArchive,
+                            prefsFile = prefsFile.takeIf { it.exists() },
+                            mediaEntries = mediaFiles,
+                        )
+                    }
                 }
                 true
             }.getOrDefault(false)
         } finally {
             snapshotFile.delete()
+            tempZipFile.delete()
         }
     }
 
@@ -160,6 +224,7 @@ object BackupManager {
         database: MeworiDatabase,
         sourceUri: Uri,
         alarmScheduler: AlarmScheduler = AlarmScheduler(context.applicationContext),
+        password: String? = null,
     ): BackupImportResult = withContext(Dispatchers.IO) {
         val timestamp = System.currentTimeMillis()
         val stagingDir = File(context.cacheDir, "mewori_restore_$timestamp")
@@ -170,13 +235,23 @@ object BackupManager {
             stagingDir.mkdirs()
 
             val inStream = context.contentResolver.openInputStream(sourceUri)
-                ?: return@withContext BackupImportResult(success = false, requiresRestart = false)
+                ?: return@withContext BackupImportResult(
+                    success = false,
+                    requiresRestart = false,
+                    error = BackupImportError.INVALID_ARCHIVE,
+                )
 
-            val verified = inStream.use { stream ->
-                runCatching { extractAndVerifyArchive(stream, stagingDir) }.getOrDefault(false)
+            val extractError = inStream.use { stream ->
+                runCatching {
+                    extractAndVerifyArchiveWithStatus(stream, stagingDir, password)
+                }.getOrDefault(BackupImportError.INVALID_ARCHIVE)
             }
-            if (!verified) {
-                return@withContext BackupImportResult(success = false, requiresRestart = false)
+            if (extractError != BackupImportError.NONE) {
+                return@withContext BackupImportResult(
+                    success = false,
+                    requiresRestart = false,
+                    error = extractError,
+                )
             }
 
             val restoredDb = File(stagingDir, DB_ENTRY)
@@ -279,6 +354,7 @@ object BackupManager {
                         paperToneMode = parsedRestoredPrefs.paperToneMode,
                         appLockEnabled = parsedRestoredPrefs.appLockEnabled,
                     )
+                    ThemePrefsCache.saveSnoozeMinutes(context, parsedRestoredPrefs.alarmSnoozeMinutes)
                     AppLocaleManager.syncRestoredLanguage(context, parsedRestoredPrefs.appLanguage.tag)
                 }
                 LocalBitmapCache.evictAll()
@@ -330,76 +406,223 @@ object BackupManager {
     ) {
         BufferedOutputStream(outputStream).use { buffered ->
             buffered.write(MAGIC_HEADER)
-            ZipOutputStream(buffered).use { zip ->
-                val manifestBytes = json.encodeToString(manifest).toByteArray(Charsets.UTF_8)
-                zip.putNextEntry(ZipEntry(MANIFEST_ENTRY))
-                zip.write(manifestBytes)
-                zip.closeEntry()
+            writeZipPayload(buffered, manifest, dbFile, prefsFile, mediaEntries)
+        }
+    }
 
-                if (dbFile != null && dbFile.exists()) {
-                    addFileToZip(zip, dbFile, DB_ENTRY)
-                }
-                if (prefsFile != null && prefsFile.exists()) {
-                    addFileToZip(zip, prefsFile, PREFS_ENTRY)
-                }
-                mediaEntries.forEach { (entryName, file) ->
-                    if (file.isFile) {
-                        addFileToZip(zip, file, entryName)
+    internal fun writeEncryptedMeworiArchive(
+        outputStream: OutputStream,
+        manifest: MeworiBackupManifest,
+        dbFile: File?,
+        prefsFile: File?,
+        mediaEntries: List<Pair<String, File>>,
+        password: String,
+        scratchZipFile: File,
+        iterations: Int = V2_DEFAULT_PBKDF2_ITERATIONS,
+    ) {
+        require(password.isNotEmpty()) { "Backup encryption password cannot be empty" }
+        FileOutputStream(scratchZipFile).use { fos ->
+            BufferedOutputStream(fos).use { bufferedZip ->
+                writeZipPayload(bufferedZip, manifest, dbFile, prefsFile, mediaEntries)
+            }
+        }
+        val secureRandom = SecureRandom()
+        val salt = ByteArray(V2_SALT_BYTES).also { secureRandom.nextBytes(it) }
+        val iv = ByteArray(V2_IV_BYTES).also { secureRandom.nextBytes(it) }
+        val header = buildV2Header(salt, iv, iterations)
+        val keyBytes = deriveAesKeyBytes(password.toCharArray(), salt, iterations)
+        try {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
+                init(
+                    Cipher.ENCRYPT_MODE,
+                    SecretKeySpec(keyBytes, "AES"),
+                    GCMParameterSpec(V2_GCM_TAG_BITS, iv),
+                )
+                updateAAD(header)
+            }
+            BufferedOutputStream(outputStream).use { buffered ->
+                buffered.write(header)
+                val buffer = ByteArray(8192)
+                FileInputStream(scratchZipFile).use { fis ->
+                    while (true) {
+                        val read = fis.read(buffer)
+                        if (read <= 0) break
+                        val encryptedChunk = cipher.update(buffer, 0, read)
+                        if (encryptedChunk != null && encryptedChunk.isNotEmpty()) {
+                            buffered.write(encryptedChunk)
+                        }
                     }
                 }
+                val finalBytes = cipher.doFinal()
+                if (finalBytes != null && finalBytes.isNotEmpty()) {
+                    buffered.write(finalBytes)
+                }
+                buffered.flush()
             }
+        } finally {
+            keyBytes.fill(0)
+        }
+    }
+
+    private fun writeZipPayload(
+        outputStream: OutputStream,
+        manifest: MeworiBackupManifest,
+        dbFile: File?,
+        prefsFile: File?,
+        mediaEntries: List<Pair<String, File>>,
+    ) {
+        ZipOutputStream(outputStream).use { zip ->
+            val manifestBytes = json.encodeToString(manifest).toByteArray(Charsets.UTF_8)
+            zip.putNextEntry(ZipEntry(MANIFEST_ENTRY))
+            zip.write(manifestBytes)
+            zip.closeEntry()
+
+            if (dbFile != null && dbFile.exists()) {
+                addFileToZip(zip, dbFile, DB_ENTRY)
+            }
+            if (prefsFile != null && prefsFile.exists()) {
+                addFileToZip(zip, prefsFile, PREFS_ENTRY)
+            }
+            mediaEntries.forEach { (entryName, file) ->
+                if (file.isFile) {
+                    addFileToZip(zip, file, entryName)
+                }
+            }
+            zip.finish()
         }
     }
 
     internal fun extractAndVerifyArchive(
         inputStream: InputStream,
         stagingDir: File,
+        password: String? = null,
     ): Boolean {
-        val canonicalStaging = stagingDir.canonicalPath
+        return extractAndVerifyArchiveWithStatus(inputStream, stagingDir, password) == BackupImportError.NONE
+    }
+
+    internal fun extractAndVerifyArchiveWithStatus(
+        inputStream: InputStream,
+        stagingDir: File,
+        password: String? = null,
+    ): BackupImportError {
         PushbackInputStream(BufferedInputStream(inputStream), MAGIC_HEADER.size).use { pushback ->
             val header = ByteArray(MAGIC_HEADER.size)
             val readCount = readFully(pushback, header)
-            if (readCount < 4) return false
+            if (readCount < 4) return BackupImportError.INVALID_ARCHIVE
 
-            val isMeworiFormat = readCount == MAGIC_HEADER.size && header.contentEquals(MAGIC_HEADER)
-            val isLegacyZip = header[0] == 'P'.code.toByte() && header[1] == 'K'.code.toByte()
-
-            if (!isMeworiFormat) {
-                if (!isLegacyZip) return false
-                pushback.unread(header, 0, readCount)
-            }
-
-            ZipInputStream(pushback).use { zip ->
-                val buffer = ByteArray(8192)
-                var entryCount = 0
-                var totalExtractedBytes = 0L
-                var entry = zip.nextEntry
-                while (entry != null) {
-                    entryCount += 1
-                    if (entryCount > MAX_ARCHIVE_ENTRIES) {
-                        throw SecurityException("Archive exceeds maximum entry count")
+            val isMeworiV2 = readCount == MAGIC_HEADER_V2.size && header.contentEquals(MAGIC_HEADER_V2)
+            if (isMeworiV2) {
+                if (password.isNullOrEmpty()) {
+                    return BackupImportError.PASSWORD_REQUIRED
+                }
+                val salt = ByteArray(V2_SALT_BYTES)
+                if (readFully(pushback, salt) != V2_SALT_BYTES) return BackupImportError.INVALID_ARCHIVE
+                val iv = ByteArray(V2_IV_BYTES)
+                if (readFully(pushback, iv) != V2_IV_BYTES) return BackupImportError.INVALID_ARCHIVE
+                val iterBytes = ByteArray(4)
+                if (readFully(pushback, iterBytes) != 4) return BackupImportError.INVALID_ARCHIVE
+                val iterations = decodeBigEndianInt(iterBytes)
+                if (iterations !in V2_MIN_ITERATIONS..V2_MAX_ITERATIONS) {
+                    return BackupImportError.INVALID_ARCHIVE
+                }
+                val v2Header = buildV2Header(salt, iv, iterations)
+                val decryptedZip = File(stagingDir, "decrypted_payload_${System.currentTimeMillis()}.zip")
+                val keyBytes = deriveAesKeyBytes(password.toCharArray(), salt, iterations)
+                try {
+                    val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
+                        init(
+                            Cipher.DECRYPT_MODE,
+                            SecretKeySpec(keyBytes, "AES"),
+                            GCMParameterSpec(V2_GCM_TAG_BITS, iv),
+                        )
+                        updateAAD(v2Header)
                     }
-                    if (!entry.isDirectory) {
-                        val outFile = File(stagingDir, entry.name)
-                        if (!outFile.canonicalPath.startsWith(canonicalStaging + File.separator)) {
-                            throw SecurityException("Invalid archive entry path")
-                        }
-                        outFile.parentFile?.mkdirs()
-                        FileOutputStream(outFile).use { fos ->
+                    var totalDecrypted = 0L
+                    try {
+                        FileOutputStream(decryptedZip).use { fos ->
+                            val buffer = ByteArray(8192)
                             while (true) {
-                                val read = zip.read(buffer)
+                                val read = pushback.read(buffer)
                                 if (read <= 0) break
-                                totalExtractedBytes += read
-                                if (totalExtractedBytes > MAX_TOTAL_EXTRACTED_BYTES) {
+                                val plainChunk = cipher.update(buffer, 0, read)
+                                if (plainChunk != null && plainChunk.isNotEmpty()) {
+                                    totalDecrypted += plainChunk.size
+                                    if (totalDecrypted > MAX_TOTAL_EXTRACTED_BYTES) {
+                                        throw SecurityException("Archive exceeds maximum extracted size")
+                                    }
+                                    fos.write(plainChunk)
+                                }
+                            }
+                            val finalPlain = cipher.doFinal()
+                            if (finalPlain != null && finalPlain.isNotEmpty()) {
+                                totalDecrypted += finalPlain.size
+                                if (totalDecrypted > MAX_TOTAL_EXTRACTED_BYTES) {
                                     throw SecurityException("Archive exceeds maximum extracted size")
                                 }
-                                fos.write(buffer, 0, read)
+                                fos.write(finalPlain)
                             }
                         }
+                    } catch (_: AEADBadTagException) {
+                        return BackupImportError.WRONG_PASSWORD
+                    } catch (_: BadPaddingException) {
+                        return BackupImportError.WRONG_PASSWORD
                     }
-                    zip.closeEntry()
-                    entry = zip.nextEntry
+                    val ok = FileInputStream(decryptedZip).use { zipFis ->
+                        extractZipStreamAndVerify(zipFis, stagingDir)
+                    }
+                    return if (ok) BackupImportError.NONE else BackupImportError.INVALID_ARCHIVE
+                } finally {
+                    keyBytes.fill(0)
+                    decryptedZip.delete()
                 }
+            }
+
+            val isMeworiV1 = readCount == MAGIC_HEADER.size && header.contentEquals(MAGIC_HEADER)
+            val isLegacyZip = header[0] == 'P'.code.toByte() && header[1] == 'K'.code.toByte()
+            if (!isMeworiV1) {
+                if (!isLegacyZip) return BackupImportError.INVALID_ARCHIVE
+                pushback.unread(header, 0, readCount)
+            }
+            val ok = extractZipStreamAndVerify(pushback, stagingDir)
+            return if (ok) BackupImportError.NONE else BackupImportError.INVALID_ARCHIVE
+        }
+    }
+
+    private fun extractZipStreamAndVerify(
+        zipStreamSource: InputStream,
+        stagingDir: File,
+    ): Boolean {
+        val canonicalStaging = stagingDir.canonicalPath
+        ZipInputStream(zipStreamSource).use { zip ->
+            val buffer = ByteArray(8192)
+            var entryCount = 0
+            var totalExtractedBytes = 0L
+            var entry = zip.nextEntry
+            while (entry != null) {
+                entryCount += 1
+                if (entryCount > MAX_ARCHIVE_ENTRIES) {
+                    throw SecurityException("Archive exceeds maximum entry count")
+                }
+                if (!entry.isDirectory) {
+                    val outFile = File(stagingDir, entry.name)
+                    if (!outFile.canonicalPath.startsWith(canonicalStaging + File.separator)) {
+                        throw SecurityException("Invalid archive entry path")
+                    }
+                    outFile.parentFile?.mkdirs()
+                    FileOutputStream(outFile).use { fos ->
+                        while (true) {
+                            val read = zip.read(buffer)
+                            if (read <= 0) break
+                            totalExtractedBytes += read
+                            if (totalExtractedBytes > MAX_TOTAL_EXTRACTED_BYTES) {
+                                throw SecurityException("Archive exceeds maximum extracted size")
+                            }
+                            fos.write(buffer, 0, read)
+                        }
+                    }
+                }
+                zip.closeEntry()
+                entry = zip.nextEntry
             }
         }
 
@@ -434,6 +657,36 @@ object BackupManager {
             }
         }
         return true
+    }
+
+    private fun deriveAesKeyBytes(
+        passwordChars: CharArray,
+        salt: ByteArray,
+        iterations: Int,
+    ): ByteArray {
+        val spec = PBEKeySpec(passwordChars, salt, iterations, V2_KEY_BITS)
+        return try {
+            SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+        } finally {
+            spec.clearPassword()
+            passwordChars.fill('\u0000')
+        }
+    }
+
+    private fun buildV2Header(salt: ByteArray, iv: ByteArray, iterations: Int): ByteArray {
+        return MAGIC_HEADER_V2 + salt + iv + byteArrayOf(
+            ((iterations ushr 24) and 0xFF).toByte(),
+            ((iterations ushr 16) and 0xFF).toByte(),
+            ((iterations ushr 8) and 0xFF).toByte(),
+            (iterations and 0xFF).toByte(),
+        )
+    }
+
+    private fun decodeBigEndianInt(bytes: ByteArray): Int {
+        return ((bytes[0].toInt() and 0xFF) shl 24) or
+            ((bytes[1].toInt() and 0xFF) shl 16) or
+            ((bytes[2].toInt() and 0xFF) shl 8) or
+            (bytes[3].toInt() and 0xFF)
     }
 
     private const val RESTORE_FLAGS_PREFS = "mewori_restore_flags"

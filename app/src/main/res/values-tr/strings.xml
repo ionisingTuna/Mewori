@@ -626,4 +626,16 @@
     <string name="cycle_log_interval_short">%1$d günlük döngü</string>
     <string name="cycle_log_edit_duration_title">Regl Süresini Düzenle</string>
     <string name="cd_delete_cycle_log">Regl kaydını sil</string>
+    <string name="settings_backup_last_date">Son yedek: %1$s</string>
+    <string name="settings_backup_never">Henüz yedek alınmadı</string>
+    <string name="settings_backup_password_export_title">Yedeği Şifrele (İsteğe Bağlı)</string>
+    <string name="settings_backup_password_export_desc">Bu yedeği AES-256 ile şifrelemek için bir parola gir veya şifresiz yedek için boş bırak.</string>
+    <string name="settings_backup_password_import_title">Şifreli Yedek</string>
+    <string name="settings_backup_password_import_desc">Bu yedeği oluştururken belirlediğin parolayı gir.</string>
+    <string name="settings_backup_password_label">Parola</string>
+    <string name="settings_backup_password_confirm_label">Parolayı doğrula</string>
+    <string name="settings_backup_password_mismatch">Parolalar eşleşmiyor.</string>
+    <string name="settings_backup_wrong_password">Parola hatalı. Lütfen tekrar dene.</string>
+    <string name="settings_backup_continue">Devam Et</string>
+    <string name="settings_backup_unlock">Kilidi Aç ve Geri Yükle</string>
 </resources>

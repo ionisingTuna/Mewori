@@ -32,6 +32,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
@@ -43,7 +44,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Surface
@@ -68,6 +72,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -92,6 +98,7 @@ import com.mewori.app.feature.settings.components.ColorSpectrumDialog
 import com.mewori.app.ui.theme.MeworiThemeTokens
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -108,12 +115,16 @@ fun SettingsScreen(
     val backupStatus by viewModel.backupStatus.collectAsStateWithLifecycle()
     val storageSummary by viewModel.storageSummary.collectAsStateWithLifecycle()
     val cacheClearStatus by viewModel.cacheClearStatus.collectAsStateWithLifecycle()
+    val pendingEncryptedImportUri by viewModel.pendingEncryptedImportUri.collectAsStateWithLifecycle()
+    val importPasswordError by viewModel.importPasswordError.collectAsStateWithLifecycle()
     val colors = MeworiThemeTokens.colors
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var showPeriodDatePicker by remember { mutableStateOf(false) }
     var pickingColorTarget by remember { mutableStateOf<String?>(null) }
+    var showExportPasswordDialog by remember { mutableStateOf(false) }
+    var pendingExportPassword by remember { mutableStateOf<String?>(null) }
     var alarmStatus by remember { mutableStateOf(AlarmPermissionHelper.checkStatus(context)) }
     var isBatteryUnrestricted by remember {
         mutableStateOf(BatteryOptimizationHelper.isIgnoringBatteryOptimizations(context))
@@ -131,8 +142,10 @@ fun SettingsScreen(
     val exportBackupLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument(com.mewori.app.core.util.BackupManager.BACKUP_MIME_TYPE),
     ) { uri ->
+        val exportPassword = pendingExportPassword
+        pendingExportPassword = null
         if (uri != null) {
-            viewModel.onExportBackup(context, uri)
+            viewModel.onExportBackup(context, uri, exportPassword)
         }
     }
 
@@ -140,7 +153,7 @@ fun SettingsScreen(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri != null) {
-            viewModel.onImportBackup(context, uri)
+            viewModel.onSelectBackupForImport(uri)
         }
     }
 
@@ -880,11 +893,22 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.inkSecondary,
                     )
+                    val backupDateLocale = androidx.compose.ui.text.intl.Locale.current.platformLocale
+                    val lastBackupText = prefs.lastBackupAtMillis?.let { millis ->
+                        val formatted = Instant.ofEpochMilli(millis)
+                            .atZone(ZoneId.systemDefault())
+                            .format(DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", backupDateLocale))
+                        stringResource(id = R.string.settings_backup_last_date, formatted)
+                    } ?: stringResource(id = R.string.settings_backup_never)
+                    Text(
+                        text = lastBackupText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (prefs.lastBackupAtMillis != null) colors.sakuraDeep else colors.inkMuted,
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = {
-                                val fileName = "mewori_backup_${LocalDate.now()}.${com.mewori.app.core.util.BackupManager.BACKUP_EXTENSION}"
-                                exportBackupLauncher.launch(fileName)
+                                showExportPasswordDialog = true
                             },
                             enabled = backupStatus != BackupUiStatus.BUSY,
                             shape = MaterialTheme.shapes.small,
@@ -1069,6 +1093,168 @@ fun SettingsScreen(
                 pickingColorTarget = null
             },
             onDismiss = { pickingColorTarget = null },
+        )
+    }
+
+    if (showExportPasswordDialog) {
+        var password by remember { mutableStateOf("") }
+        var confirmPassword by remember { mutableStateOf("") }
+        var mismatchError by remember { mutableStateOf(false) }
+
+        AlertDialog(
+            onDismissRequest = { showExportPasswordDialog = false },
+            containerColor = colors.paperSurface,
+            title = {
+                Text(
+                    text = stringResource(id = R.string.settings_backup_password_export_title),
+                    color = colors.inkPrimary,
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = stringResource(id = R.string.settings_backup_password_export_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.inkSecondary,
+                    )
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = {
+                            password = it
+                            mismatchError = false
+                        },
+                        label = { Text(text = stringResource(id = R.string.settings_backup_password_label)) },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = colors.sakuraDeep,
+                            unfocusedBorderColor = colors.paperLine,
+                        ),
+                    )
+                    if (password.isNotEmpty()) {
+                        OutlinedTextField(
+                            value = confirmPassword,
+                            onValueChange = {
+                                confirmPassword = it
+                                mismatchError = false
+                            },
+                            label = {
+                                Text(text = stringResource(id = R.string.settings_backup_password_confirm_label))
+                            },
+                            singleLine = true,
+                            isError = mismatchError,
+                            supportingText = if (mismatchError) {
+                                { Text(text = stringResource(id = R.string.settings_backup_password_mismatch)) }
+                            } else {
+                                null
+                            },
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = colors.sakuraDeep,
+                                unfocusedBorderColor = colors.paperLine,
+                            ),
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (password.isNotEmpty() && password != confirmPassword) {
+                            mismatchError = true
+                            return@Button
+                        }
+                        pendingExportPassword = password.takeIf { it.isNotEmpty() }
+                        showExportPasswordDialog = false
+                        val fileName = "mewori_backup_${LocalDate.now()}.${com.mewori.app.core.util.BackupManager.BACKUP_EXTENSION}"
+                        exportBackupLauncher.launch(fileName)
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.sakuraDeep,
+                        contentColor = colors.paperElevated,
+                    ),
+                ) {
+                    Text(text = stringResource(id = R.string.settings_backup_continue))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showExportPasswordDialog = false }) {
+                    Text(
+                        text = stringResource(id = R.string.action_cancel),
+                        color = colors.inkSecondary,
+                    )
+                }
+            },
+        )
+    }
+
+    pendingEncryptedImportUri?.let {
+        var unlockPassword by remember(it) { mutableStateOf("") }
+
+        AlertDialog(
+            onDismissRequest = viewModel::onDismissEncryptedImport,
+            containerColor = colors.paperSurface,
+            title = {
+                Text(
+                    text = stringResource(id = R.string.settings_backup_password_import_title),
+                    color = colors.inkPrimary,
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = stringResource(id = R.string.settings_backup_password_import_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.inkSecondary,
+                    )
+                    OutlinedTextField(
+                        value = unlockPassword,
+                        onValueChange = { unlockPassword = it },
+                        label = { Text(text = stringResource(id = R.string.settings_backup_password_label)) },
+                        singleLine = true,
+                        isError = importPasswordError,
+                        supportingText = if (importPasswordError) {
+                            { Text(text = stringResource(id = R.string.settings_backup_wrong_password)) }
+                        } else {
+                            null
+                        },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = colors.sakuraDeep,
+                            unfocusedBorderColor = colors.paperLine,
+                        ),
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { viewModel.onConfirmEncryptedImport(unlockPassword) },
+                    enabled = unlockPassword.isNotEmpty() && backupStatus != BackupUiStatus.BUSY,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.sakuraDeep,
+                        contentColor = colors.paperElevated,
+                    ),
+                ) {
+                    Text(text = stringResource(id = R.string.settings_backup_unlock))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = viewModel::onDismissEncryptedImport,
+                    enabled = backupStatus != BackupUiStatus.BUSY,
+                ) {
+                    Text(
+                        text = stringResource(id = R.string.action_cancel),
+                        color = colors.inkSecondary,
+                    )
+                }
+            },
         )
     }
 }

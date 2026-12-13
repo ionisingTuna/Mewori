@@ -626,4 +626,16 @@
     <string name="cycle_log_interval_short">%1$d-day cycle</string>
     <string name="cycle_log_edit_duration_title">Edit Period Duration</string>
     <string name="cd_delete_cycle_log">Delete period record</string>
+    <string name="settings_backup_last_date">Last backup: %1$s</string>
+    <string name="settings_backup_never">No backup saved yet</string>
+    <string name="settings_backup_password_export_title">Protect Backup (Optional)</string>
+    <string name="settings_backup_password_export_desc">Enter a password to encrypt this backup with AES-256, or leave blank to save an unencrypted backup.</string>
+    <string name="settings_backup_password_import_title">Encrypted Backup</string>
+    <string name="settings_backup_password_import_desc">Enter the password used when creating this backup.</string>
+    <string name="settings_backup_password_label">Password</string>
+    <string name="settings_backup_password_confirm_label">Confirm password</string>
+    <string name="settings_backup_password_mismatch">Passwords do not match.</string>
+    <string name="settings_backup_wrong_password">Incorrect password. Please try again.</string>
+    <string name="settings_backup_continue">Continue</string>
+    <string name="settings_backup_unlock">Unlock &amp; Restore</string>
 </resources>

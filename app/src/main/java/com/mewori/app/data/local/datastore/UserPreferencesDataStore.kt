@@ -170,6 +170,10 @@ class UserPreferencesDataStore @Inject constructor(
         ThemePrefsCache.saveSnoozeMinutes(appContext, sanitized)
     }
 
+    suspend fun setLastBackupAtMillis(millis: Long) {
+        dataStore.edit { prefs -> prefs[Keys.LAST_BACKUP_AT_MILLIS] = millis }
+    }
+
     suspend fun recordRecentSticker(stickerId: String) {
         dataStore.edit { prefs ->
             val current = parseRecentStickerIds(prefs[Keys.RECENT_STICKER_IDS])
@@ -245,6 +249,7 @@ class UserPreferencesDataStore @Inject constructor(
             val FERTILE_COLOR_ARGB = longPreferencesKey("fertile_color_argb")
             val RECENT_STICKER_IDS = stringPreferencesKey("recent_sticker_ids")
             val ALARM_SNOOZE_MINUTES = intPreferencesKey("alarm_snooze_minutes")
+            val LAST_BACKUP_AT_MILLIS = longPreferencesKey("last_backup_at_millis")
         }
 
         fun parsePreferences(prefs: Preferences): UserPreferences {
@@ -290,6 +295,7 @@ class UserPreferencesDataStore @Inject constructor(
                 fertileColorArgb = prefs[Keys.FERTILE_COLOR_ARGB] ?: UserPreferences.DEFAULT_FERTILE_COLOR_ARGB,
                 recentStickerIds = parseRecentStickerIds(prefs[Keys.RECENT_STICKER_IDS]),
                 alarmSnoozeMinutes = sanitizeSnoozeMinutes(prefs[Keys.ALARM_SNOOZE_MINUTES]),
+                lastBackupAtMillis = prefs[Keys.LAST_BACKUP_AT_MILLIS],
             )
         }
     }
