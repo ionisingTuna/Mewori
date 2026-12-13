@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -85,15 +86,15 @@ internal fun DiaryReferencesSection(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.weight(1f),
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Link,
@@ -105,7 +106,7 @@ internal fun DiaryReferencesSection(
                         text = stringResource(id = R.string.diary_references_section),
                         style = MaterialTheme.typography.titleSmall,
                         color = colors.inkPrimary,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -126,6 +127,8 @@ internal fun DiaryReferencesSection(
                         text = stringResource(id = R.string.diary_references_add),
                         style = MaterialTheme.typography.labelMedium,
                         color = colors.sakuraDeep,
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
             }

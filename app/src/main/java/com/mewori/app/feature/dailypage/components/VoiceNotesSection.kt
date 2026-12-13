@@ -3,6 +3,7 @@ package com.mewori.app.feature.dailypage.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -58,10 +59,11 @@ fun VoiceNotesSection(
             .padding(contentPadding),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             Button(
                 onClick = onToggleRecord,
@@ -82,6 +84,8 @@ fun VoiceNotesSection(
                         id = if (isRecording) R.string.voice_note_stop else R.string.voice_note_record,
                     ),
                     style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    softWrap = false,
                 )
             }
 
@@ -101,6 +105,8 @@ fun VoiceNotesSection(
                     text = stringResource(id = R.string.voice_note_attach_audio),
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.inkPrimary,
+                    maxLines = 1,
+                    softWrap = false,
                 )
             }
         }
