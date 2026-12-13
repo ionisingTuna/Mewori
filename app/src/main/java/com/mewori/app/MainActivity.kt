@@ -65,7 +65,7 @@ class MainActivity : ComponentActivity() {
     lateinit var userPreferencesDataStore: UserPreferencesDataStore
 
     private var isUnlocked by mutableStateOf(false)
-    private var pendingWidgetDestination by mutableStateOf<String?>(null)
+    private var pendingWidgetRequest by mutableStateOf<WidgetNavRequest?>(null)
     private var authCancellationSignal: CancellationSignal? = null
 
     private val legacyCredentialLauncher = registerForActivityResult(
@@ -133,7 +133,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         intent.getStringExtra(MeworiWidgetRouter.EXTRA_WIDGET_DESTINATION)?.let { dest ->
-            pendingWidgetDestination = dest
+            pendingWidgetRequest = WidgetNavRequest(dest, System.nanoTime())
         }
     }
 
@@ -141,7 +141,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         isUnlocked = savedInstanceState?.getBoolean(STATE_IS_UNLOCKED, false) ?: false
         volumeControlStream = AudioManager.STREAM_MUSIC
-        pendingWidgetDestination = intent?.getStringExtra(MeworiWidgetRouter.EXTRA_WIDGET_DESTINATION)
+        if (savedInstanceState == null) {
+            intent?.getStringExtra(MeworiWidgetRouter.EXTRA_WIDGET_DESTINATION)?.let { dest ->
+                pendingWidgetRequest = WidgetNavRequest(dest, System.nanoTime())
+            }
+        }
         val cachedTheme = ThemePrefsCache.read(this)
         updateWindowPrivacyFlag(cachedTheme.appLockEnabled)
         val initialPrefs = UserPreferences(
@@ -213,8 +217,12 @@ class MainActivity : ComponentActivity() {
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     MeworiNavHost(
-                        pendingWidgetDestination = if (needsLock) null else pendingWidgetDestination,
-                        onConsumeWidgetDestination = { pendingWidgetDestination = null },
+                        pendingWidgetDestination = if (needsLock) null else pendingWidgetRequest?.destination,
+                        pendingWidgetNonce = if (needsLock) 0L else (pendingWidgetRequest?.nonce ?: 0L),
+                        onConsumeWidgetDestination = {
+                            pendingWidgetRequest = null
+                            intent?.removeExtra(MeworiWidgetRouter.EXTRA_WIDGET_DESTINATION)
+                        },
                         onAppLockSessionUnlocked = { isUnlocked = true },
                     )
                     if (needsLock) {
@@ -227,6 +235,11 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    private data class WidgetNavRequest(
+        val destination: String,
+        val nonce: Long,
+    )
 
     companion object {
         private const val STATE_IS_UNLOCKED = "mewori_is_unlocked"
