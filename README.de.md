@@ -41,13 +41,13 @@
   - **Erinnerungstagebuch:** Ruhiger chronologischer Feed mit 6 Stimmungen, Stimmungsfilter, liniertem/gepunktetem/schlichtem Tagebuchpapier, Medienanhängen und **bidirektionalen Verknüpfungen (Backlinks)** zwischen zusammengehörigen Tagen.
 - **7 Sticker-Pakete · 140 eigene Vektor-Sticker:** Dekoriere Tagesplaner und Tagebuch mit 140 gestochen scharfen Vektor-Stickern für helles und AMOLED-dunkles Papier (*Mewori-Katzen, Erinnerungen, Planer & Washi, Saisonal & Sakura, Café & Tassen, Keks-Freunde, Kuchen-Gesichter*) — inkl. Ziehen, Skalieren, Drehen, Spiegeln und Sperrmodus.
 - **Themes, Papierfarben & Widgets:** Wahl zwischen **Klassischem Notizbuchpapier** (Standard) oder **Theme-angepasstem Papier** in 7 handgefertigten Farbpaletten + Android-12+-Dynamikfarben (Hell, Dunkel, reines AMOLED-Schwarz) sowie 4 passenden Widgets (**Heute**, **Geplant**, **Tagebuch & Wochenstimmung**, **Zyklus-Tracker**).
-- **Datenschutz, Suche & geprüfte Backups:** Sofortsuche über Aufgaben, Erinnerungen, Tagebucheinträge, Medienbeschreibungen, Sprachnotizen und `#Tags`; optionale Biometrie-/PIN-Sperre; lokale `.mewori`-Sicherung mit SHA-256-Prüfung (rückwärtskompatibel zu `.zip`).
+- **Datenschutz, Suche & geprüfte Backups:** Sofortsuche über Aufgaben, Erinnerungen, Tagebucheinträge, Medienbeschreibungen, Sprachnotizen und `#Tags`; optionale Biometrie-/PIN-Sperre; lokale Speicher-/Cache-Verwaltung; lokale `.mewori`-Sicherung mit SHA-256-Prüfung und optionaler AES-256-GCM-Verschlüsselung (rückwärtskompatibel zu `.zip`).
 - **Mehrsprachig:** Vollständige Unterstützung für **Deutsch**, **Englisch** und **Türkisch**.
 
 ## Technische Details
 
 - **Paketname (`applicationId`):** `com.tempestian.mewori`
-- **Stack:** Kotlin, Jetpack Compose, Material 3, Hilt, Room (`v16`), DataStore, Coroutines/Flow — 100 % quelloffene AndroidX-Bibliotheken, keine proprietären SDKs oder Tracker.
+- **Stack:** Kotlin, Jetpack Compose, Material 3, Hilt, Room (`v17`), DataStore, Coroutines/Flow — 100 % quelloffene AndroidX-Bibliotheken, keine proprietären SDKs oder Tracker.
 - **Kompatibilität:** Android 8.0+ (`minSdk 26`, `targetSdk 36`).
 
 ## Build
@@ -77,7 +77,7 @@ Unit-Tests ausführen:
 Unsignierte, F-Droid-kompatible Release-APK erstellen (`dependenciesInfo` und `vcsInfo` sind für reproduzierbare Builds deaktiviert):
 
 ```bash
-./gradlew assembleRelease -PmeworiVersionName=0.5.0 -PmeworiVersionCode=24
+./gradlew assembleRelease -PmeworiVersionName=0.6.0 -PmeworiVersionCode=30
 ```
 
 > **Hinweis zu Reproducible Builds & SHA-256:** Lokale Dateien wie `local.properties` fließen nicht in die APK ein. Da offizielle GitHub-Release-APKs mit dem privaten Release-Schlüssel signiert sind, unterscheidet sich deren Roh-SHA-256 von unsignierten lokalen Builds; zur Bit-für-Bit-Prüfung können unsignierte Builds direkt verglichen oder die Release-Signatur mittels `apksigcopier` (wie bei F-Droid Reproducible Builds) auf den eigenen Build übertragen werden.

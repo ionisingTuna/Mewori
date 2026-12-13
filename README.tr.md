@@ -41,13 +41,13 @@
   - **Hatıra Defteri (Günlük):** 6 farklı ruh hali ve filtreleme, çizgili / noktalı / sade hatıra kağıdı, medya ekleri ve ilgili günleri birbirine bağlayan **çift yönlü bağlı anılar**.
 - **7 Paket · 140 Özel Vektör Çıkartma:** Hem Ajanda hem Hatıra Defteri üzerinde sürükle, boyutlandır, döndür, çevir ve kilitle desteğiyle Açık ve AMOLED kağıtlarda net görünen 140 özel vektör çıkartma (*Mewori Kedileri, Anı & Ruh Hali, Ajanda & Washi, Mevsimsel & Sakura, Kafe & Fincanlar, Kurabiye Karakterler, Suratlı Pastalar*).
 - **Temalar, Kağıt Tonu & Widget'lar:** Varsayılan **Klasik Defter Kağıdı** veya **Temaya Uyumlu Kağıt** seçeneği; 7 el yapımı tema + Android 12+ Duvar Kağıdı dinamik rengi (Açık, Koyu ve saf siyah AMOLED); 4 tema uyumlu ana ekran widget'ı (**Bugün**, **Planlananlar**, **Günlük & Haftalık Ruh Hali** ve **Döngü Takibi**).
-- **Gizlilik, Arama & Doğrulamalı Yedekleme:** Görev, hatırlatma, günlük, medya açıklaması, sesli not ve `#etiket` içinde anlık arama; isteğe bağlı biyometrik/PIN kilit; SHA-256 doğrulamalı yerel `.mewori` yedekleme ve geri yükleme (eski `.zip` yedekleriyle uyumlu).
+- **Gizlilik, Arama & Doğrulamalı Yedekleme:** Görev, hatırlatma, günlük, medya açıklaması, sesli not ve `#etiket` içinde anlık arama; isteğe bağlı biyometrik/PIN kilit; yerel depolama ve önbellek yönetimi; SHA-256 doğrulamalı ve isteğe bağlı AES-256-GCM şifreli yerel `.mewori` yedekleme ve geri yükleme (eski `.zip` yedekleriyle uyumlu).
 - **Çoklu Dil Desteği:** Uygulama içi **Türkçe**, **İngilizce** ve **Almanca** desteği.
 
 ## Teknik Bilgiler
 
 - **Paket Adı (`applicationId`):** `com.tempestian.mewori`
-- **Teknoloji Yığını:** Kotlin, Jetpack Compose, Material 3, Hilt, Room (`v16`), DataStore, Coroutines/Flow — %100 açık kaynak AndroidX kütüphaneleri, sıfır kapalı kaynak SDK veya analitik.
+- **Teknoloji Yığını:** Kotlin, Jetpack Compose, Material 3, Hilt, Room (`v17`), DataStore, Coroutines/Flow — %100 açık kaynak AndroidX kütüphaneleri, sıfır kapalı kaynak SDK veya analitik.
 - **Uyumluluk:** Android 8.0+ (`minSdk 26`, `targetSdk 36`).
 
 ## Derleme
@@ -77,7 +77,7 @@ Birim testlerini çalıştırmak için:
 F-Droid ve tekrarlanabilir derleme uyumlu imzasız Release APK üretmek için (`dependenciesInfo` ve `vcsInfo` kapalıdır):
 
 ```bash
-./gradlew assembleRelease -PmeworiVersionName=0.5.0 -PmeworiVersionCode=24
+./gradlew assembleRelease -PmeworiVersionName=0.6.0 -PmeworiVersionCode=30
 ```
 
 > **Tekrarlanabilir Derleme (Reproducible Builds) & SHA-256 Notu:** Yereldeki `local.properties` gibi dosyalar APK çıktısına girmez. Resmî GitHub Release APK'sı projenin özel release anahtarıyla imzalandığı için imzasız APK ile ham SHA-256 değeri farklı olur; bit-bit doğrulama için imzasız çıktıları karşılaştırabilir veya F-Droid'in kullandığı `apksigcopier` aracıyla resmî APK'nın imzasını kendi derlediğiniz imzasız APK'ya kopyalayıp SHA-256 eşleşmesini doğrulayabilirsiniz.

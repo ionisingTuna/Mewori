@@ -2,21 +2,21 @@ Mewori ist ein lokaler Tagesplaner, Erinnerungs-Manager und persönliches Erinne
 
 Planung & Erinnerungen
 - Synchronisation zwischen Kalender, Tagesplaner, Geplant-Übersicht und 4 Startbildschirm-Widgets
-- Aufgaben mit exakten Alarmen, Vollbild-Benachrichtigungen und flexiblen Wiederholungen (täglich, werktags, am Wochenende, wöchentliche Wunschtage, monatlich, jährlich) inkl. tagesgenauem Abhaken
+- Aufgaben mit exakten Alarmen, einstellbarer Schlummerdauer, Alarmton-Vorschau, Vollbild-Benachrichtigungen und flexiblen Wiederholungen (täglich, werktags, am Wochenende, wöchentliche Wunschtage, monatlich, jährlich) inkl. tagesgenauem Abhaken
 - Erinnerungen für Miete, Rechnungen, Termine und Routinen — optional abhakbar oder als reine Alarm-Erinnerung
-- Besondere Tage (Geburtstage, Jahrestage, Meilensteine) mit Countdown und Vorab-Erinnerung sowie optionalem Zyklus-Tracker
+- Besondere Tage (Geburtstage, Jahrestage, Meilensteine) mit Countdown und Vorab-Erinnerung sowie optionalem Zyklus-Tracker inkl. Zyklus-Verlauf und Durchschnittslänge
 
 Zwei eigenständige Bücher
-- Tagesplaner: Mehrseitige Tagesansicht mit linierten, gepunkteten, karierten, Lavendel- und Sakura-Vorlagen, zeilengenauem Schreiben, Zeichenfläche (Stift, Bleistift, Textmarker, Radierer, Rückgängig/Wiederholen), Sprachnotizen, Polaroid-Medien und 3D-Umblättern
-- Erinnerungstagebuch: Chronologischer Feed mit 6 Stimmungen, Stimmungsfilter, liniertem/gepunktetem/schlichtem Tagebuchpapier, Medienanhängen und bidirektionalen Backlinks
+- Tagesplaner: Mehrseitige Tagesansicht mit linierten, gepunkteten, karierten, Lavendel- und Sakura-Vorlagen, zeilengenauem Schreiben, Zeichenfläche (Stift, Bleistift, Textmarker, Radierer, Rückgängig/Wiederholen), Aufgaben sortieren, Auf morgen verschieben, Sprachnotizen, Polaroid-Medien und 3D-Umblättern
+- Erinnerungstagebuch: Chronologischer Feed mit jährlichen „An diesem Tag“-Erinnerungen, 6 Stimmungen, Stimmungsfilter, liniertem/gepunktetem/schlichtem Tagebuchpapier, Medienanhängen und bidirektionalen Backlinks
 
 7 Sticker-Pakete (140 eigene Vektor-Sticker)
-- Dekoriere Tagesplaner und Tagebuch mit 140 Vektor-Stickern für helles, dunkles und AMOLED-Papier: Mewori-Katzen, Erinnerungen, Planer & Washi, Saisonal & Sakura, Café & Tassen, Keks-Freunde und Kuchen-Gesichter — inkl. Ziehen, Skalieren, Drehen, Spiegeln und Sperrmodus
+- Dekoriere Tagesplaner und Tagebuch (inkl. Letzte Sticker) mit 140 Vektor-Stickern für helles, dunkles und AMOLED-Papier: Mewori-Katzen, Erinnerungen, Planer & Washi, Saisonal & Sakura, Café & Tassen, Keks-Freunde und Kuchen-Gesichter — inkl. Ziehen, Skalieren, Drehen, Spiegeln und Sperrmodus
 
 Themes, Widgets & Datenschutz
 - Klassisches Notizbuchpapier (Standard) oder Theme-angepasstes Papier in 7 Farbpaletten + Android-12+-Dynamikfarben (Hell, Dunkel, AMOLED-Schwarz)
-- 4 passende Widgets: Heute, Geplant, Tagebuch & Wochenstimmung sowie Zyklus-Tracker
+- 4 passende Widgets mit lokalisierten Vorschauen: Heute, Geplant, Tagebuch & Wochenstimmung sowie Zyklus-Tracker
 - Lokale Sofortsuche über Aufgaben, Erinnerungen, Tagebucheinträge, Sprachnotizen und #Tags
-- Optionale Biometrie-/PIN-Sperre sowie lokale .mewori-Sicherung mit SHA-256-Prüfung
+- Optionale Biometrie-/PIN-Sperre, Speicher-/Cache-Verwaltung sowie lokale .mewori-Sicherung mit SHA-256-Prüfung und optionaler AES-256-GCM-Verschlüsselung
 
 Berechtigungshinweis: Die Internetberechtigung wird ausschließlich für optionale Link-Vorschaukarten in Notizen genutzt (in den Einstellungen abschaltbar).

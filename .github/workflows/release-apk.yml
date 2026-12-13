@@ -4,14 +4,14 @@ on:
   workflow_dispatch:
     inputs:
       version_name:
-        description: "Sürüm adı (örn. 0.5.5)"
+        description: "Sürüm adı (örn. 0.6.0)"
         required: true
-        default: "0.5.5"
+        default: "0.6.0"
         type: string
       version_code:
-        description: "Android versionCode (her sürümde artırın, örn. 29)"
+        description: "Android versionCode (her sürümde artırın, örn. 30)"
         required: true
-        default: "29"
+        default: "30"
         type: string
       release_notes:
         description: "Sürüm notları (isteğe bağlı)"

@@ -1,0 +1,7 @@
+- Optionale AES-256-GCM-verschlüsselte .mewori-Backups & letztes Backup-Datum
+- Zyklus-Verlauf mit mehreren Einträgen (Room v17) & Durchschnittslänge
+- Tagesplaner: Auf morgen verschieben, Aufgaben sortieren & Letzte Sticker
+- „An diesem Tag“-Erinnerungen im Tagebuch & Speicher-/Cache-Bereinigung
+- Einstellbare Schlummerdauer & Alarmton-Vorschau
+- Lokalisierte Widget-Vorschauen & Live-Sync für alle 4 Widgets
+- Umfangreiche Stabilitäts-, Alarm-, Backup- und A11y-Fixes

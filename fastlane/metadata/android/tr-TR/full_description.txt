@@ -2,21 +2,21 @@ Mewori, sıcak Material 3 tasarımına sahip, tamamen cihaz içi çalışan kiş
 
 Planlama ve Hatırlatmalar
 - Takvim, Günlük Ajanda, Planlananlar ve 4 ana ekran widget'ı arasında tam iki yönlü senkronizasyon
-- Görevler: Kesin alarmlar, tam ekran alarm uyarısı ve esnek tekrar kuralları (günlük, hafta içi, hafta sonu, özel haftalık günler, aylık, yıllık) ile gün bazlı bağımsız tamamlama
+- Görevler: Kesin alarmlar, ayarlanabilir erteleme süresi, zil sesi önizlemesi, tam ekran alarm uyarısı ve esnek tekrar kuralları (günlük, hafta içi, hafta sonu, özel haftalık günler, aylık, yıllık) ile gün bazlı bağımsız tamamlama
 - Hatırlatmalar: Kira, fatura, randevu ve rutinler için isteğe bağlı tiklenebilir veya yalnızca alarm amaçlı hatırlatmalar
-- Özel Günler ve Döngü Takibi: Doğum günü, yıldönümü ve önemli tarihler için geri sayım ve önceden hatırlatma; isteğe bağlı regl/döngü takibi
+- Özel Günler ve Döngü Takibi: Doğum günü, yıldönümü ve önemli tarihler için geri sayım ve önceden hatırlatma; çoklu kayıtlı Döngü Geçmişi ve ortalama döngü hesabıyla isteğe bağlı regl/döngü takibi
 
 Ayrıştırılmış Çift Defter
-- Ajanda Defteri: Çizgili, noktalı, kareli, lavanta ve sakura sayfa şablonları, satıra oturan yazım, çizim tuvali (kalem, kurşun kalem, fosforlu, silgi, geri/ileri al), sesli notlar, Polaroid medya kartları ve 3D sayfa çevirme
-- Hatıra Defteri: 6 farklı ruh hali, filtreleme, çizgili/noktalı/sade hatıra kağıdı, medya ekleri ve ilgili günleri birbirine bağlayan çift yönlü bağlı anılar
+- Ajanda Defteri: Çizgili, noktalı, kareli, lavanta ve sakura sayfa şablonları, satıra oturan yazım, çizim tuvali (kalem, kurşun kalem, fosforlu, silgi, geri/ileri al), görev sıralama, Yarına Taşı, sesli notlar, Polaroid medya kartları ve 3D sayfa çevirme
+- Hatıra Defteri: "Bugün Tarihte" anı kartları, 6 farklı ruh hali, filtreleme, çizgili/noktalı/sade hatıra kağıdı, medya ekleri ve ilgili günleri birbirine bağlayan çift yönlü bağlı anılar
 
 7 Paket · 140 Özel Vektör Çıkartma
-- Hem Ajanda hem Hatıra Defteri üzerinde Açık, Koyu ve AMOLED kağıtlarda net görünen 140 vektör çıkartma (Mewori Kedileri, Anı & Ruh Hali, Ajanda & Washi, Mevsimsel & Sakura, Kafe & Fincanlar, Kurabiye Karakterler, Suratlı Pastalar) — sürükle, boyutlandır, döndür, çevir ve kilitle desteğiyle
+- Hem Ajanda hem Hatıra Defteri üzerinde Son Çıkartmalar desteğiyle Açık, Koyu ve AMOLED kağıtlarda net görünen 140 vektör çıkartma (Mewori Kedileri, Anı & Ruh Hali, Ajanda & Washi, Mevsimsel & Sakura, Kafe & Fincanlar, Kurabiye Karakterler, Suratlı Pastalar) — sürükle, boyutlandır, döndür, çevir ve kilitle desteğiyle
 
 Temalar, Widget'lar ve Gizlilik
 - Varsayılan Klasik Defter Kağıdı veya Temaya Uyumlu Kağıt; 7 el yapımı tema + Android 12+ Duvar Kağıdı rengi (Açık, Koyu ve saf siyah AMOLED)
-- 4 tema uyumlu ana ekran widget'ı: Bugün, Planlananlar, Günlük & Haftalık Ruh Hali ve Döngü Takibi
+- Yerelleştirilmiş önizlemeli 4 tema uyumlu ana ekran widget'ı: Bugün, Planlananlar, Günlük & Haftalık Ruh Hali ve Döngü Takibi
 - Görev, hatırlatma, günlük, medya açıklaması, sesli not ve #etiket içinde anlık yerel arama
-- İsteğe bağlı biyometrik/PIN uygulama kilidi ve SHA-256 doğrulamalı yerel .mewori yedekleme/geri yükleme
+- İsteğe bağlı biyometrik/PIN uygulama kilidi, yerel depolama/önbellek yönetimi ve SHA-256 doğrulamalı, isteğe bağlı AES-256-GCM şifreli .mewori yedekleme/geri yükleme
 
 İzin notu: İnternet izni yalnızca notlara yapıştırılan bağlantıların isteğe bağlı önizleme kartını göstermek için kullanılır (Ayarlar'dan kapatılabilir).

@@ -1,0 +1,7 @@
+- Optional AES-256-GCM encrypted .mewori backups & last backup date
+- Multi-entry Cycle History (Room v17) with average cycle length
+- Daily Page: Move to Tomorrow, task reordering & Recent Stickers
+- Yearly "On This Day" memories in Diary & storage/cache cleanup
+- Configurable alarm snooze duration & sound preview
+- Localized previews & live sync across all 4 home-screen widgets
+- Major alarm, backup, drawing, locale, and accessibility fixes

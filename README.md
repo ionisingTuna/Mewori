@@ -41,13 +41,13 @@
   - **Personal Diary (`Hatıra Defteri`):** Calm chronological memory feed with 6 moods, mood filtering, lined/dotted/plain diary paper, media attachments, and **bidirectional backlinks** connecting related days.
 - **7 Sticker Packs · 140 Custom Vector Stickers:** Decorate both your Daily Planner and Diary with 140 crisp, die-cut vector stickers designed for both Light and AMOLED Dark paper (*Mewori Cats, Memories & Mood, Planner & Washi, Seasonal & Sakura, Cafe & Cups, Cookie Buddies, Cake Faces*) — with drag, resize, rotate, flip, and lock mode.
 - **Themes, Paper Tones & Widgets:** Choose between **Classic Notebook Paper** (default) or **Theme-Matched Paper** across 7 handcrafted palettes + Android 12+ Dynamic Wallpaper color in Light, Dark, and pure-black AMOLED modes, paired with 4 theme-aware home-screen widgets (**Today**, **Planned**, **Diary & Weekly Mood**, and **Cycle Tracker**).
-- **Privacy, Search & Verified Backups:** Instant search across tasks, reminders, diary entries, captions, voice notes, and `#tags`; optional biometric/PIN app lock; and full local `.mewori` backup & restore with SHA-256 integrity validation (backwards-compatible with `.zip`).
+- **Privacy, Search & Verified Backups:** Instant search across tasks, reminders, diary entries, captions, voice notes, and `#tags`; optional biometric/PIN app lock; local storage & cache cleanup; and full local `.mewori` backup & restore with SHA-256 integrity validation and optional AES-256-GCM encryption (backwards-compatible with `.zip`).
 - **Multilingual:** Full in-app support for **English**, **Turkish**, and **German**.
 
 ## Technical Details
 
 - **Package ID:** `com.tempestian.mewori`
-- **Stack:** Kotlin, Jetpack Compose, Material 3, Hilt, Room (`v16`), DataStore, Coroutines/Flow — 100% open-source AndroidX dependencies, zero proprietary SDKs or analytics.
+- **Stack:** Kotlin, Jetpack Compose, Material 3, Hilt, Room (`v17`), DataStore, Coroutines/Flow — 100% open-source AndroidX dependencies, zero proprietary SDKs or analytics.
 - **Compatibility:** Android 8.0+ (`minSdk 26`, `targetSdk 36`).
 
 ## Build
@@ -77,7 +77,7 @@ Run unit tests:
 Build an unsigned, F-Droid-friendly release APK (with `dependenciesInfo` and `vcsInfo` disabled for reproducible builds):
 
 ```bash
-./gradlew assembleRelease -PmeworiVersionName=0.5.0 -PmeworiVersionCode=24
+./gradlew assembleRelease -PmeworiVersionName=0.6.0 -PmeworiVersionCode=30
 ```
 
 > **Note on Reproducible Builds & SHA-256:** Local files such as `local.properties` or signing keystores are never part of the source build inputs (`local.properties` only tells Gradle where the Android SDK lives). Official GitHub Release APKs are signed with the project's private release key, so raw file hashes differ from unsigned local builds; to verify bit-for-bit reproducibility against an official Release APK, compare unsigned builds or copy the release signature onto your freshly built unsigned APK with `apksigcopier` (the same method F-Droid Reproducible Builds uses).

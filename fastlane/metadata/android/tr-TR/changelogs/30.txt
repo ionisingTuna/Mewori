@@ -1,0 +1,7 @@
+- İsteğe bağlı AES-256-GCM şifreli .mewori yedekleme ve son yedek tarihi
+- Çoklu kayıtlı Döngü Geçmişi (Room v17) ve ortalama döngü süresi
+- Günlük Sayfa: Yarına Taşı, görev sıralama ve Son Çıkartmalar
+- Hatıra Defteri'nde "Bugün Tarihte" ve Ayarlar'da depolama/önbellek temizliği
+- Özelleştirilebilir alarm erteleme süresi ve zil sesi önizlemesi
+- 4 ana ekran widget'ı için yerelleştirilmiş önizleme ve anlık senkronizasyon
+- Kapsamlı alarm, yedekleme, çizim ve erişilebilirlik düzeltmeleri
