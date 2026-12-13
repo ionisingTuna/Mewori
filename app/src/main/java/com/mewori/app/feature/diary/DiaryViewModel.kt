@@ -31,11 +31,13 @@ class DiaryViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val moodFilterFlow = MutableStateFlow<DailyMood?>(null)
+    private val todayFlow = MutableStateFlow(LocalDate.now())
 
     val uiState: StateFlow<DiaryFeedUiState> = combine(
         diaryRepository.observeAllEntries(),
         moodFilterFlow,
-    ) { allEntries, selectedMood ->
+        todayFlow,
+    ) { allEntries, selectedMood, today ->
         val filtered = if (selectedMood == null) {
             allEntries
         } else {
@@ -45,14 +47,14 @@ class DiaryViewModel @Inject constructor(
             .mapNotNull { it.mood }
             .groupingBy { it }
             .eachCount()
-        val currentMonth = YearMonth.now()
+        val currentMonth = YearMonth.from(today)
         val thisMonthCount = allEntries.count {
             YearMonth.from(LocalDate.ofEpochDay(it.epochDay)) == currentMonth
         }
         val topMood = counts.maxByOrNull { it.value }?.key
 
         DiaryFeedUiState(
-            todayEpochDay = LocalDate.now().toEpochDay(),
+            todayEpochDay = today.toEpochDay(),
             selectedMoodFilter = selectedMood,
             totalEntries = allEntries.size,
             thisMonthEntries = thisMonthCount,
@@ -65,6 +67,10 @@ class DiaryViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = DiaryFeedUiState(),
     )
+
+    fun onRefreshToday() {
+        todayFlow.value = LocalDate.now()
+    }
 
     fun onToggleMoodFilter(mood: DailyMood?) {
         moodFilterFlow.value = if (moodFilterFlow.value == mood) null else mood
