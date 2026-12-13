@@ -49,6 +49,7 @@ fun MeworiNavHost(
     pendingWidgetNonce: Long = 0L,
     onConsumeWidgetDestination: () -> Unit = {},
     onAppLockSessionUnlocked: () -> Unit = {},
+    isAppLocked: Boolean = false,
 ) {
     val colors = MeworiThemeTokens.colors
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -269,6 +270,7 @@ fun MeworiNavHost(
                 SettingsScreen(
                     onBackClick = { navController.popBackStack() },
                     onAppLockSessionUnlocked = onAppLockSessionUnlocked,
+                    isAppLocked = isAppLocked,
                 )
             }
         }

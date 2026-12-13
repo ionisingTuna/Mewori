@@ -43,6 +43,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mewori.app.core.navigation.MeworiNavHost
 import com.mewori.app.core.util.AppLocaleManager
@@ -224,6 +227,7 @@ class MainActivity : ComponentActivity() {
                             intent?.removeExtra(MeworiWidgetRouter.EXTRA_WIDGET_DESTINATION)
                         },
                         onAppLockSessionUnlocked = { isUnlocked = true },
+                        isAppLocked = needsLock,
                     )
                     if (needsLock) {
                         AppLockOverlay(
@@ -251,53 +255,64 @@ private fun AppLockOverlay(
     onUnlockClick: () -> Unit,
     onBackPressed: () -> Unit,
 ) {
-    BackHandler(enabled = true) {
-        onBackPressed()
-    }
     val colors = MeworiThemeTokens.colors
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.paperCream)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = {},
-            )
-            .padding(32.dp),
-        contentAlignment = Alignment.Center,
+    Dialog(
+        onDismissRequest = onBackPressed,
+        properties = DialogProperties(
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+            securePolicy = SecureFlagPolicy.SecureOn,
+        ),
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            BlackCatCornerSticker()
-            Text(
-                text = stringResource(id = R.string.app_lock_screen_title),
-                style = MaterialTheme.typography.headlineSmall,
-                color = colors.inkPrimary,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = stringResource(id = R.string.app_lock_screen_desc),
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.inkSecondary,
-                textAlign = TextAlign.Center,
-            )
-            Button(
-                onClick = onUnlockClick,
-                shape = MaterialTheme.shapes.large,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.sakuraDeep,
-                    contentColor = colors.paperElevated,
-                ),
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Lock,
-                    contentDescription = null,
-                    modifier = Modifier.padding(end = 8.dp),
+        BackHandler(enabled = true) {
+            onBackPressed()
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colors.paperCream)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {},
                 )
-                Text(text = stringResource(id = R.string.app_lock_unlock_button))
+                .padding(32.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                BlackCatCornerSticker()
+                Text(
+                    text = stringResource(id = R.string.app_lock_screen_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = colors.inkPrimary,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    text = stringResource(id = R.string.app_lock_screen_desc),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.inkSecondary,
+                    textAlign = TextAlign.Center,
+                )
+                Button(
+                    onClick = onUnlockClick,
+                    shape = MaterialTheme.shapes.large,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.sakuraDeep,
+                        contentColor = colors.paperElevated,
+                    ),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Lock,
+                        contentDescription = null,
+                        modifier = Modifier.padding(end = 8.dp),
+                    )
+                    Text(text = stringResource(id = R.string.app_lock_unlock_button))
+                }
             }
         }
     }

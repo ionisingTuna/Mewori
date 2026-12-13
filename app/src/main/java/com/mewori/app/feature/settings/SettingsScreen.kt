@@ -110,6 +110,7 @@ fun SettingsScreen(
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
     onAppLockSessionUnlocked: () -> Unit = {},
+    isAppLocked: Boolean = false,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
@@ -1045,7 +1046,7 @@ fun SettingsScreen(
         }
     }
 
-    if (showPeriodDatePicker) {
+    if (!isAppLocked && showPeriodDatePicker) {
         val today = LocalDate.now()
         val todayEpoch = today.toEpochDay()
         val todayUtcMillis = today.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
@@ -1087,7 +1088,7 @@ fun SettingsScreen(
     }
 
 
-    if (pickingColorTarget == "cycle") {
+    if (!isAppLocked && pickingColorTarget == "cycle") {
         ColorSpectrumDialog(
             title = stringResource(id = R.string.settings_cycle_color_title),
             initialColorArgb = prefs.cycleColorArgb,
@@ -1097,7 +1098,7 @@ fun SettingsScreen(
             },
             onDismiss = { pickingColorTarget = null },
         )
-    } else if (pickingColorTarget == "fertile") {
+    } else if (!isAppLocked && pickingColorTarget == "fertile") {
         ColorSpectrumDialog(
             title = stringResource(id = R.string.settings_fertile_color_title),
             initialColorArgb = prefs.fertileColorArgb,
@@ -1109,7 +1110,7 @@ fun SettingsScreen(
         )
     }
 
-    if (showExportPasswordDialog) {
+    if (!isAppLocked && showExportPasswordDialog) {
         var password by remember { mutableStateOf("") }
         var confirmPassword by remember { mutableStateOf("") }
         var mismatchError by remember { mutableStateOf(false) }
@@ -1207,79 +1208,81 @@ fun SettingsScreen(
         )
     }
 
-    pendingEncryptedImportUri?.let {
-        var unlockPassword by remember(it) { mutableStateOf("") }
+    if (!isAppLocked) {
+        pendingEncryptedImportUri?.let {
+            var unlockPassword by remember(it) { mutableStateOf("") }
 
-        AlertDialog(
-            onDismissRequest = {
-                if (backupStatus != BackupUiStatus.BUSY) {
-                    viewModel.onDismissEncryptedImport()
-                }
-            },
-            containerColor = colors.paperSurface,
-            title = {
-                Text(
-                    text = stringResource(id = R.string.settings_backup_password_import_title),
-                    color = colors.inkPrimary,
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            AlertDialog(
+                onDismissRequest = {
+                    if (backupStatus != BackupUiStatus.BUSY) {
+                        viewModel.onDismissEncryptedImport()
+                    }
+                },
+                containerColor = colors.paperSurface,
+                title = {
                     Text(
-                        text = stringResource(id = R.string.settings_backup_password_import_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.inkSecondary,
+                        text = stringResource(id = R.string.settings_backup_password_import_title),
+                        color = colors.inkPrimary,
                     )
-                    OutlinedTextField(
-                        value = unlockPassword,
-                        onValueChange = {
-                            unlockPassword = it
-                            if (importPasswordError) {
-                                viewModel.onClearImportPasswordError()
-                            }
-                        },
-                        label = { Text(text = stringResource(id = R.string.settings_backup_password_label)) },
-                        singleLine = true,
-                        isError = importPasswordError,
-                        supportingText = if (importPasswordError) {
-                            { Text(text = stringResource(id = R.string.settings_backup_wrong_password)) }
-                        } else {
-                            null
-                        },
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = colors.sakuraDeep,
-                            unfocusedBorderColor = colors.paperLine,
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = stringResource(id = R.string.settings_backup_password_import_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.inkSecondary,
+                        )
+                        OutlinedTextField(
+                            value = unlockPassword,
+                            onValueChange = {
+                                unlockPassword = it
+                                if (importPasswordError) {
+                                    viewModel.onClearImportPasswordError()
+                                }
+                            },
+                            label = { Text(text = stringResource(id = R.string.settings_backup_password_label)) },
+                            singleLine = true,
+                            isError = importPasswordError,
+                            supportingText = if (importPasswordError) {
+                                { Text(text = stringResource(id = R.string.settings_backup_wrong_password)) }
+                            } else {
+                                null
+                            },
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = colors.sakuraDeep,
+                                unfocusedBorderColor = colors.paperLine,
+                            ),
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = { viewModel.onConfirmEncryptedImport(unlockPassword) },
+                        enabled = unlockPassword.isNotEmpty() && backupStatus != BackupUiStatus.BUSY,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.sakuraDeep,
+                            contentColor = colors.paperElevated,
                         ),
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = { viewModel.onConfirmEncryptedImport(unlockPassword) },
-                    enabled = unlockPassword.isNotEmpty() && backupStatus != BackupUiStatus.BUSY,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.sakuraDeep,
-                        contentColor = colors.paperElevated,
-                    ),
-                ) {
-                    Text(text = stringResource(id = R.string.settings_backup_unlock))
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = viewModel::onDismissEncryptedImport,
-                    enabled = backupStatus != BackupUiStatus.BUSY,
-                ) {
-                    Text(
-                        text = stringResource(id = R.string.action_cancel),
-                        color = colors.inkSecondary,
-                    )
-                }
-            },
-        )
+                    ) {
+                        Text(text = stringResource(id = R.string.settings_backup_unlock))
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = viewModel::onDismissEncryptedImport,
+                        enabled = backupStatus != BackupUiStatus.BUSY,
+                    ) {
+                        Text(
+                            text = stringResource(id = R.string.action_cancel),
+                            color = colors.inkSecondary,
+                        )
+                    }
+                },
+            )
+        }
     }
 }
 
