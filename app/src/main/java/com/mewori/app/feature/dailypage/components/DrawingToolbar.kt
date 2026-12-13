@@ -77,9 +77,14 @@ fun DrawingToolbar(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     PenToolButton(
                         icon = Icons.Outlined.Create,
                         label = stringResource(id = PenToolType.PEN.labelRes),
@@ -230,6 +235,8 @@ private fun PenToolButton(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = if (selected) colors.sakuraDeep else colors.inkSecondary,
+            maxLines = 1,
+            softWrap = false,
         )
     }
 }

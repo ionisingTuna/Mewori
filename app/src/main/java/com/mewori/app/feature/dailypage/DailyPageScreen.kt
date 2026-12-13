@@ -537,13 +537,18 @@ fun DailyPageScreen(
         modifier = Modifier.fillMaxSize(),
         containerColor = colors.paperCream,
         topBar = {
+            val fontScale = LocalDensity.current.fontScale
             TopAppBar(
                 title = {
                     Text(
                         text = formattedDate,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = if (fontScale > 1.3f) {
+                            MaterialTheme.typography.titleSmall
+                        } else {
+                            MaterialTheme.typography.titleMedium
+                        },
                         color = colors.inkPrimary,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 },
