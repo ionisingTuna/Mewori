@@ -59,6 +59,7 @@ open class MeworiCycleWidgetProvider : AppWidgetProvider() {
         val subtitle: String,
         val progressPercent: Int,
         val showProgress: Boolean,
+        val openSettingsOnClick: Boolean = false,
     )
 
     companion object {
@@ -90,6 +91,7 @@ open class MeworiCycleWidgetProvider : AppWidgetProvider() {
                         subtitle = localizedContext.getString(R.string.widget_cycle_disabled_desc),
                         progressPercent = 0,
                         showProgress = false,
+                        openSettingsOnClick = true,
                     )
                 }
                 val status = CycleCalculator.currentStatus(
@@ -137,6 +139,7 @@ open class MeworiCycleWidgetProvider : AppWidgetProvider() {
                     subtitle = localizedContext.getString(R.string.widget_cycle_disabled_desc),
                     progressPercent = 0,
                     showProgress = false,
+                    openSettingsOnClick = true,
                 )
             }
         }
@@ -172,9 +175,15 @@ open class MeworiCycleWidgetProvider : AppWidgetProvider() {
             )
             views.setProgressBar(R.id.widget_cycle_progress, 100, summary.progressPercent, false)
 
+            val clickDestination = if (summary.openSettingsOnClick) {
+                MeworiWidgetRouter.DEST_SETTINGS
+            } else {
+                MeworiWidgetRouter.DEST_CYCLE
+            }
+            val clickRequestCode = if (summary.openSettingsOnClick) 104 else 103
             views.setOnClickPendingIntent(
                 R.id.widget_cycle_root,
-                MeworiWidgetRouter.launchPendingIntent(appContext, MeworiWidgetRouter.DEST_CYCLE, 103),
+                MeworiWidgetRouter.launchPendingIntent(appContext, clickDestination, clickRequestCode),
             )
             appWidgetManager.updateAppWidget(widgetId, views)
         }

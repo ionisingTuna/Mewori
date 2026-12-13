@@ -39,6 +39,7 @@ object MeworiWidgetRouter {
     const val DEST_UPCOMING = "upcoming"
     const val DEST_DIARY_TODAY = "diary_today"
     const val DEST_CYCLE = "cycle"
+    const val DEST_SETTINGS = "settings"
     const val ACTION_WIDGET_MIDNIGHT_REFRESH = "com.tempestian.mewori.action.WIDGET_MIDNIGHT_REFRESH"
     private const val REQUEST_CODE_MIDNIGHT_REFRESH = 9001
 

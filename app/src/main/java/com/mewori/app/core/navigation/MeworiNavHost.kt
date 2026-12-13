@@ -84,6 +84,11 @@ fun MeworiNavHost(
             MeworiWidgetRouter.DEST_UPCOMING,
             MeworiWidgetRouter.DEST_CYCLE,
             -> navigateTopTab(UpcomingRoute)
+            MeworiWidgetRouter.DEST_SETTINGS -> {
+                navController.navigate(SettingsRoute) {
+                    launchSingleTop = true
+                }
+            }
             MeworiWidgetRouter.DEST_DIARY_TODAY -> {
                 val popExistingDiary = navController.currentBackStackEntry?.destination?.hasRoute<DiaryEntryRoute>() == true
                 navController.navigate(DiaryEntryRoute(epochDay = todayEpoch)) {
