@@ -73,6 +73,7 @@ data class DiaryEntryUiState(
     val showCornerCat: Boolean = true,
     val pageTurnSoundEnabled: Boolean = true,
     val linkPreviewsEnabled: Boolean = true,
+    val recentStickerIds: List<String> = emptyList(),
     val isLoading: Boolean = true,
 )
 
@@ -86,6 +87,7 @@ private data class DiaryCoreBundle(
     val showCornerCat: Boolean,
     val pageTurnSoundEnabled: Boolean,
     val linkPreviewsEnabled: Boolean,
+    val recentStickerIds: List<String>,
 )
 
 private data class DiaryRefsBundle(
@@ -130,6 +132,7 @@ class DiaryEntryViewModel @Inject constructor(
                     showCornerCat = prefs.showCornerCat,
                     pageTurnSoundEnabled = prefs.pageTurnSoundEnabled,
                     linkPreviewsEnabled = prefs.linkPreviewsEnabled,
+                    recentStickerIds = prefs.recentStickerIds,
                 )
             }
 
@@ -226,6 +229,7 @@ class DiaryEntryViewModel @Inject constructor(
                     showCornerCat = core.showCornerCat,
                     pageTurnSoundEnabled = core.pageTurnSoundEnabled,
                     linkPreviewsEnabled = core.linkPreviewsEnabled,
+                    recentStickerIds = core.recentStickerIds,
                     isLoading = false,
                 )
             }
@@ -382,6 +386,7 @@ class DiaryEntryViewModel @Inject constructor(
                     flipX = false,
                 ),
             )
+            userPreferencesDataStore.recordRecentSticker(asset.id)
         }
     }
 

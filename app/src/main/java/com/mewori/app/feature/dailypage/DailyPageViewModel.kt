@@ -116,6 +116,7 @@ data class DailyPageUiState(
     val tasks: List<TaskItem> = emptyList(),
     val specialDays: List<SpecialDay> = emptyList(),
     val stickers: List<PlacedSticker> = emptyList(),
+    val recentStickerIds: List<String> = emptyList(),
     val voiceNotes: List<VoiceNoteItem> = emptyList(),
     val mediaAttachments: List<MediaAttachment> = emptyList(),
     val editorState: TaskEditorState = TaskEditorState(),
@@ -155,6 +156,7 @@ private data class PageSettingsBundle(
     val pageTurnSoundEnabled: Boolean,
     val showCornerCat: Boolean,
     val linkPreviewsEnabled: Boolean,
+    val recentStickerIds: List<String>,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -217,6 +219,7 @@ class DailyPageViewModel @Inject constructor(
                     pageTurnSoundEnabled = prefs.pageTurnSoundEnabled,
                     showCornerCat = prefs.showCornerCat,
                     linkPreviewsEnabled = prefs.linkPreviewsEnabled,
+                    recentStickerIds = prefs.recentStickerIds,
                 )
             }
 
@@ -253,6 +256,7 @@ class DailyPageViewModel @Inject constructor(
                     tasks = tasks,
                     specialDays = specialDays,
                     stickers = creative.stickers,
+                    recentStickerIds = pageSettings.recentStickerIds,
                     voiceNotes = creative.voiceNotes.filter { it.pageIndex >= 0 },
                     mediaAttachments = creative.mediaAttachments,
                     editorState = editor,
@@ -561,6 +565,7 @@ class DailyPageViewModel @Inject constructor(
                     flipX = false,
                 ),
             )
+            userPreferencesDataStore.recordRecentSticker(asset.id)
         }
     }
 

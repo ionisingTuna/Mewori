@@ -88,6 +88,7 @@ import kotlin.math.roundToInt
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StickerPickerSheet(
+    recentStickerIds: List<String> = emptyList(),
     onSelectSticker: (StickerAsset) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -98,7 +99,22 @@ fun StickerPickerSheet(
     var selectedPack by remember { mutableStateOf<StickerPackId?>(null) }
     var isDismissing by remember { mutableStateOf(false) }
     val packs = remember { StickerCatalog.availablePacks }
+    val recentStickers = remember(recentStickerIds) {
+        recentStickerIds.mapNotNull { StickerCatalog.findById(it) }
+    }
     val visibleStickers = remember(selectedPack) { StickerCatalog.stickersForPack(selectedPack) }
+
+    val handlePickSticker: (StickerAsset) -> Unit = { asset ->
+        if (!isDismissing) {
+            isDismissing = true
+            onSelectSticker(asset)
+            scope.launch {
+                sheetState.hide()
+            }.invokeOnCompletion {
+                onDismiss()
+            }
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -119,6 +135,43 @@ fun StickerPickerSheet(
                 style = MaterialTheme.typography.titleLarge,
                 color = colors.inkPrimary,
             )
+
+            if (recentStickers.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = stringResource(id = R.string.sticker_recent_title),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.inkSecondary,
+                    )
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        items(
+                            items = recentStickers,
+                            key = { "recent_${it.id}" },
+                        ) { asset ->
+                            Surface(
+                                shape = MaterialTheme.shapes.medium,
+                                color = colors.paperElevated,
+                                border = BorderStroke(1.dp, colors.paperLine),
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .clip(MaterialTheme.shapes.medium)
+                                    .clickable { handlePickSticker(asset) },
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Image(
+                                        painter = painterResource(id = asset.resolveDrawableRes(isDarkTheme)),
+                                        contentDescription = stringResource(id = asset.labelRes),
+                                        modifier = Modifier.size(40.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
 
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -167,16 +220,7 @@ fun StickerPickerSheet(
                         border = BorderStroke(1.dp, colors.paperLine),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable {
-                                if (isDismissing) return@clickable
-                                isDismissing = true
-                                onSelectSticker(asset)
-                                scope.launch {
-                                    sheetState.hide()
-                                }.invokeOnCompletion {
-                                    onDismiss()
-                                }
-                            },
+                            .clickable { handlePickSticker(asset) },
                     ) {
                         Column(
                             modifier = Modifier.padding(12.dp),

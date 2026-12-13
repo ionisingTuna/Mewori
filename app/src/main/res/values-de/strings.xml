@@ -599,4 +599,5 @@
         <item quantity="one">Vor %1$d Jahr</item>
         <item quantity="other">Vor %1$d Jahren</item>
     </plurals>
+    <string name="sticker_recent_title">Zuletzt verwendet</string>
 </resources>

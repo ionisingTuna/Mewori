@@ -1088,6 +1088,7 @@ fun DailyPageScreen(
 
     if (showStickerSheet) {
         StickerPickerSheet(
+            recentStickerIds = uiState.recentStickerIds,
             onSelectSticker = { sticker ->
                 if (uiState.pageTurnSoundEnabled) pageTurnSoundPlayer.playSoftPop()
                 viewModel.onAddSticker(sticker)

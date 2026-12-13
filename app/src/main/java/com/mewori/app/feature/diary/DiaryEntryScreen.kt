@@ -1212,6 +1212,7 @@ fun DiaryEntryScreen(
 
     if (showStickerSheet) {
         StickerPickerSheet(
+            recentStickerIds = uiState.recentStickerIds,
             onSelectSticker = { sticker ->
                 if (uiState.pageTurnSoundEnabled) soundPlayer.playSoftPop()
                 viewModel.onAddSticker(sticker)

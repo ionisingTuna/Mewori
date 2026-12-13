@@ -161,7 +161,48 @@ class UserPreferencesDataStore @Inject constructor(
         dataStore.edit { prefs -> prefs[Keys.FERTILE_COLOR_ARGB] = colorArgb }
     }
 
+    suspend fun recordRecentSticker(stickerId: String) {
+        dataStore.edit { prefs ->
+            val current = parseRecentStickerIds(prefs[Keys.RECENT_STICKER_IDS])
+            val updated = mergeRecentStickerIds(current, stickerId)
+            if (updated.isEmpty()) {
+                prefs.remove(Keys.RECENT_STICKER_IDS)
+            } else {
+                prefs[Keys.RECENT_STICKER_IDS] = updated.joinToString(",")
+            }
+        }
+    }
+
     companion object {
+        const val MAX_RECENT_STICKERS = 12
+
+        internal fun mergeRecentStickerIds(
+            current: List<String>,
+            stickerId: String,
+            maxSize: Int = MAX_RECENT_STICKERS,
+        ): List<String> {
+            val normalized = stickerId.trim()
+            if (normalized.isEmpty()) return current.take(maxSize.coerceAtLeast(0))
+            return buildList {
+                add(normalized)
+                current.forEach { existing ->
+                    val trimmed = existing.trim()
+                    if (trimmed.isNotEmpty() && trimmed != normalized) {
+                        add(trimmed)
+                    }
+                }
+            }.take(maxSize.coerceAtLeast(0))
+        }
+
+        private fun parseRecentStickerIds(raw: String?): List<String> {
+            if (raw.isNullOrBlank()) return emptyList()
+            return raw.split(',')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .take(MAX_RECENT_STICKERS)
+        }
+
         private object Keys {
             val DEFAULT_TEMPLATE_ID = stringPreferencesKey("default_template_id")
             val DEFAULT_FONT_ASSET_NAME = stringPreferencesKey("default_font_asset_name")
@@ -185,6 +226,7 @@ class UserPreferencesDataStore @Inject constructor(
             val PERIOD_DURATION_DAYS = intPreferencesKey("period_duration_days")
             val CYCLE_COLOR_ARGB = longPreferencesKey("cycle_color_argb")
             val FERTILE_COLOR_ARGB = longPreferencesKey("fertile_color_argb")
+            val RECENT_STICKER_IDS = stringPreferencesKey("recent_sticker_ids")
         }
 
         fun parsePreferences(prefs: Preferences): UserPreferences {
@@ -228,6 +270,7 @@ class UserPreferencesDataStore @Inject constructor(
                 periodDurationDays = (prefs[Keys.PERIOD_DURATION_DAYS] ?: 5).coerceIn(2, 10),
                 cycleColorArgb = prefs[Keys.CYCLE_COLOR_ARGB] ?: UserPreferences.DEFAULT_CYCLE_COLOR_ARGB,
                 fertileColorArgb = prefs[Keys.FERTILE_COLOR_ARGB] ?: UserPreferences.DEFAULT_FERTILE_COLOR_ARGB,
+                recentStickerIds = parseRecentStickerIds(prefs[Keys.RECENT_STICKER_IDS]),
             )
         }
     }

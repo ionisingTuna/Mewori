@@ -100,6 +100,7 @@ data class UserPreferences(
     val periodDurationDays: Int = 5,
     val cycleColorArgb: Long = DEFAULT_CYCLE_COLOR_ARGB,
     val fertileColorArgb: Long = DEFAULT_FERTILE_COLOR_ARGB,
+    val recentStickerIds: List<String> = emptyList(),
 ) {
     companion object {
         const val DEFAULT_CYCLE_COLOR_ARGB: Long = 0xFFD63864L
