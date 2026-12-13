@@ -17,7 +17,7 @@
     <string name="cd_redo">Yinele</string>
 
     <string name="calendar_today_pill">Bugün</string>
-    <string name="calendar_upcoming_special_days">Yaklaşan Özel Günler</string>
+    <string name="calendar_upcoming_special_days">Yaklaşanlar</string>
     <string name="calendar_open_today">Bugünün Defterini Aç</string>
 
     <string name="todo_header_title">Yapılacaklar</string>

@@ -333,7 +333,20 @@ class UpcomingEventsViewModel @Inject constructor(
     }
 
     fun onEditorEpochDayChange(epochDay: Long) {
+        val oldEpochDay = editorEpochDayFlow.value
         editorEpochDayFlow.value = epochDay
+        if (oldEpochDay == epochDay) return
+        val oldDefaultBit = SpecialDay.bitFor(LocalDate.ofEpochDay(oldEpochDay).dayOfWeek)
+        val newDefaultBit = SpecialDay.bitFor(LocalDate.ofEpochDay(epochDay).dayOfWeek)
+        editorStateFlow.update { current ->
+            if (current.repeatRule == SpecialDayRepeat.WEEKLY &&
+                (current.repeatDaysMask == 0 || current.repeatDaysMask == oldDefaultBit)
+            ) {
+                current.copy(repeatDaysMask = newDefaultBit)
+            } else {
+                current
+            }
+        }
     }
 
     fun onEditorKindChange(kind: PlannedEditorKind) {

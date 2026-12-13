@@ -30,9 +30,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
@@ -83,6 +85,7 @@ import com.mewori.app.R
 import com.mewori.app.core.media.PageTurnSoundPlayer
 import com.mewori.app.core.permission.AlarmPermissionHelper
 import com.mewori.app.core.permission.BatteryOptimizationHelper
+import com.mewori.app.domain.model.PlanItemType
 import com.mewori.app.feature.calendar.components.CalendarDayCell
 import com.mewori.app.feature.calendar.components.CalendarMonthHeader
 import com.mewori.app.ui.theme.MeworiThemeTokens
@@ -287,10 +290,9 @@ fun CalendarScreen(
                     }
 
                     AnimatedContent(
-                        targetState = uiState.displayedMonth to uiState.days,
-                        contentKey = { it.first },
+                        targetState = uiState.displayedMonth,
                         transitionSpec = {
-                            val forward = targetState.first.isAfter(initialState.first)
+                            val forward = targetState.isAfter(initialState)
                             if (forward) {
                                 (slideInHorizontally { it / 4 } + fadeIn()) togetherWith
                                     (slideOutHorizontally { -it / 4 } + fadeOut())
@@ -300,8 +302,12 @@ fun CalendarScreen(
                             }
                         },
                         label = "calendar_month_swipe",
-                    ) { (_, monthDays) ->
-                        val weeks = remember(monthDays) { monthDays.chunked(7) }
+                    ) { targetMonth ->
+                        var cachedDays by remember(targetMonth) { mutableStateOf(uiState.days) }
+                        if (targetMonth == uiState.displayedMonth) {
+                            cachedDays = uiState.days
+                        }
+                        val weeks = remember(cachedDays) { cachedDays.chunked(7) }
                         Column(modifier = Modifier.fillMaxWidth()) {
                             weeks.forEach { week ->
                                 Row(modifier = Modifier.fillMaxWidth()) {
@@ -372,7 +378,7 @@ fun CalendarScreen(
                 }
             }
 
-            if (uiState.upcomingSpecialDays.isNotEmpty() || uiState.nextPredictedCycle != null) {
+            if (uiState.upcomingItems.isNotEmpty() || uiState.nextPredictedCycle != null) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = MaterialTheme.shapes.large,
@@ -466,23 +472,47 @@ fun CalendarScreen(
                             }
                         }
 
-                        uiState.upcomingSpecialDays.forEach { special ->
-                            val daysLeft = special.daysRemainingFrom(uiState.today)
-                            val badgeText = when {
-                                daysLeft == 0L -> stringResource(id = R.string.special_day_today)
-                                daysLeft == 1L -> stringResource(id = R.string.special_day_tomorrow)
+                        uiState.upcomingItems.forEach { item ->
+                            val daysLeft = (item.sortEpochDay - uiState.today.toEpochDay()).coerceAtLeast(0L)
+                            val badgeText = when (daysLeft) {
+                                0L -> stringResource(id = R.string.special_day_today)
+                                1L -> stringResource(id = R.string.special_day_tomorrow)
                                 else -> pluralStringResource(
                                     R.plurals.special_day_days_left,
                                     daysLeft.toInt(),
                                     daysLeft,
                                 )
                             }
+                            val titleText: String
+                            val subtitleText: String?
+                            val iconVector: androidx.compose.ui.graphics.vector.ImageVector
+                            val iconTint: Color
+
+                            when (item) {
+                                is CalendarUpcomingItem.PlannedEvent -> {
+                                    titleText = item.specialDay.title
+                                    subtitleText = item.specialDay.categoryLabel.takeIf { it.isNotBlank() }
+                                    iconVector = Icons.Rounded.Star
+                                    iconTint = item.specialDay.colorArgb?.let { Color(it) } ?: colors.sparkleGold
+                                }
+                                is CalendarUpcomingItem.PlannedTask -> {
+                                    titleText = item.task.title
+                                    subtitleText = item.task.formattedAlarmTime
+                                    iconVector = if (item.task.itemType == PlanItemType.REMINDER) {
+                                        Icons.Outlined.NotificationsActive
+                                    } else {
+                                        Icons.Outlined.CheckBox
+                                    }
+                                    iconTint = item.task.colorArgb?.let { Color(it) } ?: colors.sakuraDeep
+                                }
+                            }
+
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(MaterialTheme.shapes.small)
                                     .background(colors.paperElevated)
-                                    .clickable { onDayClick(special.epochDay) }
+                                    .clickable { onDayClick(item.sortEpochDay) }
                                     .padding(horizontal = 12.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -493,16 +523,25 @@ fun CalendarScreen(
                                     modifier = Modifier.weight(1f),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Star,
+                                        imageVector = iconVector,
                                         contentDescription = null,
-                                        tint = special.colorArgb?.let { Color(it) } ?: colors.sparkleGold,
+                                        tint = iconTint,
                                         modifier = Modifier.size(18.dp),
                                     )
-                                    Text(
-                                        text = special.title,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = colors.inkPrimary,
-                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = titleText,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = colors.inkPrimary,
+                                        )
+                                        if (subtitleText != null) {
+                                            Text(
+                                                text = subtitleText,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = colors.inkSecondary,
+                                            )
+                                        }
+                                    }
                                 }
                                 Text(
                                     text = badgeText,

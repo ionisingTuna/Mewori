@@ -17,7 +17,7 @@
     <string name="cd_redo">Redo</string>
 
     <string name="calendar_today_pill">Today</string>
-    <string name="calendar_upcoming_special_days">Upcoming Special Days</string>
+    <string name="calendar_upcoming_special_days">Upcoming</string>
     <string name="calendar_open_today">Open Today\'s Page</string>
 
     <string name="todo_header_title">To-Do</string>

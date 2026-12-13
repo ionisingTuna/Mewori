@@ -12,10 +12,12 @@ import com.mewori.app.data.local.datastore.UserPreferencesDataStore
 import com.mewori.app.domain.model.CalendarDay
 import com.mewori.app.domain.model.DailyMood
 import com.mewori.app.domain.model.SpecialDay
+import com.mewori.app.domain.model.TaskItem
 import com.mewori.app.domain.repository.AlarmHistoryRepository
 import com.mewori.app.domain.repository.CalendarRepository
 import com.mewori.app.domain.repository.DailyPageRepository
 import com.mewori.app.domain.repository.SpecialDayRepository
+import com.mewori.app.domain.repository.TaskRepository
 import com.mewori.app.feature.widget.MeworiWidgetProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -31,6 +33,20 @@ import java.time.LocalDate
 import java.time.YearMonth
 import javax.inject.Inject
 
+sealed interface CalendarUpcomingItem {
+    val sortEpochDay: Long
+
+    data class PlannedTask(
+        val task: TaskItem,
+        override val sortEpochDay: Long,
+    ) : CalendarUpcomingItem
+
+    data class PlannedEvent(
+        val specialDay: SpecialDay,
+        override val sortEpochDay: Long,
+    ) : CalendarUpcomingItem
+}
+
 data class CalendarUiState(
     val displayedMonth: YearMonth = YearMonth.now(),
     val today: LocalDate = LocalDate.now(),
@@ -38,7 +54,7 @@ data class CalendarUiState(
     val pageTurnSoundEnabled: Boolean = true,
     val days: List<CalendarDay> = emptyList(),
     val monthlyMoodCounts: Map<DailyMood, Int> = emptyMap(),
-    val upcomingSpecialDays: List<SpecialDay> = emptyList(),
+    val upcomingItems: List<CalendarUpcomingItem> = emptyList(),
     val nextPredictedCycle: CyclePeriodWindow? = null,
     val cycleStatus: CycleStatus? = null,
     val cycleTrackingEnabled: Boolean = false,
@@ -58,6 +74,7 @@ class CalendarViewModel @Inject constructor(
     private val calendarRepository: CalendarRepository,
     private val dailyPageRepository: DailyPageRepository,
     private val specialDayRepository: SpecialDayRepository,
+    private val taskRepository: TaskRepository,
     private val alarmHistoryRepository: AlarmHistoryRepository,
     private val userPreferencesDataStore: UserPreferencesDataStore,
 ) : ViewModel() {
@@ -128,7 +145,7 @@ class CalendarViewModel @Inject constructor(
             null
         }
 
-        combine(
+        val calendarDataFlow = combine(
             calendarRepository.observeActiveEpochDays(
                 startEpochDay = gridStart.toEpochDay(),
                 endEpochDay = gridEnd.toEpochDay(),
@@ -141,9 +158,21 @@ class CalendarViewModel @Inject constructor(
                 startEpochDay = gridStart.toEpochDay(),
                 endEpochDay = gridEnd.toEpochDay(),
             ),
-            specialDayRepository.observeUpcoming(fromEpochDay = today.toEpochDay(), limit = 3),
+        ) { activeDays, moodMap, specialDays ->
+            Triple(activeDays, moodMap, specialDays)
+        }
+        val upcomingAndUnreadFlow = combine(
+            specialDayRepository.observeUpcoming(fromEpochDay = today.toEpochDay(), limit = 8),
+            taskRepository.observeUpcoming(fromEpochDay = today.toEpochDay(), limit = 8),
             alarmHistoryRepository.observeUnreadCount(),
-        ) { activeDays, moodMap, specialDays, upcomingSpecialDays, unreadCount ->
+        ) { upcomingSpecialDays, upcomingTasks, unreadCount ->
+            Triple(upcomingSpecialDays, upcomingTasks, unreadCount)
+        }
+
+        combine(
+            calendarDataFlow,
+            upcomingAndUnreadFlow,
+        ) { (activeDays, moodMap, specialDays), (upcomingSpecialDays, upcomingTasks, unreadCount) ->
             val monthDays = CalendarGridBuilder.buildMonthDays(
                 yearMonth = month,
                 today = today,
@@ -167,7 +196,11 @@ class CalendarViewModel @Inject constructor(
                 pageTurnSoundEnabled = prefs.pageTurnSoundEnabled,
                 days = monthDays,
                 monthlyMoodCounts = moodCounts,
-                upcomingSpecialDays = upcomingSpecialDays,
+                upcomingItems = buildUpcomingItems(
+                    tasks = upcomingTasks,
+                    specialDays = upcomingSpecialDays,
+                    today = today,
+                ),
                 nextPredictedCycle = nextPredicted,
                 cycleStatus = cycleStatus,
                 cycleTrackingEnabled = prefs.cycleTrackingEnabled,
@@ -213,5 +246,63 @@ class CalendarViewModel @Inject constructor(
         val now = LocalDate.now()
         todayFlow.value = now
         displayedMonthFlow.value = YearMonth.from(now)
+    }
+
+    companion object {
+        internal fun buildUpcomingItems(
+            tasks: List<Pair<TaskItem, Long>>,
+            specialDays: List<SpecialDay>,
+            today: LocalDate,
+            limit: Int = 4,
+        ): List<CalendarUpcomingItem> {
+            val taskItems = tasks.mapNotNull { (task, nextEpochDay) ->
+                if (task.effectiveCheckable && task.isCompleted) {
+                    null
+                } else {
+                    CalendarUpcomingItem.PlannedTask(
+                        task = task,
+                        sortEpochDay = nextEpochDay,
+                    )
+                }
+            }
+            val eventItems = specialDays.map { special ->
+                val nextDay = special.nextOccurrenceOnOrAfter(today)?.toEpochDay() ?: special.epochDay
+                CalendarUpcomingItem.PlannedEvent(
+                    specialDay = special,
+                    sortEpochDay = nextDay,
+                )
+            }
+            return (taskItems + eventItems)
+                .sortedWith(
+                    compareBy<CalendarUpcomingItem>(
+                        { it.sortEpochDay },
+                        {
+                            when (it) {
+                                is CalendarUpcomingItem.PlannedTask -> 0
+                                is CalendarUpcomingItem.PlannedEvent -> 1
+                            }
+                        },
+                        {
+                            when (it) {
+                                is CalendarUpcomingItem.PlannedTask -> it.task.alarmHour ?: Int.MAX_VALUE
+                                is CalendarUpcomingItem.PlannedEvent -> Int.MAX_VALUE
+                            }
+                        },
+                        {
+                            when (it) {
+                                is CalendarUpcomingItem.PlannedTask -> it.task.alarmMinute ?: Int.MAX_VALUE
+                                is CalendarUpcomingItem.PlannedEvent -> Int.MAX_VALUE
+                            }
+                        },
+                        {
+                            when (it) {
+                                is CalendarUpcomingItem.PlannedTask -> it.task.title
+                                is CalendarUpcomingItem.PlannedEvent -> it.specialDay.title
+                            }
+                        },
+                    ),
+                )
+                .take(limit)
+        }
     }
 }
