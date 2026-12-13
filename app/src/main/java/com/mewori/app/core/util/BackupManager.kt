@@ -4,7 +4,11 @@ import android.content.Context
 import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
+import androidx.datastore.preferences.core.PreferencesFileSerializer
 import com.mewori.app.BuildConfig
+import com.mewori.app.core.alarm.AlarmScheduler
+import com.mewori.app.data.local.datastore.UserPreferences
+import com.mewori.app.data.local.datastore.UserPreferencesDataStore
 import com.mewori.app.data.local.db.MeworiDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -159,6 +163,7 @@ object BackupManager {
         context: Context,
         database: MeworiDatabase,
         sourceUri: Uri,
+        alarmScheduler: AlarmScheduler = AlarmScheduler(context.applicationContext),
     ): BackupImportResult = withContext(Dispatchers.IO) {
         val timestamp = System.currentTimeMillis()
         val stagingDir = File(context.cacheDir, "mewori_restore_$timestamp")
@@ -185,6 +190,19 @@ object BackupManager {
             if (!rebindRestoredMediaPaths(restoredDb, context.filesDir)) {
                 return@withContext BackupImportResult(success = false, requiresRestart = false)
             }
+            val restoredPrefs = File(stagingDir, PREFS_ENTRY)
+            val parsedRestoredPrefs = if (restoredPrefs.exists()) {
+                readRestoredPreferences(restoredPrefs)
+                    ?: return@withContext BackupImportResult(success = false, requiresRestart = false)
+            } else {
+                null
+            }
+            val preRestoreTaskIds = runCatching {
+                database.taskDao().getAll().map { it.id }
+            }.getOrDefault(emptyList())
+            val preRestoreSpecialDayIds = runCatching {
+                database.specialDayDao().getAll().map { it.id }
+            }.getOrDefault(emptyList())
             val targetDb = context.getDatabasePath(MeworiDatabase.DATABASE_NAME)
             val targetPrefs = File(context.filesDir, PREFS_ENTRY)
 
@@ -235,7 +253,6 @@ object BackupManager {
                 File("${targetDb.absolutePath}-journal").delete()
                 restoredDb.copyTo(targetDb, overwrite = true)
 
-                val restoredPrefs = File(stagingDir, PREFS_ENTRY)
                 if (restoredPrefs.exists()) {
                     targetPrefs.parentFile?.mkdirs()
                     restoredPrefs.copyTo(targetPrefs, overwrite = true)
@@ -256,8 +273,17 @@ object BackupManager {
                         }
                     }
                 }
-                if (restoredPrefs.exists()) {
-                    ThemePrefsCache.clearSync(context)
+                preRestoreTaskIds.forEach { alarmScheduler.cancelTaskAlarm(it) }
+                preRestoreSpecialDayIds.forEach { alarmScheduler.cancelSpecialDayReminders(it) }
+                if (parsedRestoredPrefs != null) {
+                    ThemePrefsCache.saveSync(
+                        context = context,
+                        mode = parsedRestoredPrefs.themeMode,
+                        colorTheme = parsedRestoredPrefs.colorTheme,
+                        paperToneMode = parsedRestoredPrefs.paperToneMode,
+                        appLockEnabled = parsedRestoredPrefs.appLockEnabled,
+                    )
+                    AppLocaleManager.syncRestoredLanguage(context, parsedRestoredPrefs.appLanguage.tag)
                 }
                 LocalBitmapCache.evictAll()
                 markAlarmsNeedReschedule(context)
@@ -424,11 +450,32 @@ object BackupManager {
             .commit()
     }
 
+    fun needsAlarmsReschedule(context: Context): Boolean {
+        return context.getSharedPreferences(RESTORE_FLAGS_PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_RESCHEDULE_ALARMS, false)
+    }
+
+    fun clearAlarmsNeedReschedule(context: Context) {
+        context.getSharedPreferences(RESTORE_FLAGS_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_RESCHEDULE_ALARMS, false)
+            .commit()
+    }
+
     fun consumeAlarmsNeedReschedule(context: Context): Boolean {
         val prefs = context.getSharedPreferences(RESTORE_FLAGS_PREFS, Context.MODE_PRIVATE)
         if (!prefs.getBoolean(KEY_RESCHEDULE_ALARMS, false)) return false
         prefs.edit().putBoolean(KEY_RESCHEDULE_ALARMS, false).apply()
         return true
+    }
+
+    internal suspend fun readRestoredPreferences(prefsFile: File): UserPreferences? = withContext(Dispatchers.IO) {
+        runCatching {
+            val parsed = FileInputStream(prefsFile).use { input ->
+                PreferencesFileSerializer.readFrom(input)
+            }
+            UserPreferencesDataStore.parsePreferences(parsed)
+        }.getOrNull()
     }
 
     fun restartApp(context: Context) {

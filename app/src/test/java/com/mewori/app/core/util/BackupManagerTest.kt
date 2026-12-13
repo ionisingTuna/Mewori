@@ -1,7 +1,17 @@
 package com.mewori.app.core.util
 
+import androidx.datastore.preferences.core.PreferencesFileSerializer
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.mutablePreferencesOf
+import androidx.datastore.preferences.core.stringPreferencesKey
+import com.mewori.app.data.local.datastore.AppColorTheme
+import com.mewori.app.data.local.datastore.AppLanguage
+import com.mewori.app.data.local.datastore.PaperToneMode
+import com.mewori.app.data.local.datastore.ThemeMode
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -9,6 +19,7 @@ import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -267,5 +278,36 @@ class BackupManagerTest {
         assertEquals(null, BackupManager.rebindMediaPath(null, currentFilesDir))
         assertEquals("", BackupManager.rebindMediaPath("", currentFilesDir))
         assertEquals("   ", BackupManager.rebindMediaPath("   ", currentFilesDir))
+    }
+
+    @Test
+    fun readRestoredPreferences_parsesThemeAppLockAndLanguage() = runBlocking {
+        val prefsFile = tempFolder.newFile("mewori_preferences.preferences_pb")
+        val prefs = mutablePreferencesOf(
+            stringPreferencesKey("theme_mode") to ThemeMode.AMOLED.name,
+            stringPreferencesKey("app_color_theme") to AppColorTheme.OCEAN.name,
+            stringPreferencesKey("paper_tone_mode") to PaperToneMode.THEME_MATCHED.name,
+            booleanPreferencesKey("app_lock_enabled") to true,
+            stringPreferencesKey("app_language") to AppLanguage.TURKISH.tag!!,
+        )
+        FileOutputStream(prefsFile).use { output ->
+            PreferencesFileSerializer.writeTo(prefs, output)
+        }
+
+        val parsed = BackupManager.readRestoredPreferences(prefsFile)
+        assertTrue(parsed != null)
+        assertEquals(ThemeMode.AMOLED, parsed!!.themeMode)
+        assertEquals(AppColorTheme.OCEAN, parsed.colorTheme)
+        assertEquals(PaperToneMode.THEME_MATCHED, parsed.paperToneMode)
+        assertTrue(parsed.appLockEnabled)
+        assertEquals(AppLanguage.TURKISH, parsed.appLanguage)
+    }
+
+    @Test
+    fun readRestoredPreferences_rejectsCorruptProtobuf() = runBlocking {
+        val prefsFile = tempFolder.newFile("corrupt.preferences_pb").apply {
+            writeBytes(byteArrayOf(0x7F, 0x00, 0x55, 0x11, 0x22, 0x33))
+        }
+        assertNull(BackupManager.readRestoredPreferences(prefsFile))
     }
 }

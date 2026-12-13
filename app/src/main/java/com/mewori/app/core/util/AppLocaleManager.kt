@@ -31,6 +31,16 @@ object AppLocaleManager {
         editor.apply()
     }
 
+    fun saveLanguageTagSync(context: Context, tag: String?) {
+        val editor = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+        if (tag.isNullOrBlank()) {
+            editor.remove(KEY_LANGUAGE_TAG)
+        } else {
+            editor.putString(KEY_LANGUAGE_TAG, tag)
+        }
+        editor.commit()
+    }
+
     fun wrapContext(base: Context): Context {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             return base
@@ -69,6 +79,27 @@ object AppLocaleManager {
             localeManager?.applicationLocales = newList
         } else if (previous != tag) {
             context.findActivity()?.recreate()
+        }
+    }
+
+    fun syncRestoredLanguage(context: Context, tag: String?) {
+        saveLanguageTagSync(context, tag)
+
+        val targetLocale = if (tag.isNullOrBlank()) {
+            Resources.getSystem().configuration.locales[0] ?: Locale.getDefault()
+        } else {
+            Locale.forLanguageTag(tag)
+        }
+        Locale.setDefault(targetLocale)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val localeManager = context.getSystemService(LocaleManager::class.java)
+            val newList = if (tag.isNullOrBlank()) {
+                LocaleList.getEmptyLocaleList()
+            } else {
+                LocaleList.forLanguageTags(tag)
+            }
+            localeManager?.applicationLocales = newList
         }
     }
 

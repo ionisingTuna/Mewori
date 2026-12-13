@@ -24,31 +24,6 @@ class UserPreferencesDataStore @Inject constructor(
     @ApplicationContext private val appContext: Context,
     private val dataStore: DataStore<Preferences>,
 ) {
-    private object Keys {
-        val DEFAULT_TEMPLATE_ID = stringPreferencesKey("default_template_id")
-        val DEFAULT_FONT_ASSET_NAME = stringPreferencesKey("default_font_asset_name")
-        val WEEK_STARTS_ON_MONDAY = booleanPreferencesKey("week_starts_on_monday")
-        val BATTERY_GUIDE_DISMISSED = booleanPreferencesKey("battery_guide_dismissed")
-        val PAGE_TURN_STYLE = stringPreferencesKey("page_turn_style")
-        val PAGE_TURN_SOUND_ENABLED = booleanPreferencesKey("page_turn_sound_enabled")
-        val THEME_MODE = stringPreferencesKey("theme_mode")
-        val APP_COLOR_THEME = stringPreferencesKey("app_color_theme")
-        val PAPER_TONE_MODE = stringPreferencesKey("paper_tone_mode")
-        val DIARY_PAPER_STYLE = stringPreferencesKey("diary_paper_style")
-        val DYNAMIC_COLOR_ENABLED = booleanPreferencesKey("dynamic_color_enabled")
-        val APP_LANGUAGE = stringPreferencesKey("app_language")
-        val SHOW_CORNER_CAT = booleanPreferencesKey("show_corner_cat")
-        val LINK_PREVIEWS_ENABLED = booleanPreferencesKey("link_previews_enabled")
-        val APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
-        val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
-        val CYCLE_TRACKING_ENABLED = booleanPreferencesKey("cycle_tracking_enabled")
-        val LAST_PERIOD_START_EPOCH_DAY = longPreferencesKey("last_period_start_epoch_day")
-        val CYCLE_LENGTH_DAYS = intPreferencesKey("cycle_length_days")
-        val PERIOD_DURATION_DAYS = intPreferencesKey("period_duration_days")
-        val CYCLE_COLOR_ARGB = longPreferencesKey("cycle_color_argb")
-        val FERTILE_COLOR_ARGB = longPreferencesKey("fertile_color_argb")
-    }
-
     val preferencesFlow: Flow<UserPreferences> = dataStore.data
         .catch { exception ->
             if (exception is IOException) {
@@ -58,50 +33,15 @@ class UserPreferencesDataStore @Inject constructor(
             }
         }
         .map { prefs ->
-            val style = prefs[Keys.PAGE_TURN_STYLE]?.let { raw ->
-                runCatching { PageTurnStyle.valueOf(raw) }.getOrNull()
-            } ?: PageTurnStyle.HORIZONTAL_FLIP
-
-            val themeMode = prefs[Keys.THEME_MODE]?.let { raw ->
-                runCatching { ThemeMode.valueOf(raw) }.getOrNull()
-            } ?: ThemeMode.SYSTEM
-
-            val legacyDynamic = prefs[Keys.DYNAMIC_COLOR_ENABLED] ?: false
-            val colorTheme = AppColorTheme.fromName(prefs[Keys.APP_COLOR_THEME])
-                ?: if (legacyDynamic) AppColorTheme.WALLPAPER else AppColorTheme.SAKURA
-            val paperToneMode = PaperToneMode.fromName(prefs[Keys.PAPER_TONE_MODE])
-            val diaryPaperStyle = DiaryPaperStyle.fromName(prefs[Keys.DIARY_PAPER_STYLE])
-
-            val appLockEnabled = prefs[Keys.APP_LOCK_ENABLED] ?: false
-            ThemePrefsCache.saveIfChanged(appContext, themeMode, colorTheme, paperToneMode, appLockEnabled)
-
-            val appLanguage = AppLanguage.fromTag(prefs[Keys.APP_LANGUAGE])
-
-            UserPreferences(
-                defaultTemplateId = prefs[Keys.DEFAULT_TEMPLATE_ID]
-                    ?: DailyPageEntity.DEFAULT_TEMPLATE_ID,
-                defaultFontAssetName = prefs[Keys.DEFAULT_FONT_ASSET_NAME],
-                weekStartsOnMonday = prefs[Keys.WEEK_STARTS_ON_MONDAY] ?: true,
-                batteryGuideDismissed = prefs[Keys.BATTERY_GUIDE_DISMISSED] ?: false,
-                pageTurnStyle = style,
-                pageTurnSoundEnabled = prefs[Keys.PAGE_TURN_SOUND_ENABLED] ?: true,
-                themeMode = themeMode,
-                colorTheme = colorTheme,
-                paperToneMode = paperToneMode,
-                diaryPaperStyle = diaryPaperStyle,
-                dynamicColorEnabled = colorTheme == AppColorTheme.WALLPAPER,
-                appLanguage = appLanguage,
-                showCornerCat = prefs[Keys.SHOW_CORNER_CAT] ?: true,
-                linkPreviewsEnabled = prefs[Keys.LINK_PREVIEWS_ENABLED] ?: true,
-                appLockEnabled = prefs[Keys.APP_LOCK_ENABLED] ?: false,
-                onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
-                cycleTrackingEnabled = prefs[Keys.CYCLE_TRACKING_ENABLED] ?: false,
-                lastPeriodStartEpochDay = prefs[Keys.LAST_PERIOD_START_EPOCH_DAY],
-                cycleLengthDays = (prefs[Keys.CYCLE_LENGTH_DAYS] ?: 28).coerceIn(21, 45),
-                periodDurationDays = (prefs[Keys.PERIOD_DURATION_DAYS] ?: 5).coerceIn(2, 10),
-                cycleColorArgb = prefs[Keys.CYCLE_COLOR_ARGB] ?: UserPreferences.DEFAULT_CYCLE_COLOR_ARGB,
-                fertileColorArgb = prefs[Keys.FERTILE_COLOR_ARGB] ?: UserPreferences.DEFAULT_FERTILE_COLOR_ARGB,
+            val parsed = parsePreferences(prefs)
+            ThemePrefsCache.saveIfChanged(
+                appContext,
+                parsed.themeMode,
+                parsed.colorTheme,
+                parsed.paperToneMode,
+                parsed.appLockEnabled,
             )
+            parsed
         }
 
     suspend fun setDefaultTemplateId(templateId: String) {
@@ -219,5 +159,76 @@ class UserPreferencesDataStore @Inject constructor(
 
     suspend fun setFertileColorArgb(colorArgb: Long) {
         dataStore.edit { prefs -> prefs[Keys.FERTILE_COLOR_ARGB] = colorArgb }
+    }
+
+    companion object {
+        private object Keys {
+            val DEFAULT_TEMPLATE_ID = stringPreferencesKey("default_template_id")
+            val DEFAULT_FONT_ASSET_NAME = stringPreferencesKey("default_font_asset_name")
+            val WEEK_STARTS_ON_MONDAY = booleanPreferencesKey("week_starts_on_monday")
+            val BATTERY_GUIDE_DISMISSED = booleanPreferencesKey("battery_guide_dismissed")
+            val PAGE_TURN_STYLE = stringPreferencesKey("page_turn_style")
+            val PAGE_TURN_SOUND_ENABLED = booleanPreferencesKey("page_turn_sound_enabled")
+            val THEME_MODE = stringPreferencesKey("theme_mode")
+            val APP_COLOR_THEME = stringPreferencesKey("app_color_theme")
+            val PAPER_TONE_MODE = stringPreferencesKey("paper_tone_mode")
+            val DIARY_PAPER_STYLE = stringPreferencesKey("diary_paper_style")
+            val DYNAMIC_COLOR_ENABLED = booleanPreferencesKey("dynamic_color_enabled")
+            val APP_LANGUAGE = stringPreferencesKey("app_language")
+            val SHOW_CORNER_CAT = booleanPreferencesKey("show_corner_cat")
+            val LINK_PREVIEWS_ENABLED = booleanPreferencesKey("link_previews_enabled")
+            val APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
+            val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+            val CYCLE_TRACKING_ENABLED = booleanPreferencesKey("cycle_tracking_enabled")
+            val LAST_PERIOD_START_EPOCH_DAY = longPreferencesKey("last_period_start_epoch_day")
+            val CYCLE_LENGTH_DAYS = intPreferencesKey("cycle_length_days")
+            val PERIOD_DURATION_DAYS = intPreferencesKey("period_duration_days")
+            val CYCLE_COLOR_ARGB = longPreferencesKey("cycle_color_argb")
+            val FERTILE_COLOR_ARGB = longPreferencesKey("fertile_color_argb")
+        }
+
+        fun parsePreferences(prefs: Preferences): UserPreferences {
+            val style = prefs[Keys.PAGE_TURN_STYLE]?.let { raw ->
+                runCatching { PageTurnStyle.valueOf(raw) }.getOrNull()
+            } ?: PageTurnStyle.HORIZONTAL_FLIP
+
+            val themeMode = prefs[Keys.THEME_MODE]?.let { raw ->
+                runCatching { ThemeMode.valueOf(raw) }.getOrNull()
+            } ?: ThemeMode.SYSTEM
+
+            val legacyDynamic = prefs[Keys.DYNAMIC_COLOR_ENABLED] ?: false
+            val colorTheme = AppColorTheme.fromName(prefs[Keys.APP_COLOR_THEME])
+                ?: if (legacyDynamic) AppColorTheme.WALLPAPER else AppColorTheme.SAKURA
+            val paperToneMode = PaperToneMode.fromName(prefs[Keys.PAPER_TONE_MODE])
+            val diaryPaperStyle = DiaryPaperStyle.fromName(prefs[Keys.DIARY_PAPER_STYLE])
+            val appLockEnabled = prefs[Keys.APP_LOCK_ENABLED] ?: false
+            val appLanguage = AppLanguage.fromTag(prefs[Keys.APP_LANGUAGE])
+
+            return UserPreferences(
+                defaultTemplateId = prefs[Keys.DEFAULT_TEMPLATE_ID]
+                    ?: DailyPageEntity.DEFAULT_TEMPLATE_ID,
+                defaultFontAssetName = prefs[Keys.DEFAULT_FONT_ASSET_NAME],
+                weekStartsOnMonday = prefs[Keys.WEEK_STARTS_ON_MONDAY] ?: true,
+                batteryGuideDismissed = prefs[Keys.BATTERY_GUIDE_DISMISSED] ?: false,
+                pageTurnStyle = style,
+                pageTurnSoundEnabled = prefs[Keys.PAGE_TURN_SOUND_ENABLED] ?: true,
+                themeMode = themeMode,
+                colorTheme = colorTheme,
+                paperToneMode = paperToneMode,
+                diaryPaperStyle = diaryPaperStyle,
+                dynamicColorEnabled = colorTheme == AppColorTheme.WALLPAPER,
+                appLanguage = appLanguage,
+                showCornerCat = prefs[Keys.SHOW_CORNER_CAT] ?: true,
+                linkPreviewsEnabled = prefs[Keys.LINK_PREVIEWS_ENABLED] ?: true,
+                appLockEnabled = appLockEnabled,
+                onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
+                cycleTrackingEnabled = prefs[Keys.CYCLE_TRACKING_ENABLED] ?: false,
+                lastPeriodStartEpochDay = prefs[Keys.LAST_PERIOD_START_EPOCH_DAY],
+                cycleLengthDays = (prefs[Keys.CYCLE_LENGTH_DAYS] ?: 28).coerceIn(21, 45),
+                periodDurationDays = (prefs[Keys.PERIOD_DURATION_DAYS] ?: 5).coerceIn(2, 10),
+                cycleColorArgb = prefs[Keys.CYCLE_COLOR_ARGB] ?: UserPreferences.DEFAULT_CYCLE_COLOR_ARGB,
+                fertileColorArgb = prefs[Keys.FERTILE_COLOR_ARGB] ?: UserPreferences.DEFAULT_FERTILE_COLOR_ARGB,
+            )
+        }
     }
 }

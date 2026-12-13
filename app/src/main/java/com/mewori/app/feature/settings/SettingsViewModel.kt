@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mewori.app.core.alarm.AlarmScheduler
 import com.mewori.app.core.util.BackupManager
 import com.mewori.app.data.local.datastore.AppColorTheme
 import com.mewori.app.data.local.datastore.AppLanguage
@@ -38,6 +39,7 @@ class SettingsViewModel @Inject constructor(
     @ApplicationContext private val appContext: Context,
     private val userPreferencesDataStore: UserPreferencesDataStore,
     private val database: MeworiDatabase,
+    private val alarmScheduler: AlarmScheduler,
 ) : ViewModel() {
 
     val preferences: StateFlow<UserPreferences> = userPreferencesDataStore.preferencesFlow
@@ -185,7 +187,7 @@ class SettingsViewModel @Inject constructor(
     fun onImportBackup(@Suppress("UNUSED_PARAMETER") context: Context, sourceUri: Uri) {
         viewModelScope.launch {
             _backupStatus.value = BackupUiStatus.BUSY
-            val result = BackupManager.importBackupWithResult(appContext, database, sourceUri)
+            val result = BackupManager.importBackupWithResult(appContext, database, sourceUri, alarmScheduler)
             _backupStatus.value = if (result.success) BackupUiStatus.IMPORT_SUCCESS else BackupUiStatus.FAILED
             if (result.requiresRestart) {
                 BackupManager.restartApp(appContext)

@@ -104,6 +104,23 @@ object ThemePrefsCache {
             .apply()
     }
 
+    fun saveSync(
+        context: Context,
+        mode: ThemeMode,
+        colorTheme: AppColorTheme,
+        paperToneMode: PaperToneMode = PaperToneMode.CLASSIC_NOTEBOOK,
+        appLockEnabled: Boolean = false,
+    ) {
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_THEME_MODE, mode.name)
+            .putString(KEY_COLOR_THEME, colorTheme.name)
+            .putString(KEY_PAPER_TONE_MODE, paperToneMode.name)
+            .putBoolean(KEY_APP_LOCK_ENABLED, appLockEnabled)
+            .commit()
+    }
+
     fun clear(context: Context) {
         context.applicationContext
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

@@ -36,7 +36,7 @@ class MeworiApplication : Application() {
         MeworiWidgetRouter.requestUpdateAll(this)
         MeworiWidgetRouter.scheduleMidnightRefresh(this)
 
-        if (BackupManager.consumeAlarmsNeedReschedule(this)) {
+        if (BackupManager.needsAlarmsReschedule(this)) {
             appScope.launch {
                 runCatching {
                     taskRepository.getAllActiveAlarmTasks().forEach { task ->
@@ -46,6 +46,7 @@ class MeworiApplication : Application() {
                         alarmScheduler.scheduleSpecialDayReminders(specialDay)
                     }
                     MeworiWidgetRouter.updateAllNow(this@MeworiApplication)
+                    BackupManager.clearAlarmsNeedReschedule(this@MeworiApplication)
                 }
             }
         }
