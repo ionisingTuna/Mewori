@@ -21,6 +21,7 @@ import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.mewori.app.R
+import com.mewori.app.core.util.ThemePrefsCache
 import com.mewori.app.domain.model.AlarmHistoryStatus
 import com.mewori.app.domain.repository.AlarmHistoryRepository
 import com.mewori.app.feature.alarm.AlarmAlertActivity
@@ -196,7 +197,7 @@ class AlarmPlaybackService : Service() {
             )
             .addAction(
                 0,
-                getString(R.string.alarm_action_snooze),
+                getString(R.string.alarm_action_snooze, ThemePrefsCache.readSnoozeMinutes(this)),
                 createActionPendingIntent(
                     action = AlarmExtras.ACTION_ALARM_SNOOZE,
                     requestCode = REQUEST_CODE_SNOOZE,

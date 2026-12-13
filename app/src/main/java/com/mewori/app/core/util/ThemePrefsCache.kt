@@ -4,6 +4,7 @@ import android.content.Context
 import com.mewori.app.data.local.datastore.AppColorTheme
 import com.mewori.app.data.local.datastore.PaperToneMode
 import com.mewori.app.data.local.datastore.ThemeMode
+import com.mewori.app.data.local.datastore.UserPreferences
 
 data class CachedThemePrefs(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -19,6 +20,7 @@ object ThemePrefsCache {
     private const val KEY_COLOR_THEME = "color_theme"
     private const val KEY_PAPER_TONE_MODE = "paper_tone_mode"
     private const val KEY_APP_LOCK_ENABLED = "app_lock_enabled"
+    private const val KEY_ALARM_SNOOZE_MINUTES = "alarm_snooze_minutes"
 
     fun read(context: Context): CachedThemePrefs {
         val sp = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -66,6 +68,30 @@ object ThemePrefsCache {
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_APP_LOCK_ENABLED, enabled)
+            .apply()
+    }
+
+    fun readSnoozeMinutes(context: Context): Int {
+        val raw = context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt(KEY_ALARM_SNOOZE_MINUTES, UserPreferences.DEFAULT_SNOOZE_MINUTES)
+        return if (raw in UserPreferences.ALLOWED_SNOOZE_MINUTES) {
+            raw
+        } else {
+            UserPreferences.DEFAULT_SNOOZE_MINUTES
+        }
+    }
+
+    fun saveSnoozeMinutes(context: Context, minutes: Int) {
+        val sanitized = if (minutes in UserPreferences.ALLOWED_SNOOZE_MINUTES) {
+            minutes
+        } else {
+            UserPreferences.DEFAULT_SNOOZE_MINUTES
+        }
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_ALARM_SNOOZE_MINUTES, sanitized)
             .apply()
     }
 

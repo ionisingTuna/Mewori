@@ -232,6 +232,12 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun onAlarmSnoozeMinutesChange(minutes: Int) {
+        viewModelScope.launch {
+            userPreferencesDataStore.setAlarmSnoozeMinutes(minutes)
+        }
+    }
+
     fun onExportBackup(@Suppress("UNUSED_PARAMETER") context: Context, destinationUri: Uri) {
         viewModelScope.launch {
             _backupStatus.value = BackupUiStatus.BUSY

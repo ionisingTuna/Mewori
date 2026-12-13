@@ -253,7 +253,7 @@
 
     <string name="alarm_notification_default_text">Time for your scheduled task.</string>
     <string name="alarm_action_dismiss">Dismiss</string>
-    <string name="alarm_action_snooze">Snooze 5m</string>
+    <string name="alarm_action_snooze">Snooze %1$dm</string>
 
     <string name="action_save">Save</string>
     <string name="action_cancel">Cancel</string>
@@ -613,4 +613,8 @@
     <string name="task_action_move_up">Move up</string>
     <string name="task_action_move_down">Move down</string>
     <string name="task_action_move_to_tomorrow">Move to tomorrow</string>
+    <string name="settings_snooze_duration_title">Alarm snooze duration</string>
+    <string name="settings_snooze_minutes_option">%1$d min</string>
+    <string name="cd_preview_alarm_sound">Preview alarm sound</string>
+    <string name="cd_stop_preview_alarm_sound">Stop sound preview</string>
 </resources>

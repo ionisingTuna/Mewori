@@ -9,6 +9,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.mewori.app.MainActivity
 import com.mewori.app.R
+import com.mewori.app.core.util.ThemePrefsCache
+import com.mewori.app.data.local.datastore.UserPreferences
 import com.mewori.app.domain.model.AlarmHistoryStatus
 import com.mewori.app.domain.model.SpecialDayRepeat
 import com.mewori.app.domain.repository.AlarmHistoryRepository
@@ -146,6 +148,9 @@ class AlarmReceiver : BroadcastReceiver() {
                     AlarmPlaybackService.recordPendingEarlyStatus(AlarmHistoryStatus.SNOOZED)
                 }
                 context.stopService(Intent(context, AlarmPlaybackService::class.java))
+                val snoozeMinutes = intent.getIntExtra(AlarmExtras.EXTRA_SNOOZE_MINUTES, -1)
+                    .takeIf { it in UserPreferences.ALLOWED_SNOOZE_MINUTES }
+                    ?: ThemePrefsCache.readSnoozeMinutes(context)
                 if (taskId != 0L && intent.hasExtra(AlarmExtras.EXTRA_TASK_ID)) {
                     alarmScheduler.scheduleSnooze(
                         taskId = taskId,
@@ -153,6 +158,7 @@ class AlarmReceiver : BroadcastReceiver() {
                         notes = notes,
                         epochDay = epochDay,
                         soundUri = soundUri,
+                        delayMinutes = snoozeMinutes,
                     )
                 }
                 if (effectiveHistoryId > 0L) {
@@ -218,6 +224,7 @@ class AlarmReceiver : BroadcastReceiver() {
             soundUri = soundUri,
         )
 
+        val snoozeMinutes = ThemePrefsCache.readSnoozeMinutes(context)
         val notification = NotificationCompat.Builder(context, AlarmNotificationChannels.MISSED_ALARM_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_alarm_notification)
             .setContentTitle(title.ifBlank { context.getString(R.string.app_name) })
@@ -228,7 +235,7 @@ class AlarmReceiver : BroadcastReceiver() {
             .setAutoCancel(true)
             .setContentIntent(contentIntent)
             .addAction(0, context.getString(R.string.alarm_action_dismiss), dismissIntent)
-            .addAction(0, context.getString(R.string.alarm_action_snooze), snoozeIntent)
+            .addAction(0, context.getString(R.string.alarm_action_snooze, snoozeMinutes), snoozeIntent)
             .build()
 
         runCatching {

@@ -253,7 +253,7 @@
 
     <string name="alarm_notification_default_text">Planladığın görev zamanı geldi.</string>
     <string name="alarm_action_dismiss">Kapat</string>
-    <string name="alarm_action_snooze">5 dk Ertele</string>
+    <string name="alarm_action_snooze">%1$d dk Ertele</string>
 
     <string name="action_save">Kaydet</string>
     <string name="action_cancel">Vazgeç</string>
@@ -613,4 +613,8 @@
     <string name="task_action_move_up">Yukarı taşı</string>
     <string name="task_action_move_down">Aşağı taşı</string>
     <string name="task_action_move_to_tomorrow">Yarına taşı</string>
+    <string name="settings_snooze_duration_title">Alarm erteleme süresi</string>
+    <string name="settings_snooze_minutes_option">%1$d dk</string>
+    <string name="cd_preview_alarm_sound">Alarm sesini dinle</string>
+    <string name="cd_stop_preview_alarm_sound">Ses önizlemeyi durdur</string>
 </resources>

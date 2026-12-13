@@ -101,9 +101,12 @@ data class UserPreferences(
     val cycleColorArgb: Long = DEFAULT_CYCLE_COLOR_ARGB,
     val fertileColorArgb: Long = DEFAULT_FERTILE_COLOR_ARGB,
     val recentStickerIds: List<String> = emptyList(),
+    val alarmSnoozeMinutes: Int = DEFAULT_SNOOZE_MINUTES,
 ) {
     companion object {
         const val DEFAULT_CYCLE_COLOR_ARGB: Long = 0xFFD63864L
         const val DEFAULT_FERTILE_COLOR_ARGB: Long = 0xFF7E57C2L
+        const val DEFAULT_SNOOZE_MINUTES: Int = 5
+        val ALLOWED_SNOOZE_MINUTES: List<Int> = listOf(5, 10, 15)
     }
 }

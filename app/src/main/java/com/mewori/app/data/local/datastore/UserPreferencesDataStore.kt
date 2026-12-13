@@ -41,6 +41,9 @@ class UserPreferencesDataStore @Inject constructor(
                 parsed.paperToneMode,
                 parsed.appLockEnabled,
             )
+            if (ThemePrefsCache.readSnoozeMinutes(appContext) != parsed.alarmSnoozeMinutes) {
+                ThemePrefsCache.saveSnoozeMinutes(appContext, parsed.alarmSnoozeMinutes)
+            }
             parsed
         }
 
@@ -161,6 +164,12 @@ class UserPreferencesDataStore @Inject constructor(
         dataStore.edit { prefs -> prefs[Keys.FERTILE_COLOR_ARGB] = colorArgb }
     }
 
+    suspend fun setAlarmSnoozeMinutes(minutes: Int) {
+        val sanitized = sanitizeSnoozeMinutes(minutes)
+        dataStore.edit { prefs -> prefs[Keys.ALARM_SNOOZE_MINUTES] = sanitized }
+        ThemePrefsCache.saveSnoozeMinutes(appContext, sanitized)
+    }
+
     suspend fun recordRecentSticker(stickerId: String) {
         dataStore.edit { prefs ->
             val current = parseRecentStickerIds(prefs[Keys.RECENT_STICKER_IDS])
@@ -175,6 +184,14 @@ class UserPreferencesDataStore @Inject constructor(
 
     companion object {
         const val MAX_RECENT_STICKERS = 12
+
+        internal fun sanitizeSnoozeMinutes(minutes: Int?): Int {
+            return if (minutes != null && minutes in UserPreferences.ALLOWED_SNOOZE_MINUTES) {
+                minutes
+            } else {
+                UserPreferences.DEFAULT_SNOOZE_MINUTES
+            }
+        }
 
         internal fun mergeRecentStickerIds(
             current: List<String>,
@@ -227,6 +244,7 @@ class UserPreferencesDataStore @Inject constructor(
             val CYCLE_COLOR_ARGB = longPreferencesKey("cycle_color_argb")
             val FERTILE_COLOR_ARGB = longPreferencesKey("fertile_color_argb")
             val RECENT_STICKER_IDS = stringPreferencesKey("recent_sticker_ids")
+            val ALARM_SNOOZE_MINUTES = intPreferencesKey("alarm_snooze_minutes")
         }
 
         fun parsePreferences(prefs: Preferences): UserPreferences {
@@ -271,6 +289,7 @@ class UserPreferencesDataStore @Inject constructor(
                 cycleColorArgb = prefs[Keys.CYCLE_COLOR_ARGB] ?: UserPreferences.DEFAULT_CYCLE_COLOR_ARGB,
                 fertileColorArgb = prefs[Keys.FERTILE_COLOR_ARGB] ?: UserPreferences.DEFAULT_FERTILE_COLOR_ARGB,
                 recentStickerIds = parseRecentStickerIds(prefs[Keys.RECENT_STICKER_IDS]),
+                alarmSnoozeMinutes = sanitizeSnoozeMinutes(prefs[Keys.ALARM_SNOOZE_MINUTES]),
             )
         }
     }

@@ -86,6 +86,7 @@ import com.mewori.app.data.local.datastore.AppLanguage
 import com.mewori.app.data.local.datastore.PageTurnStyle
 import com.mewori.app.data.local.datastore.PaperToneMode
 import com.mewori.app.data.local.datastore.ThemeMode
+import com.mewori.app.data.local.datastore.UserPreferences
 import com.mewori.app.domain.model.PageTemplate
 import com.mewori.app.feature.settings.components.ColorSpectrumDialog
 import com.mewori.app.ui.theme.MeworiThemeTokens
@@ -767,6 +768,38 @@ fun SettingsScreen(
                         BatteryOptimizationHelper.openBatteryOptimizationSettings(context)
                     },
                 )
+
+                HorizontalDivider(color = colors.paperLine)
+
+                Text(
+                    text = stringResource(id = R.string.settings_snooze_duration_title),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = colors.inkPrimary,
+                )
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    UserPreferences.ALLOWED_SNOOZE_MINUTES.forEach { minutes ->
+                        FilterChip(
+                            selected = prefs.alarmSnoozeMinutes == minutes,
+                            onClick = { viewModel.onAlarmSnoozeMinutesChange(minutes) },
+                            label = {
+                                Text(
+                                    text = stringResource(
+                                        id = R.string.settings_snooze_minutes_option,
+                                        minutes,
+                                    ),
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = colors.sakuraSoft,
+                                selectedLabelColor = colors.sakuraDeep,
+                            ),
+                        )
+                    }
+                }
 
                 Surface(
                     shape = MaterialTheme.shapes.medium,

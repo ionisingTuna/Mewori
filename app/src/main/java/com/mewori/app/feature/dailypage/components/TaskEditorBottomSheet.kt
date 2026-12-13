@@ -23,6 +23,8 @@ import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -31,6 +33,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -45,6 +48,8 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +61,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mewori.app.R
+import com.mewori.app.core.alarm.AlarmSoundPreviewPlayer
 import com.mewori.app.domain.model.PlanItemType
 import com.mewori.app.domain.model.SpecialDayRepeat
 import com.mewori.app.feature.dailypage.TaskEditorState
@@ -88,6 +94,22 @@ fun TaskEditorBottomSheet(
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showTimePicker by remember { mutableStateOf(false) }
+    val soundPreviewPlayer = remember(context) { AlarmSoundPreviewPlayer(context) }
+    var isPreviewPlaying by remember { mutableStateOf(false) }
+
+    DisposableEffect(soundPreviewPlayer) {
+        onDispose {
+            soundPreviewPlayer.stop()
+            isPreviewPlaying = false
+        }
+    }
+
+    LaunchedEffect(state.isVisible, state.alarmEnabled, state.soundUri) {
+        if (isPreviewPlaying) {
+            soundPreviewPlayer.stop()
+            isPreviewPlaying = false
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -349,6 +371,34 @@ fun TaskEditorBottomSheet(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )
+                            IconButton(
+                                onClick = {
+                                    if (isPreviewPlaying) {
+                                        soundPreviewPlayer.stop()
+                                        isPreviewPlaying = false
+                                    } else {
+                                        isPreviewPlaying = soundPreviewPlayer.play(state.soundUri) {
+                                            isPreviewPlaying = false
+                                        }
+                                    }
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = if (isPreviewPlaying) {
+                                        Icons.Outlined.Stop
+                                    } else {
+                                        Icons.Outlined.PlayArrow
+                                    },
+                                    contentDescription = stringResource(
+                                        id = if (isPreviewPlaying) {
+                                            R.string.cd_stop_preview_alarm_sound
+                                        } else {
+                                            R.string.cd_preview_alarm_sound
+                                        },
+                                    ),
+                                    tint = colors.sakuraDeep,
+                                )
+                            }
                             if (state.soundUri != null) {
                                 TextButton(onClick = onResetSound) {
                                     Text(

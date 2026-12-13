@@ -123,9 +123,11 @@ class AlarmAlertActivity : ComponentActivity() {
         volumeControlStream = AudioManager.STREAM_ALARM
         configureLockScreenDisplay()
         val cachedTheme = ThemePrefsCache.read(this)
+        val cachedSnoozeMinutes = ThemePrefsCache.readSnoozeMinutes(this)
         val initialPrefs = UserPreferences(
             themeMode = cachedTheme.themeMode,
             colorTheme = cachedTheme.colorTheme,
+            alarmSnoozeMinutes = cachedSnoozeMinutes,
         )
         val systemDarkNow = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
@@ -191,6 +193,7 @@ class AlarmAlertActivity : ComponentActivity() {
                 AlarmAlertScreen(
                     title = alarmTitle,
                     notes = alarmNotes,
+                    snoozeMinutes = prefs.alarmSnoozeMinutes,
                     onDismiss = {
                         val effectiveHistoryId = if (alarmHistoryId > 0L) {
                             alarmHistoryId
@@ -205,6 +208,7 @@ class AlarmAlertActivity : ComponentActivity() {
                             notes = alarmNotes,
                             epochDay = alarmEpochDay,
                             soundUri = alarmSoundUri,
+                            snoozeMinutes = prefs.alarmSnoozeMinutes,
                         )
                         finish()
                     },
@@ -222,6 +226,7 @@ class AlarmAlertActivity : ComponentActivity() {
                             notes = alarmNotes,
                             epochDay = alarmEpochDay,
                             soundUri = alarmSoundUri,
+                            snoozeMinutes = prefs.alarmSnoozeMinutes,
                         )
                         finish()
                     },
@@ -238,6 +243,7 @@ class AlarmAlertActivity : ComponentActivity() {
         notes: String,
         epochDay: Long,
         soundUri: String?,
+        snoozeMinutes: Int,
     ) {
         val actionIntent = Intent(this, AlarmReceiver::class.java).apply {
             this.action = action
@@ -247,6 +253,7 @@ class AlarmAlertActivity : ComponentActivity() {
             putExtra(AlarmExtras.EXTRA_TASK_NOTES, notes)
             putExtra(AlarmExtras.EXTRA_EPOCH_DAY, epochDay)
             putExtra(AlarmExtras.EXTRA_SOUND_URI, soundUri)
+            putExtra(AlarmExtras.EXTRA_SNOOZE_MINUTES, snoozeMinutes)
         }
         sendBroadcast(actionIntent)
     }
@@ -277,6 +284,7 @@ class AlarmAlertActivity : ComponentActivity() {
 private fun AlarmAlertScreen(
     title: String,
     notes: String,
+    snoozeMinutes: Int,
     onDismiss: () -> Unit,
     onSnooze: () -> Unit,
 ) {
@@ -372,7 +380,7 @@ private fun AlarmAlertScreen(
                     border = BorderStroke(1.5.dp, colors.sakuraPink),
                 ) {
                     Text(
-                        text = stringResource(id = R.string.alarm_action_snooze),
+                        text = stringResource(id = R.string.alarm_action_snooze, snoozeMinutes),
                         style = MaterialTheme.typography.labelLarge,
                         color = colors.sakuraDeep,
                     )

@@ -253,7 +253,7 @@
 
     <string name="alarm_notification_default_text">Zeit für deine geplante Aufgabe.</string>
     <string name="alarm_action_dismiss">Schließen</string>
-    <string name="alarm_action_snooze">5 Min. schlummern</string>
+    <string name="alarm_action_snooze">%1$d Min. schlummern</string>
 
     <string name="action_save">Speichern</string>
     <string name="action_cancel">Abbrechen</string>
@@ -613,4 +613,8 @@
     <string name="task_action_move_up">Nach oben</string>
     <string name="task_action_move_down">Nach unten</string>
     <string name="task_action_move_to_tomorrow">Auf morgen verschieben</string>
+    <string name="settings_snooze_duration_title">Schlummerdauer</string>
+    <string name="settings_snooze_minutes_option">%1$d Min.</string>
+    <string name="cd_preview_alarm_sound">Weckton anhören</string>
+    <string name="cd_stop_preview_alarm_sound">Vorschau stoppen</string>
 </resources>
