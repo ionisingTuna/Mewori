@@ -49,6 +49,7 @@ object BackupManager {
     internal const val MAX_ARCHIVE_ENTRIES = 5_000
     internal const val MAX_TOTAL_EXTRACTED_BYTES = 1_024L * 1024L * 1024L
     internal const val MAX_MANIFEST_BYTES = 64L * 1024L
+    internal const val SQLITE_HEADER_SIZE = 100
 
     internal val MAGIC_HEADER = byteArrayOf(
         'M'.code.toByte(),
@@ -88,7 +89,7 @@ object BackupManager {
                 val snapshotCreated = runCatching {
                     val escapedPath = snapshotFile.absolutePath.replace("'", "''")
                     sqlDb.execSQL("VACUUM INTO '$escapedPath'")
-                    snapshotFile.exists() && snapshotFile.length() >= SQLITE_MAGIC.size
+                    isValidSqliteHeader(snapshotFile)
                 }.getOrDefault(false)
 
                 val dbFileToArchive = if (snapshotCreated) {
@@ -104,6 +105,9 @@ object BackupManager {
                     } else {
                         null
                     }
+                }
+                if (dbFileToArchive == null || !isValidSqliteHeader(dbFileToArchive)) {
+                    return@runCatching false
                 }
 
                 val prefsFile = File(context.filesDir, PREFS_ENTRY)
@@ -176,6 +180,11 @@ object BackupManager {
             val targetDb = context.getDatabasePath(MeworiDatabase.DATABASE_NAME)
             val targetPrefs = File(context.filesDir, PREFS_ENTRY)
 
+            runCatching {
+                database.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(TRUNCATE)").use { cursor ->
+                    cursor.moveToFirst()
+                }
+            }
             rollbackDir.mkdirs()
             database.close()
             dbClosed = true
@@ -185,6 +194,18 @@ object BackupManager {
             if (targetDb.exists()) {
                 rollbackDb.parentFile?.mkdirs()
                 targetDb.copyTo(rollbackDb, overwrite = true)
+            }
+            val targetWal = File("${targetDb.absolutePath}-wal")
+            val rollbackWal = File("${rollbackDb.absolutePath}-wal")
+            if (targetWal.exists()) {
+                rollbackWal.parentFile?.mkdirs()
+                targetWal.copyTo(rollbackWal, overwrite = true)
+            }
+            val targetShm = File("${targetDb.absolutePath}-shm")
+            val rollbackShm = File("${rollbackDb.absolutePath}-shm")
+            if (targetShm.exists()) {
+                rollbackShm.parentFile?.mkdirs()
+                targetShm.copyTo(rollbackShm, overwrite = true)
             }
             val rollbackPrefs = File(rollbackDir, PREFS_ENTRY)
             if (targetPrefs.exists()) {
@@ -201,8 +222,8 @@ object BackupManager {
 
             try {
                 targetDb.parentFile?.mkdirs()
-                File("${targetDb.absolutePath}-wal").delete()
-                File("${targetDb.absolutePath}-shm").delete()
+                targetWal.delete()
+                targetShm.delete()
                 File("${targetDb.absolutePath}-journal").delete()
                 restoredDb.copyTo(targetDb, overwrite = true)
 
@@ -210,7 +231,6 @@ object BackupManager {
                 if (restoredPrefs.exists()) {
                     targetPrefs.parentFile?.mkdirs()
                     restoredPrefs.copyTo(targetPrefs, overwrite = true)
-                    ThemePrefsCache.clearSync(context)
                 }
 
                 MEDIA_FOLDERS.forEach { folderName ->
@@ -228,17 +248,26 @@ object BackupManager {
                         }
                     }
                 }
+                if (restoredPrefs.exists()) {
+                    ThemePrefsCache.clearSync(context)
+                }
                 LocalBitmapCache.evictAll()
                 markAlarmsNeedReschedule(context)
                 BackupImportResult(success = true, requiresRestart = true)
             } catch (_: Throwable) {
                 // Roll back live DB, prefs, and media folders from rollbackDir
                 runCatching {
-                    File("${targetDb.absolutePath}-wal").delete()
-                    File("${targetDb.absolutePath}-shm").delete()
+                    targetWal.delete()
+                    targetShm.delete()
                     File("${targetDb.absolutePath}-journal").delete()
                     if (rollbackDb.exists()) {
                         rollbackDb.copyTo(targetDb, overwrite = true)
+                    }
+                    if (rollbackWal.exists()) {
+                        rollbackWal.copyTo(targetWal, overwrite = true)
+                    }
+                    if (rollbackShm.exists()) {
+                        rollbackShm.copyTo(targetShm, overwrite = true)
                     }
                     if (rollbackPrefs.exists()) {
                         rollbackPrefs.copyTo(targetPrefs, overwrite = true)
@@ -440,6 +469,14 @@ object BackupManager {
             total += read
         }
         return total
+    }
+
+    private fun isValidSqliteHeader(file: File): Boolean {
+        if (!file.exists() || file.length() < SQLITE_HEADER_SIZE) return false
+        val header = ByteArray(SQLITE_MAGIC.size)
+        return FileInputStream(file).use { fis ->
+            readFully(fis, header) == SQLITE_MAGIC.size && header.contentEquals(SQLITE_MAGIC)
+        }
     }
 
     private fun addFileToZip(zip: ZipOutputStream, file: File, entryName: String) {
