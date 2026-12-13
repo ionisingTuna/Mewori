@@ -103,19 +103,33 @@ object AppLocaleManager {
         }
     }
 
-    fun wrapForWidgets(base: Context): Context {
-        val tag = readLanguageTag(base)
-        val locale = when {
-            !tag.isNullOrBlank() -> Locale.forLanguageTag(tag)
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> {
-                val appLocales = base.getSystemService(LocaleManager::class.java)?.applicationLocales
-                if (appLocales != null && !appLocales.isEmpty) {
-                    appLocales[0]
-                } else {
-                    Resources.getSystem().configuration.locales[0] ?: Locale.getDefault()
-                }
+    fun currentEffectiveLanguageTag(context: Context): String? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val appLocales = context.getSystemService(LocaleManager::class.java)?.applicationLocales
+            return if (appLocales != null && !appLocales.isEmpty) {
+                appLocales[0]?.toLanguageTag()?.takeIf { it.isNotBlank() }
+            } else {
+                null
             }
-            else -> Resources.getSystem().configuration.locales[0] ?: Locale.getDefault()
+        }
+        return readLanguageTag(context)
+    }
+
+    fun wrapForWidgets(base: Context): Context {
+        val locale = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val appLocales = base.getSystemService(LocaleManager::class.java)?.applicationLocales
+            if (appLocales != null && !appLocales.isEmpty) {
+                appLocales[0]
+            } else {
+                Resources.getSystem().configuration.locales[0] ?: Locale.getDefault()
+            }
+        } else {
+            val tag = readLanguageTag(base)
+            if (!tag.isNullOrBlank()) {
+                Locale.forLanguageTag(tag)
+            } else {
+                Resources.getSystem().configuration.locales[0] ?: Locale.getDefault()
+            }
         }
         val config = Configuration(base.resources.configuration)
         config.setLocale(locale)

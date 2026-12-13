@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mewori.app.core.alarm.AlarmScheduler
+import com.mewori.app.core.util.AppLocaleManager
 import com.mewori.app.core.util.BackupManager
 import com.mewori.app.data.local.datastore.AppColorTheme
 import com.mewori.app.data.local.datastore.AppLanguage
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -84,6 +86,17 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             userPreferencesDataStore.setAppLanguage(language)
             MeworiWidgetProvider.requestUpdate(appContext)
+        }
+    }
+
+    fun onSyncSystemLanguage(language: AppLanguage) {
+        viewModelScope.launch {
+            val current = userPreferencesDataStore.preferencesFlow.first().appLanguage
+            if (current != language) {
+                userPreferencesDataStore.setAppLanguage(language)
+                AppLocaleManager.saveLanguageTag(appContext, language.tag)
+                MeworiWidgetProvider.requestUpdate(appContext)
+            }
         }
     }
 

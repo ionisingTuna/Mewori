@@ -253,4 +253,36 @@ class DomainModelsTest {
         assertEquals("season_starlight", StickerCatalog.findById("sparkles")?.id)
         assertEquals(null, StickerCatalog.findById("does_not_exist"))
     }
+
+    @Test
+    fun appLanguage_fromTag_normalizesRegionalAndLegacyTags() {
+        assertEquals(
+            com.mewori.app.data.local.datastore.AppLanguage.TURKISH,
+            com.mewori.app.data.local.datastore.AppLanguage.fromTag("tr"),
+        )
+        assertEquals(
+            com.mewori.app.data.local.datastore.AppLanguage.TURKISH,
+            com.mewori.app.data.local.datastore.AppLanguage.fromTag("tr-TR"),
+        )
+        assertEquals(
+            com.mewori.app.data.local.datastore.AppLanguage.GERMAN,
+            com.mewori.app.data.local.datastore.AppLanguage.fromTag("de_DE"),
+        )
+        assertEquals(
+            com.mewori.app.data.local.datastore.AppLanguage.ENGLISH,
+            com.mewori.app.data.local.datastore.AppLanguage.fromTag("en-US"),
+        )
+        assertEquals(
+            com.mewori.app.data.local.datastore.AppLanguage.SYSTEM,
+            com.mewori.app.data.local.datastore.AppLanguage.fromTag(null),
+        )
+        assertEquals(
+            com.mewori.app.data.local.datastore.AppLanguage.SYSTEM,
+            com.mewori.app.data.local.datastore.AppLanguage.fromTag("  "),
+        )
+        assertEquals(
+            com.mewori.app.data.local.datastore.AppLanguage.SYSTEM,
+            com.mewori.app.data.local.datastore.AppLanguage.fromTag("fr-FR"),
+        )
+    }
 }

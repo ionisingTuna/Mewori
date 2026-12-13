@@ -70,7 +70,9 @@ enum class AppLanguage(val tag: String?) {
 
     companion object {
         fun fromTag(tag: String?): AppLanguage {
-            return entries.firstOrNull { it.tag == tag } ?: SYSTEM
+            if (tag.isNullOrBlank()) return SYSTEM
+            val primary = tag.trim().lowercase().substringBefore('-').substringBefore('_')
+            return entries.firstOrNull { it.tag == primary } ?: SYSTEM
         }
     }
 }

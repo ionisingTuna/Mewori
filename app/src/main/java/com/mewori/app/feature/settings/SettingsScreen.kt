@@ -54,6 +54,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -135,6 +136,17 @@ fun SettingsScreen(
 
     var deviceSecure by remember { mutableStateOf(AppLockHelper.isDeviceSecure(context)) }
     var appLockAuthSignal by remember { mutableStateOf<CancellationSignal?>(null) }
+    var systemEffectiveLanguage by remember {
+        mutableStateOf(AppLanguage.fromTag(AppLocaleManager.currentEffectiveLanguageTag(context)))
+    }
+
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val effective = AppLanguage.fromTag(AppLocaleManager.currentEffectiveLanguageTag(context))
+            systemEffectiveLanguage = effective
+            viewModel.onSyncSystemLanguage(effective)
+        }
+    }
 
     val legacyAppLockLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
@@ -158,6 +170,11 @@ fun SettingsScreen(
                 alarmStatus = AlarmPermissionHelper.checkStatus(context)
                 isBatteryUnrestricted = BatteryOptimizationHelper.isIgnoringBatteryOptimizations(context)
                 deviceSecure = AppLockHelper.isDeviceSecure(context)
+                val effective = AppLanguage.fromTag(AppLocaleManager.currentEffectiveLanguageTag(context))
+                systemEffectiveLanguage = effective
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    viewModel.onSyncSystemLanguage(effective)
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -366,10 +383,16 @@ fun SettingsScreen(
                             AppLanguage.ENGLISH to "English",
                             AppLanguage.GERMAN to "Deutsch",
                         )
+                        val selectedLanguage = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            systemEffectiveLanguage
+                        } else {
+                            prefs.appLanguage
+                        }
                         languages.forEach { (language, label) ->
                             FilterChip(
-                                selected = prefs.appLanguage == language,
+                                selected = selectedLanguage == language,
                                 onClick = {
+                                    systemEffectiveLanguage = language
                                     AppLocaleManager.applyLanguage(context, language.tag)
                                     viewModel.onAppLanguageChange(language)
                                 },
