@@ -93,6 +93,7 @@ import java.util.Locale
 fun SettingsScreen(
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onAppLockSessionUnlocked: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
@@ -750,7 +751,10 @@ fun SettingsScreen(
                         if (enabled) {
                             AppLockHelper.authenticate(
                                 context = context,
-                                onSuccess = { viewModel.onAppLockChange(true) },
+                                onSuccess = {
+                                    onAppLockSessionUnlocked()
+                                    viewModel.onAppLockChange(true)
+                                },
                                 onFailure = {},
                             )
                         } else {

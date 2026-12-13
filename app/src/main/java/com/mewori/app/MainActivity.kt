@@ -215,6 +215,7 @@ class MainActivity : ComponentActivity() {
                     MeworiNavHost(
                         pendingWidgetDestination = if (needsLock) null else pendingWidgetDestination,
                         onConsumeWidgetDestination = { pendingWidgetDestination = null },
+                        onAppLockSessionUnlocked = { isUnlocked = true },
                     )
                     if (needsLock) {
                         AppLockOverlay(
