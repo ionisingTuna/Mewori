@@ -92,6 +92,9 @@ interface TaskDao {
         endEpochDay: Long,
     ): Flow<List<Long>>
 
+    @Query("SELECT COUNT(*) FROM tasks WHERE sound_uri = :soundUri AND id != :excludeTaskId")
+    suspend fun countTasksUsingSound(soundUri: String, excludeTaskId: Long): Int
+
     @Upsert
     suspend fun upsert(task: TaskEntity): Long
 

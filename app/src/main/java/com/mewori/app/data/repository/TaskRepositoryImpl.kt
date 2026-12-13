@@ -1,6 +1,8 @@
 package com.mewori.app.data.repository
 
+import android.content.Context
 import androidx.room.withTransaction
+import com.mewori.app.core.util.LocalPhotoStorage
 import com.mewori.app.data.local.db.MeworiDatabase
 import com.mewori.app.data.local.db.dao.TaskCompletionDao
 import com.mewori.app.data.local.db.dao.TaskDao
@@ -10,6 +12,7 @@ import com.mewori.app.domain.model.PlanItemType
 import com.mewori.app.domain.model.SpecialDayRepeat
 import com.mewori.app.domain.model.TaskItem
 import com.mewori.app.domain.repository.TaskRepository
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -20,6 +23,7 @@ import javax.inject.Singleton
 
 @Singleton
 class TaskRepositoryImpl @Inject constructor(
+    @ApplicationContext private val appContext: Context,
     private val database: MeworiDatabase,
     private val taskDao: TaskDao,
     private val taskCompletionDao: TaskCompletionDao,
@@ -116,7 +120,12 @@ class TaskRepositoryImpl @Inject constructor(
     }
 
     override suspend fun saveTask(task: TaskItem): Long {
-        return taskDao.upsert(task.toEntity())
+        val oldSoundUri = if (task.id != 0L) taskDao.getById(task.id)?.soundUri else null
+        val savedId = taskDao.upsert(task.toEntity())
+        if (oldSoundUri != null && oldSoundUri != task.soundUri) {
+            cleanupUnusedSoundFile(oldSoundUri, task.id)
+        }
+        return savedId
     }
 
     override suspend fun setTaskCompleted(taskId: Long, completed: Boolean) {
@@ -146,9 +155,19 @@ class TaskRepositoryImpl @Inject constructor(
     }
 
     override suspend fun deleteTask(taskId: Long) {
+        val oldSoundUri = taskDao.getById(taskId)?.soundUri
         database.withTransaction {
             taskCompletionDao.deleteForTask(taskId)
             taskDao.deleteById(taskId)
+        }
+        cleanupUnusedSoundFile(oldSoundUri, taskId)
+    }
+
+    private suspend fun cleanupUnusedSoundFile(soundUri: String?, excludeTaskId: Long) {
+        if (!LocalPhotoStorage.isOwnedAlarmSoundPath(appContext, soundUri)) return
+        val sound = soundUri ?: return
+        if (taskDao.countTasksUsingSound(sound, excludeTaskId) == 0) {
+            LocalPhotoStorage.deleteLocalFiles(sound)
         }
     }
 

@@ -169,6 +169,14 @@ object LocalPhotoStorage {
         }.getOrNull()
     }
 
+    fun isOwnedAlarmSoundPath(context: Context, path: String?): Boolean {
+        if (path.isNullOrBlank()) return false
+        return runCatching {
+            val baseDir = File(context.filesDir, ALARM_SOUNDS_FOLDER).canonicalPath + File.separator
+            File(path).canonicalPath.startsWith(baseDir)
+        }.getOrDefault(false)
+    }
+
     suspend fun deleteLocalImage(path: String?) = withContext(Dispatchers.IO) {
         if (path.isNullOrBlank()) return@withContext
         LocalBitmapCache.evictPath(path)
