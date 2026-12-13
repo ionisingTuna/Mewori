@@ -245,10 +245,7 @@ class ExtraPageRepositoryImpl @Inject constructor(
 
     override suspend fun updateNoteText(epochDay: Long, pageIndex: Int, noteText: String) {
         database.withTransaction {
-            val existing = extraPageDao.getPage(epochDay, pageIndex) ?: ExtraPageEntity(
-                epochDay = epochDay,
-                pageIndex = pageIndex,
-            )
+            val existing = extraPageDao.getPage(epochDay, pageIndex) ?: return@withTransaction
             extraPageDao.upsert(
                 existing.copy(
                     noteText = noteText,
@@ -261,10 +258,7 @@ class ExtraPageRepositoryImpl @Inject constructor(
     override suspend fun saveStrokes(epochDay: Long, pageIndex: Int, strokes: List<DrawingStroke>) {
         val encoded = json.encodeToString(strokes)
         database.withTransaction {
-            val existing = extraPageDao.getPage(epochDay, pageIndex) ?: ExtraPageEntity(
-                epochDay = epochDay,
-                pageIndex = pageIndex,
-            )
+            val existing = extraPageDao.getPage(epochDay, pageIndex) ?: return@withTransaction
             extraPageDao.upsert(
                 existing.copy(
                     strokesJson = encoded,

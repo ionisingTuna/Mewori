@@ -336,6 +336,7 @@ class DailyPageViewModel @Inject constructor(
         if (slot <= 0) return
         val extraPage = state.extraPages.getOrNull(slot - 1) ?: return
         val epochDay = state.epochDay
+        pendingStrokesFlow.update { it - (epochDay to extraPage.pageIndex) }
         viewModelScope.launch {
             extraPageRepository.deletePage(epochDay, extraPage.pageIndex)
             stickerRepository.deleteStickersForPage(epochDay, extraPage.pageIndex)
