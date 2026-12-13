@@ -66,9 +66,13 @@ class AlarmScheduler @Inject constructor(
         )
     }
 
-    fun scheduleNextRepeatingTaskAlarm(task: TaskItem): Boolean {
+    fun scheduleNextRepeatingTaskAlarm(
+        task: TaskItem,
+        triggeredEpochDay: Long = LocalDate.now().toEpochDay(),
+    ): Boolean {
         if (!task.alarmEnabled || !task.isRepeating) return false
-        return scheduleTaskAlarm(task = task, fromDate = LocalDate.now().plusDays(1))
+        val nextFrom = LocalDate.ofEpochDay(triggeredEpochDay).plusDays(1)
+        return scheduleTaskAlarm(task = task, fromDate = nextFrom)
     }
 
     fun scheduleSnooze(
@@ -88,6 +92,7 @@ class AlarmScheduler @Inject constructor(
             notes = notes,
             epochDay = epochDay,
             soundUri = soundUri,
+            isSnooze = true,
         )
     }
 
@@ -102,9 +107,9 @@ class AlarmScheduler @Inject constructor(
         cancelSpecialDayReminders(specialDay.id)
         if (!specialDay.remindMe) return
 
-        val targetDate = specialDay.nextOccurrenceOnOrAfter(fromDate) ?: return
-        val daysBefore = specialDay.remindDaysBefore.coerceIn(0, MAX_SPECIAL_DAY_OFFSETS)
         val nowMillis = System.currentTimeMillis()
+        val targetDate = resolveNextSpecialDayTargetDate(specialDay, fromDate, nowMillis) ?: return
+        val daysBefore = specialDay.remindDaysBefore.coerceIn(0, MAX_SPECIAL_DAY_OFFSETS)
 
         for (offset in 0..daysBefore) {
             val reminderDate = targetDate.minusDays(offset.toLong())
@@ -145,11 +150,15 @@ class AlarmScheduler @Inject constructor(
         }
     }
 
-    fun scheduleNextRepeatingSpecialDayReminder(specialDay: SpecialDay) {
+    fun scheduleNextRepeatingSpecialDayReminder(
+        specialDay: SpecialDay,
+        triggeredEpochDay: Long = LocalDate.now().toEpochDay(),
+    ) {
         if (!specialDay.remindMe || specialDay.repeatRule == SpecialDayRepeat.NONE) return
+        val nextFrom = LocalDate.ofEpochDay(triggeredEpochDay).plusDays(1)
         scheduleSpecialDayReminders(
             specialDay = specialDay,
-            fromDate = LocalDate.now().plusDays(1),
+            fromDate = nextFrom,
         )
     }
 
@@ -184,6 +193,7 @@ class AlarmScheduler @Inject constructor(
         notes: String,
         epochDay: Long,
         soundUri: String?,
+        isSnooze: Boolean = false,
     ): Boolean {
         val manager = alarmManager ?: return false
 
@@ -194,6 +204,7 @@ class AlarmScheduler @Inject constructor(
             putExtra(AlarmExtras.EXTRA_TASK_NOTES, notes)
             putExtra(AlarmExtras.EXTRA_EPOCH_DAY, epochDay)
             putExtra(AlarmExtras.EXTRA_SOUND_URI, soundUri)
+            putExtra(AlarmExtras.EXTRA_IS_SNOOZE, isSnooze)
         }
 
         val pendingIntent = PendingIntent.getBroadcast(
@@ -246,5 +257,23 @@ class AlarmScheduler @Inject constructor(
 
     companion object {
         private const val MAX_SPECIAL_DAY_OFFSETS = 14
+
+        internal fun resolveNextSpecialDayTargetDate(
+            specialDay: SpecialDay,
+            fromDate: LocalDate,
+            nowMillis: Long,
+            zoneId: ZoneId = ZoneId.systemDefault(),
+        ): LocalDate? {
+            var targetDate = specialDay.nextOccurrenceOnOrAfter(fromDate) ?: return null
+            val occurrenceTriggerMillis = targetDate
+                .atTime(specialDay.remindHour, specialDay.remindMinute)
+                .atZone(zoneId)
+                .toInstant()
+                .toEpochMilli()
+            if (occurrenceTriggerMillis <= nowMillis && specialDay.repeatRule != SpecialDayRepeat.NONE) {
+                targetDate = specialDay.nextOccurrenceOnOrAfter(targetDate.plusDays(1)) ?: return null
+            }
+            return targetDate
+        }
     }
 }

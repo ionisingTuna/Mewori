@@ -60,10 +60,11 @@ class AlarmReceiver : BroadcastReceiver() {
                     true
                 }.getOrDefault(false)
 
+                val isSnooze = intent.getBooleanExtra(AlarmExtras.EXTRA_IS_SNOOZE, false)
                 val isSpecialDay = taskId < 0L && intent.hasExtra(AlarmExtras.EXTRA_TASK_ID)
                 val isTask = taskId > 0L
-                val isOccurrenceDay = epochDay == LocalDate.now().toEpochDay()
-                val needsReschedule = (isSpecialDay && isOccurrenceDay) || isTask
+                val isOccurrenceOrPassed = LocalDate.now().toEpochDay() >= epochDay
+                val needsReschedule = !isSnooze && ((isSpecialDay && isOccurrenceOrPassed) || isTask)
 
                 if (!serviceStarted || needsReschedule) {
                     val pendingResult = goAsync()
@@ -90,15 +91,22 @@ class AlarmReceiver : BroadcastReceiver() {
                                 )
                             }
 
-                            if (isSpecialDay && isOccurrenceDay) {
+                            if (!isSnooze && isSpecialDay && isOccurrenceOrPassed) {
                                 val specialDay = specialDayRepository.getById(-taskId)
                                 if (specialDay != null && specialDay.repeatRule != SpecialDayRepeat.NONE) {
-                                    alarmScheduler.scheduleNextRepeatingSpecialDayReminder(specialDay)
+                                    alarmScheduler.scheduleNextRepeatingSpecialDayReminder(
+                                        specialDay = specialDay,
+                                        triggeredEpochDay = epochDay,
+                                    )
                                 }
-                            } else if (isTask) {
+                            } else if (!isSnooze && isTask) {
                                 val task = taskRepository.getTaskById(taskId)
                                 if (task != null && task.isRepeating) {
-                                    alarmScheduler.scheduleNextRepeatingTaskAlarm(task)
+                                    val resolvedEpoch = if (epochDay > 0L) epochDay else LocalDate.now().toEpochDay()
+                                    alarmScheduler.scheduleNextRepeatingTaskAlarm(
+                                        task = task,
+                                        triggeredEpochDay = resolvedEpoch,
+                                    )
                                 }
                             }
                         } catch (_: Throwable) {

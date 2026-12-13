@@ -12,6 +12,7 @@ object AlarmExtras {
     const val EXTRA_EPOCH_DAY = "extra_epoch_day"
     const val EXTRA_SOUND_URI = "extra_sound_uri"
     const val EXTRA_HISTORY_ID = "extra_history_id"
+    const val EXTRA_IS_SNOOZE = "extra_is_snooze"
 
     const val DEFAULT_SNOOZE_MINUTES = 5
 }
