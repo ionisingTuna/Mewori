@@ -17,15 +17,26 @@ class BackupManagerTest {
     @get:Rule
     val tempFolder = TemporaryFolder()
 
-    private fun createFakeSqliteDb(name: String = "mewori.db"): File {
+    private fun createFakeSqliteDb(
+        name: String = "mewori.db",
+        schemaVersion: Int = BackupManager.CURRENT_DB_SCHEMA_VERSION,
+    ): File {
         val db = tempFolder.newFile(name)
-        db.writeBytes("SQLite format 3\u0000dummy-mewori-db-payload-12345".toByteArray(Charsets.US_ASCII))
+        val header = ByteArray(BackupManager.SQLITE_HEADER_SIZE)
+        val magic = "SQLite format 3\u0000".toByteArray(Charsets.US_ASCII)
+        System.arraycopy(magic, 0, header, 0, magic.size)
+        header[60] = ((schemaVersion ushr 24) and 0xFF).toByte()
+        header[61] = ((schemaVersion ushr 16) and 0xFF).toByte()
+        header[62] = ((schemaVersion ushr 8) and 0xFF).toByte()
+        header[63] = (schemaVersion and 0xFF).toByte()
+        val payload = "dummy-mewori-db-payload-12345".toByteArray(Charsets.US_ASCII)
+        db.writeBytes(header + payload)
         return db
     }
 
     @Test
     fun meworiArchive_roundTrip_writesMagicHeaderManifestAndVerifiesSha256() {
-        val db = createFakeSqliteDb()
+        val db = createFakeSqliteDb(schemaVersion = 14)
         val photo = tempFolder.newFile("sample.jpg").apply { writeBytes(byteArrayOf(1, 2, 3, 4)) }
         val manifest = MeworiBackupManifest(
             formatVersion = 1,
@@ -144,6 +155,64 @@ class BackupManagerTest {
             zip.closeEntry()
         }
         val staging = tempFolder.newFolder("extract_big_manifest")
+        assertFalse(BackupManager.extractAndVerifyArchive(ByteArrayInputStream(out.toByteArray()), staging))
+    }
+
+    @Test
+    fun sqliteHeaderUserVersionZero_isRejected() {
+        val db = createFakeSqliteDb("uninitialized.db", schemaVersion = 0)
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            zip.putNextEntry(ZipEntry(BackupManager.DB_ENTRY))
+            zip.write(db.readBytes())
+            zip.closeEntry()
+        }
+        val staging = tempFolder.newFolder("extract_zero_version")
+        assertFalse(BackupManager.extractAndVerifyArchive(ByteArrayInputStream(out.toByteArray()), staging))
+    }
+
+    @Test
+    fun legacyZipWithFutureSqliteUserVersion_isRejected() {
+        val db = createFakeSqliteDb("legacy_future.db", schemaVersion = BackupManager.CURRENT_DB_SCHEMA_VERSION + 1)
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            zip.putNextEntry(ZipEntry(BackupManager.DB_ENTRY))
+            zip.write(db.readBytes())
+            zip.closeEntry()
+        }
+        val staging = tempFolder.newFolder("extract_legacy_future")
+        assertFalse(BackupManager.extractAndVerifyArchive(ByteArrayInputStream(out.toByteArray()), staging))
+    }
+
+    @Test
+    fun manifestSchemaVersionMismatchWithSqliteHeader_isRejected() {
+        val db = createFakeSqliteDb("mismatch.db", schemaVersion = BackupManager.CURRENT_DB_SCHEMA_VERSION + 2)
+        val spoofedManifest = MeworiBackupManifest(
+            formatVersion = BackupManager.CURRENT_FORMAT_VERSION,
+            dbSchemaVersion = BackupManager.CURRENT_DB_SCHEMA_VERSION,
+            dbSha256 = BackupManager.sha256Hex(db),
+        )
+        val out = ByteArrayOutputStream()
+        BackupManager.writeMeworiArchive(out, spoofedManifest, db, null, emptyList())
+
+        val staging = tempFolder.newFolder("extract_mismatch")
+        assertFalse(BackupManager.extractAndVerifyArchive(ByteArrayInputStream(out.toByteArray()), staging))
+    }
+
+    @Test
+    fun truncatedSqliteHeader_isRejected() {
+        val truncatedDb = tempFolder.newFile("truncated.db").apply {
+            writeBytes("SQLite format 3\u0000short".toByteArray(Charsets.US_ASCII))
+        }
+        val manifest = MeworiBackupManifest(
+            formatVersion = BackupManager.CURRENT_FORMAT_VERSION,
+            dbSchemaVersion = BackupManager.CURRENT_DB_SCHEMA_VERSION,
+            dbSha256 = BackupManager.sha256Hex(truncatedDb),
+        )
+        val out = ByteArrayOutputStream()
+        BackupManager.writeMeworiArchive(out, manifest, truncatedDb, null, emptyList())
+
+        val staging = tempFolder.newFolder("extract_truncated")
         assertFalse(BackupManager.extractAndVerifyArchive(ByteArrayInputStream(out.toByteArray()), staging))
     }
 }

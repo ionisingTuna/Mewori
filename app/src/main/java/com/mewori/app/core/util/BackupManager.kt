@@ -2,6 +2,7 @@ package com.mewori.app.core.util
 
 import android.content.Context
 import android.content.Intent
+import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import com.mewori.app.BuildConfig
 import com.mewori.app.data.local.db.MeworiDatabase
@@ -50,6 +51,7 @@ object BackupManager {
     internal const val MAX_TOTAL_EXTRACTED_BYTES = 1_024L * 1024L * 1024L
     internal const val MAX_MANIFEST_BYTES = 64L * 1024L
     internal const val SQLITE_HEADER_SIZE = 100
+    private const val SQLITE_USER_VERSION_OFFSET = 60
 
     internal val MAGIC_HEADER = byteArrayOf(
         'M'.code.toByte(),
@@ -177,6 +179,9 @@ object BackupManager {
             }
 
             val restoredDb = File(stagingDir, DB_ENTRY)
+            if (!verifyStagedSqliteDatabase(restoredDb)) {
+                return@withContext BackupImportResult(success = false, requiresRestart = false)
+            }
             val targetDb = context.getDatabasePath(MeworiDatabase.DATABASE_NAME)
             val targetPrefs = File(context.filesDir, PREFS_ENTRY)
 
@@ -374,14 +379,9 @@ object BackupManager {
         }
 
         val restoredDb = File(stagingDir, DB_ENTRY)
-        if (!restoredDb.exists() || restoredDb.length() < SQLITE_MAGIC.size) {
+        val headerUserVersion = readSqliteUserVersion(restoredDb) ?: return false
+        if (headerUserVersion !in 1..CURRENT_DB_SCHEMA_VERSION) {
             return false
-        }
-        val dbHeader = ByteArray(SQLITE_MAGIC.size)
-        FileInputStream(restoredDb).use { fis ->
-            if (readFully(fis, dbHeader) < SQLITE_MAGIC.size || !dbHeader.contentEquals(SQLITE_MAGIC)) {
-                return false
-            }
         }
 
         val manifestFile = File(stagingDir, MANIFEST_ENTRY)
@@ -396,6 +396,9 @@ object BackupManager {
                 return false
             }
             if (manifest.dbSchemaVersion <= 0 || manifest.dbSchemaVersion > CURRENT_DB_SCHEMA_VERSION) {
+                return false
+            }
+            if (manifest.dbSchemaVersion != headerUserVersion) {
                 return false
             }
             if (manifest.dbSha256.isNotBlank()) {
@@ -469,6 +472,58 @@ object BackupManager {
             total += read
         }
         return total
+    }
+
+    internal fun readSqliteUserVersion(dbFile: File): Int? {
+        if (!dbFile.exists() || dbFile.length() < SQLITE_HEADER_SIZE) return null
+        val header = ByteArray(SQLITE_HEADER_SIZE)
+        val bytesRead = FileInputStream(dbFile).use { fis -> readFully(fis, header) }
+        if (bytesRead < SQLITE_HEADER_SIZE) return null
+        for (i in SQLITE_MAGIC.indices) {
+            if (header[i] != SQLITE_MAGIC[i]) return null
+        }
+        val o = SQLITE_USER_VERSION_OFFSET
+        return ((header[o].toInt() and 0xFF) shl 24) or
+            ((header[o + 1].toInt() and 0xFF) shl 16) or
+            ((header[o + 2].toInt() and 0xFF) shl 8) or
+            (header[o + 3].toInt() and 0xFF)
+    }
+
+    private fun verifyStagedSqliteDatabase(dbFile: File): Boolean {
+        if (readSqliteUserVersion(dbFile) !in 1..CURRENT_DB_SCHEMA_VERSION) {
+            return false
+        }
+        return runCatching {
+            val db = SQLiteDatabase.openDatabase(
+                dbFile.absolutePath,
+                null,
+                SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+            )
+            try {
+                val userVersion = db.rawQuery("PRAGMA user_version", null).use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getInt(0) else 0
+                }
+                if (userVersion !in 1..CURRENT_DB_SCHEMA_VERSION) {
+                    return@runCatching false
+                }
+                val integrityOk = db.rawQuery("PRAGMA integrity_check", null).use { cursor ->
+                    cursor.moveToFirst() &&
+                        cursor.count == 1 &&
+                        cursor.getString(0).equals("ok", ignoreCase = true)
+                }
+                if (!integrityOk) {
+                    return@runCatching false
+                }
+                db.rawQuery(
+                    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'daily_pages'",
+                    null,
+                ).use { cursor ->
+                    cursor.moveToFirst()
+                }
+            } finally {
+                db.close()
+            }
+        }.getOrDefault(false)
     }
 
     private fun isValidSqliteHeader(file: File): Boolean {
