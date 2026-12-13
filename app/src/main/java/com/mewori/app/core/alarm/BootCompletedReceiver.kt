@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import java.time.LocalDate
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -44,11 +45,19 @@ class BootCompletedReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
+                val completedByTask = taskRepository.getCompletedEpochDaysMapFrom(LocalDate.now().toEpochDay())
                 taskRepository.getAllActiveAlarmTasks().forEach { task ->
-                    alarmScheduler.scheduleTaskAlarm(task)
+                    alarmScheduler.scheduleTaskAlarm(
+                        task = task,
+                        completedEpochDays = completedByTask[task.id].orEmpty(),
+                        cancelExistingSnooze = false,
+                    )
                 }
                 specialDayRepository.getAllActiveReminders().forEach { specialDay ->
-                    alarmScheduler.scheduleSpecialDayReminders(specialDay)
+                    alarmScheduler.scheduleSpecialDayReminders(
+                        specialDay = specialDay,
+                        cancelExistingSnooze = false,
+                    )
                 }
                 withTimeoutOrNull(8_000L) {
                     MeworiWidgetRouter.updateAllNow(context)

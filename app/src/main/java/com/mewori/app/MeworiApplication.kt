@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import javax.inject.Inject
 
 @HiltAndroidApp
@@ -39,11 +40,19 @@ class MeworiApplication : Application() {
         if (BackupManager.needsAlarmsReschedule(this)) {
             appScope.launch {
                 runCatching {
+                    val completedByTask = taskRepository.getCompletedEpochDaysMapFrom(LocalDate.now().toEpochDay())
                     taskRepository.getAllActiveAlarmTasks().forEach { task ->
-                        alarmScheduler.scheduleTaskAlarm(task)
+                        alarmScheduler.scheduleTaskAlarm(
+                            task = task,
+                            completedEpochDays = completedByTask[task.id].orEmpty(),
+                            cancelExistingSnooze = false,
+                        )
                     }
                     specialDayRepository.getAllActiveReminders().forEach { specialDay ->
-                        alarmScheduler.scheduleSpecialDayReminders(specialDay)
+                        alarmScheduler.scheduleSpecialDayReminders(
+                            specialDay = specialDay,
+                            cancelExistingSnooze = false,
+                        )
                     }
                     MeworiWidgetRouter.updateAllNow(this@MeworiApplication)
                     BackupManager.clearAlarmsNeedReschedule(this@MeworiApplication)

@@ -1,8 +1,11 @@
 package com.mewori.app.core.alarm
 
+import com.mewori.app.domain.model.PlanItemType
 import com.mewori.app.domain.model.SpecialDay
 import com.mewori.app.domain.model.SpecialDayRepeat
+import com.mewori.app.domain.model.TaskItem
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -98,6 +101,65 @@ class AlarmSchedulerLogicTest {
         assertEquals(
             today,
             AlarmScheduler.resolveNextSpecialDayTargetDate(oneTime, today, nowMillis, zone),
+        )
+    }
+
+    @Test
+    fun resolveNextTaskAlarmDate_skipsCompletedRepeatingOccurrencesTodayAndInFuture() {
+        val today = LocalDate.of(2026, 12, 13)
+        val nowMillis = ZonedDateTime.of(2026, 12, 13, 8, 0, 0, 0, zone).toInstant().toEpochMilli()
+        val dailyTask = TaskItem(
+            id = 10L,
+            epochDay = today.toEpochDay(),
+            title = "Daily meds",
+            itemType = PlanItemType.TASK,
+            repeatRule = SpecialDayRepeat.DAILY,
+            alarmEnabled = true,
+            alarmHour = 9,
+            alarmMinute = 0,
+        )
+
+        val completedDays = setOf(
+            today.toEpochDay(),
+            today.plusDays(1).toEpochDay(),
+        )
+
+        assertEquals(
+            today.plusDays(2),
+            AlarmScheduler.resolveNextTaskAlarmDate(
+                task = dailyTask,
+                fromDate = today,
+                nowMillis = nowMillis,
+                zoneId = zone,
+                completedEpochDays = completedDays,
+            ),
+        )
+    }
+
+    @Test
+    fun shouldAdvanceSpecialDayCycle_onlyAdvancesOnFinalOffsetOrAfterTargetDay() {
+        val targetDay = LocalDate.of(2026, 12, 20).toEpochDay()
+
+        assertFalse(
+            AlarmScheduler.shouldAdvanceSpecialDayCycle(
+                reminderOffset = 1,
+                targetEpochDay = targetDay,
+                todayEpochDay = targetDay,
+            ),
+        )
+        assertTrue(
+            AlarmScheduler.shouldAdvanceSpecialDayCycle(
+                reminderOffset = 0,
+                targetEpochDay = targetDay,
+                todayEpochDay = targetDay,
+            ),
+        )
+        assertTrue(
+            AlarmScheduler.shouldAdvanceSpecialDayCycle(
+                reminderOffset = 1,
+                targetEpochDay = targetDay,
+                todayEpochDay = targetDay + 1L,
+            ),
         )
     }
 }

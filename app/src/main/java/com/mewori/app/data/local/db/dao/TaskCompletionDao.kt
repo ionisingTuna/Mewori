@@ -24,6 +24,9 @@ interface TaskCompletionDao {
     @Query("SELECT * FROM task_completions WHERE epoch_day >= :fromEpochDay")
     suspend fun getFromDay(fromEpochDay: Long): List<TaskCompletionEntity>
 
+    @Query("SELECT epoch_day FROM task_completions WHERE task_id = :taskId AND epoch_day >= :fromEpochDay")
+    suspend fun getCompletedEpochDaysForTaskFrom(taskId: Long, fromEpochDay: Long): List<Long>
+
     @Upsert
     suspend fun upsert(entity: TaskCompletionEntity)
 

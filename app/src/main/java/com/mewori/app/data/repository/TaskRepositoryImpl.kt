@@ -106,6 +106,16 @@ class TaskRepositoryImpl @Inject constructor(
         return taskDao.getAllActiveAlarmTasks().map { it.toDomain() }
     }
 
+    override suspend fun getCompletedEpochDaysFrom(taskId: Long, fromEpochDay: Long): Set<Long> {
+        return taskCompletionDao.getCompletedEpochDaysForTaskFrom(taskId, fromEpochDay).toSet()
+    }
+
+    override suspend fun getCompletedEpochDaysMapFrom(fromEpochDay: Long): Map<Long, Set<Long>> {
+        return taskCompletionDao.getFromDay(fromEpochDay)
+            .groupBy({ it.taskId }, { it.epochDay })
+            .mapValues { (_, days) -> days.toSet() }
+    }
+
     private suspend fun nextSortOrderForDay(targetEpochDay: Long): Int {
         val targetDate = LocalDate.ofEpochDay(targetEpochDay)
         val occurring = taskDao.getCandidatesForDay(targetEpochDay)

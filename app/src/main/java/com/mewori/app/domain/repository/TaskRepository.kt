@@ -13,6 +13,8 @@ interface TaskRepository {
     fun observeActiveTaskEpochDays(startEpochDay: Long, endEpochDay: Long): Flow<Set<Long>>
     suspend fun getTaskById(taskId: Long): TaskItem?
     suspend fun getAllActiveAlarmTasks(): List<TaskItem>
+    suspend fun getCompletedEpochDaysFrom(taskId: Long, fromEpochDay: Long): Set<Long>
+    suspend fun getCompletedEpochDaysMapFrom(fromEpochDay: Long): Map<Long, Set<Long>>
     suspend fun saveTask(task: TaskItem): Long
     suspend fun setTaskCompleted(taskId: Long, completed: Boolean)
     suspend fun setTaskCompletedForDay(taskId: Long, epochDay: Long, completed: Boolean)

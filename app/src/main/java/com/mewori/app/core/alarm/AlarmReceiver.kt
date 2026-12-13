@@ -63,9 +63,14 @@ class AlarmReceiver : BroadcastReceiver() {
                 }.getOrDefault(false)
 
                 val isSnooze = intent.getBooleanExtra(AlarmExtras.EXTRA_IS_SNOOZE, false)
+                val reminderOffset = intent.getIntExtra(AlarmExtras.EXTRA_REMINDER_OFFSET, 0)
                 val isSpecialDay = taskId < 0L && intent.hasExtra(AlarmExtras.EXTRA_TASK_ID)
                 val isTask = taskId > 0L
-                val isOccurrenceOrPassed = LocalDate.now().toEpochDay() >= epochDay
+                val isOccurrenceOrPassed = AlarmScheduler.shouldAdvanceSpecialDayCycle(
+                    reminderOffset = reminderOffset,
+                    targetEpochDay = epochDay,
+                    todayEpochDay = LocalDate.now().toEpochDay(),
+                )
                 val needsReschedule = !isSnooze && ((isSpecialDay && isOccurrenceOrPassed) || isTask)
 
                 if (!serviceStarted || needsReschedule) {
@@ -105,9 +110,12 @@ class AlarmReceiver : BroadcastReceiver() {
                                 val task = taskRepository.getTaskById(taskId)
                                 if (task != null && task.isRepeating) {
                                     val resolvedEpoch = if (epochDay > 0L) epochDay else LocalDate.now().toEpochDay()
+                                    val nextFromEpoch = LocalDate.ofEpochDay(resolvedEpoch).plusDays(1).toEpochDay()
+                                    val completedDays = taskRepository.getCompletedEpochDaysFrom(task.id, nextFromEpoch)
                                     alarmScheduler.scheduleNextRepeatingTaskAlarm(
                                         task = task,
                                         triggeredEpochDay = resolvedEpoch,
+                                        completedEpochDays = completedDays,
                                     )
                                 }
                             }

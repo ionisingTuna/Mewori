@@ -639,13 +639,14 @@ class DailyPageViewModel @Inject constructor(
                 } else if (task.alarmEnabled) {
                     alarmScheduler.scheduleTaskAlarm(task.copy(isCompleted = false))
                 }
-            } else if (task.alarmEnabled && currentEpochDay == LocalDate.now().toEpochDay()) {
-                if (newCompleted) {
-                    alarmScheduler.cancelTaskAlarm(task.id)
-                    alarmScheduler.scheduleNextRepeatingTaskAlarm(task, triggeredEpochDay = currentEpochDay)
-                } else {
-                    alarmScheduler.scheduleTaskAlarm(task)
-                }
+            } else if (task.alarmEnabled && currentEpochDay >= LocalDate.now().toEpochDay()) {
+                val todayEpoch = LocalDate.now().toEpochDay()
+                val completedDays = taskRepository.getCompletedEpochDaysFrom(task.id, todayEpoch)
+                alarmScheduler.scheduleTaskAlarm(
+                    task = task,
+                    completedEpochDays = completedDays,
+                    cancelExistingSnooze = newCompleted && currentEpochDay == todayEpoch,
+                )
             }
             MeworiWidgetProvider.requestUpdate(appContext)
         }
@@ -847,7 +848,16 @@ class DailyPageViewModel @Inject constructor(
                 val effectiveId = if (taskToSave.id != 0L) toSaveIdOr(taskToSave.id, savedId) else savedId
                 val finalTask = taskToSave.copy(id = effectiveId)
                 if (finalTask.alarmEnabled && (finalTask.isRepeating || !finalTask.effectiveCheckable || !finalTask.isCompleted)) {
-                    alarmScheduler.scheduleTaskAlarm(finalTask)
+                    val completedDays = if (finalTask.isRepeating) {
+                        taskRepository.getCompletedEpochDaysFrom(finalTask.id, LocalDate.now().toEpochDay())
+                    } else {
+                        emptySet()
+                    }
+                    alarmScheduler.scheduleTaskAlarm(
+                        task = finalTask,
+                        completedEpochDays = completedDays,
+                        cancelExistingSnooze = true,
+                    )
                 } else {
                     alarmScheduler.cancelTaskAlarm(effectiveId)
                 }

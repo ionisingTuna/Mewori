@@ -84,10 +84,11 @@ class AlarmAlertActivity : ComponentActivity() {
     private var alarmEpochDay by mutableLongStateOf(0L)
     private var alarmSoundUri by mutableStateOf<String?>(null)
 
-    private val alarmStoppedReceiver = object : BroadcastReceiver() {
+    private val alarmStatusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == AlarmExtras.ACTION_ALARM_STOPPED) {
-                finish()
+            when (intent?.action) {
+                AlarmExtras.ACTION_ALARM_STOPPED -> finish()
+                AlarmExtras.ACTION_ALARM_UPDATED -> applyAlarmIntent(intent)
             }
         }
     }
@@ -103,7 +104,7 @@ class AlarmAlertActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        runCatching { unregisterReceiver(alarmStoppedReceiver) }
+        runCatching { unregisterReceiver(alarmStatusReceiver) }
         super.onDestroy()
     }
 
@@ -151,8 +152,11 @@ class AlarmAlertActivity : ComponentActivity() {
         applyAlarmIntent(intent)
         ContextCompat.registerReceiver(
             this,
-            alarmStoppedReceiver,
-            IntentFilter(AlarmExtras.ACTION_ALARM_STOPPED),
+            alarmStatusReceiver,
+            IntentFilter().apply {
+                addAction(AlarmExtras.ACTION_ALARM_STOPPED)
+                addAction(AlarmExtras.ACTION_ALARM_UPDATED)
+            },
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         if (!AlarmPlaybackService.isRunning) {

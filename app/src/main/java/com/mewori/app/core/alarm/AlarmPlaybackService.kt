@@ -72,6 +72,16 @@ class AlarmPlaybackService : Service() {
         isRunning = true
         val gen = activeGeneration.incrementAndGet()
         activeRecordJob?.cancel()
+        val supersededHistoryId = currentHistoryId
+        if (supersededHistoryId > 0L) {
+            serviceScope.launch {
+                withContext(NonCancellable) {
+                    runCatching {
+                        alarmHistoryRepository.updateStatus(supersededHistoryId, AlarmHistoryStatus.MISSED)
+                    }
+                }
+            }
+        }
         pendingEarlyStatus.set(null)
         currentHistoryId = -1L
         val taskId = intent?.getLongExtra(AlarmExtras.EXTRA_TASK_ID, -1L) ?: -1L
@@ -99,6 +109,14 @@ class AlarmPlaybackService : Service() {
             0
         }
         ServiceCompat.startForeground(this, FOREGROUND_NOTIFICATION_ID, initialNotification, serviceType)
+        broadcastAlarmUpdated(
+            taskId = taskId,
+            historyId = -1L,
+            title = title,
+            notes = notes,
+            epochDay = epochDay,
+            soundUri = soundUriString,
+        )
 
         activeRecordJob = serviceScope.launch {
             withContext(NonCancellable) {
@@ -131,6 +149,14 @@ class AlarmPlaybackService : Service() {
                 if (!isDestroyed && activeGeneration.get() == gen) {
                     getSystemService(NotificationManager::class.java)
                         ?.notify(FOREGROUND_NOTIFICATION_ID, updatedNotification)
+                    broadcastAlarmUpdated(
+                        taskId = taskId,
+                        historyId = historyId,
+                        title = title,
+                        notes = notes,
+                        epochDay = epochDay,
+                        soundUri = soundUriString,
+                    )
                 }
             }
         }
@@ -157,6 +183,26 @@ class AlarmPlaybackService : Service() {
         )
         serviceScope.cancel()
         super.onDestroy()
+    }
+
+    private fun broadcastAlarmUpdated(
+        taskId: Long,
+        historyId: Long,
+        title: String,
+        notes: String,
+        epochDay: Long,
+        soundUri: String?,
+    ) {
+        sendBroadcast(
+            Intent(AlarmExtras.ACTION_ALARM_UPDATED).setPackage(packageName).apply {
+                putExtra(AlarmExtras.EXTRA_TASK_ID, taskId)
+                putExtra(AlarmExtras.EXTRA_HISTORY_ID, historyId)
+                putExtra(AlarmExtras.EXTRA_TASK_TITLE, title)
+                putExtra(AlarmExtras.EXTRA_TASK_NOTES, notes)
+                putExtra(AlarmExtras.EXTRA_EPOCH_DAY, epochDay)
+                putExtra(AlarmExtras.EXTRA_SOUND_URI, soundUri)
+            },
+        )
     }
 
     private fun buildAlarmNotification(
