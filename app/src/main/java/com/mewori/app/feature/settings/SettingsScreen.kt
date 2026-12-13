@@ -44,6 +44,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -897,8 +898,17 @@ fun SettingsScreen(
     }
 
     if (showPeriodDatePicker) {
-        val initialMillis = (prefs.lastPeriodStartEpochDay ?: LocalDate.now().toEpochDay()) * 86_400_000L
-        val pickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+        val today = LocalDate.now()
+        val todayEpoch = today.toEpochDay()
+        val todayUtcMillis = today.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        val initialMillis = (prefs.lastPeriodStartEpochDay ?: todayEpoch).coerceAtMost(todayEpoch) * 86_400_000L
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = initialMillis,
+            selectableDates = object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long): Boolean = utcTimeMillis <= todayUtcMillis
+                override fun isSelectableYear(year: Int): Boolean = year <= today.year
+            },
+        )
         DatePickerDialog(
             onDismissRequest = { showPeriodDatePicker = false },
             confirmButton = {
@@ -909,6 +919,7 @@ fun SettingsScreen(
                                 .atZone(ZoneOffset.UTC)
                                 .toLocalDate()
                                 .toEpochDay()
+                                .coerceAtMost(todayEpoch)
                             viewModel.onLastPeriodStartChange(picked)
                         }
                         showPeriodDatePicker = false
