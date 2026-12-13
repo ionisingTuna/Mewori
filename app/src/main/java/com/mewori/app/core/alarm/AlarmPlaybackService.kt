@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -60,6 +61,7 @@ class AlarmPlaybackService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         isDestroyed = false
+        isRunning = true
         currentHistoryId = -1L
         val taskId = intent?.getLongExtra(AlarmExtras.EXTRA_TASK_ID, -1L) ?: -1L
         val title = intent?.getStringExtra(AlarmExtras.EXTRA_TASK_TITLE)
@@ -123,6 +125,7 @@ class AlarmPlaybackService : Service() {
 
     override fun onDestroy() {
         isDestroyed = true
+        isRunning = false
         currentHistoryId = -1L
         timeoutHandler.removeCallbacks(autoStopRunnable)
         stopAlarmSound()
@@ -142,50 +145,51 @@ class AlarmPlaybackService : Service() {
         notes: String,
         epochDay: Long,
         soundUri: String?,
-    ) = NotificationCompat.Builder(this, AlarmNotificationChannels.ALARM_CHANNEL_ID)
-        .setSmallIcon(R.drawable.ic_alarm_notification)
-        .setContentTitle(title)
-        .setContentText(
-            notes.ifBlank { getString(R.string.alarm_notification_default_text) },
-        )
-        .setCategory(NotificationCompat.CATEGORY_ALARM)
-        .setPriority(NotificationCompat.PRIORITY_MAX)
-        .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-        .setOngoing(true)
-        .setAutoCancel(false)
-        .setFullScreenIntent(
-            createFullScreenPendingIntent(taskId, historyId, title, notes, epochDay, soundUri),
-            true,
-        )
-        .addAction(
-            0,
-            getString(R.string.alarm_action_dismiss),
-            createActionPendingIntent(
-                action = AlarmExtras.ACTION_ALARM_DISMISS,
-                requestCode = REQUEST_CODE_DISMISS,
-                taskId = taskId,
-                historyId = historyId,
-                title = title,
-                notes = notes,
-                epochDay = epochDay,
-                soundUri = soundUri,
-            ),
-        )
-        .addAction(
-            0,
-            getString(R.string.alarm_action_snooze),
-            createActionPendingIntent(
-                action = AlarmExtras.ACTION_ALARM_SNOOZE,
-                requestCode = REQUEST_CODE_SNOOZE,
-                taskId = taskId,
-                historyId = historyId,
-                title = title,
-                notes = notes,
-                epochDay = epochDay,
-                soundUri = soundUri,
-            ),
-        )
-        .build()
+    ): android.app.Notification {
+        val alertIntent = createFullScreenPendingIntent(taskId, historyId, title, notes, epochDay, soundUri)
+        return NotificationCompat.Builder(this, AlarmNotificationChannels.ALARM_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_alarm_notification)
+            .setContentTitle(title)
+            .setContentText(
+                notes.ifBlank { getString(R.string.alarm_notification_default_text) },
+            )
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setContentIntent(alertIntent)
+            .setFullScreenIntent(alertIntent, true)
+            .addAction(
+                0,
+                getString(R.string.alarm_action_dismiss),
+                createActionPendingIntent(
+                    action = AlarmExtras.ACTION_ALARM_DISMISS,
+                    requestCode = REQUEST_CODE_DISMISS,
+                    taskId = taskId,
+                    historyId = historyId,
+                    title = title,
+                    notes = notes,
+                    epochDay = epochDay,
+                    soundUri = soundUri,
+                ),
+            )
+            .addAction(
+                0,
+                getString(R.string.alarm_action_snooze),
+                createActionPendingIntent(
+                    action = AlarmExtras.ACTION_ALARM_SNOOZE,
+                    requestCode = REQUEST_CODE_SNOOZE,
+                    taskId = taskId,
+                    historyId = historyId,
+                    title = title,
+                    notes = notes,
+                    epochDay = epochDay,
+                    soundUri = soundUri,
+                ),
+            )
+            .build()
+    }
 
     private fun createFullScreenPendingIntent(
         taskId: Long,
@@ -395,8 +399,20 @@ class AlarmPlaybackService : Service() {
 
         vibrator = activeVibrator
         if (activeVibrator.hasVibrator()) {
-            val pattern = longArrayOf(0L, 450L, 450L)
-            activeVibrator.vibrate(VibrationEffect.createWaveform(pattern, 0))
+            val effect = VibrationEffect.createWaveform(longArrayOf(0L, 450L, 450L), 0)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val attrs = VibrationAttributes.Builder()
+                    .setUsage(VibrationAttributes.USAGE_ALARM)
+                    .build()
+                activeVibrator.vibrate(effect, attrs)
+            } else {
+                val attrs = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+                @Suppress("DEPRECATION")
+                activeVibrator.vibrate(effect, attrs)
+            }
         }
     }
 
@@ -411,6 +427,9 @@ class AlarmPlaybackService : Service() {
         private const val REQUEST_CODE_DISMISS = 4003
         private const val REQUEST_CODE_SNOOZE = 4004
         private const val AUTO_STOP_TIMEOUT_MS = 60_000L
+
+        @Volatile
+        var isRunning: Boolean = false
 
         @Volatile
         var currentHistoryId: Long = -1L

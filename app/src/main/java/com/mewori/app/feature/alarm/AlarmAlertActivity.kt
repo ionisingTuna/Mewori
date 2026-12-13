@@ -16,6 +16,7 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.BorderStroke
@@ -151,6 +152,10 @@ class AlarmAlertActivity : ComponentActivity() {
             IntentFilter(AlarmExtras.ACTION_ALARM_STOPPED),
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
+        if (!AlarmPlaybackService.isRunning) {
+            finish()
+            return
+        }
 
         setContent {
             val prefs by userPreferencesDataStore.preferencesFlow
@@ -245,10 +250,23 @@ class AlarmAlertActivity : ComponentActivity() {
         sendBroadcast(actionIntent)
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (!AlarmPlaybackService.isRunning) {
+            finish()
+        }
+    }
+
     private fun configureLockScreenDisplay() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
+        } else {
+            @Suppress("DEPRECATION")
+            window.addFlags(
+                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON,
+            )
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
@@ -261,6 +279,9 @@ private fun AlarmAlertScreen(
     onDismiss: () -> Unit,
     onSnooze: () -> Unit,
 ) {
+    BackHandler(enabled = true) {
+        // Require explicit Dismiss or Snooze while alarm is ringing.
+    }
     val colors = MeworiThemeTokens.colors
     val currentTime = remember {
         LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
