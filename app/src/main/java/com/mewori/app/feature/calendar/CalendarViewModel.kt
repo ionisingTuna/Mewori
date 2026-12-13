@@ -183,7 +183,11 @@ class CalendarViewModel @Inject constructor(
         }
         val upcomingAndUnreadFlow = combine(
             specialDayRepository.observeUpcoming(fromEpochDay = today.toEpochDay(), limit = 8),
-            taskRepository.observeUpcoming(fromEpochDay = today.toEpochDay(), limit = 8),
+            taskRepository.observeUpcoming(
+                fromEpochDay = today.toEpochDay(),
+                limit = 8,
+                includeCompleted = false,
+            ),
             alarmHistoryRepository.observeUnreadCount(),
         ) { upcomingSpecialDays, upcomingTasks, unreadCount ->
             Triple(upcomingSpecialDays, upcomingTasks, unreadCount)

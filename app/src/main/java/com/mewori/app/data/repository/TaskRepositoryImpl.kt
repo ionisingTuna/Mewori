@@ -59,37 +59,24 @@ class TaskRepositoryImpl @Inject constructor(
         }
     }
 
-    override fun observeUpcoming(fromEpochDay: Long, limit: Int): Flow<List<Pair<TaskItem, Long>>> {
+    override fun observeUpcoming(
+        fromEpochDay: Long,
+        limit: Int,
+        includeCompleted: Boolean,
+    ): Flow<List<Pair<TaskItem, Long>>> {
         val fromDate = LocalDate.ofEpochDay(fromEpochDay)
         return combine(
             taskDao.observeFromDayOrRepeating(fromEpochDay),
             taskCompletionDao.observeFromDay(fromEpochDay),
         ) { entities, completions ->
             val completionKeys = completions.mapTo(HashSet()) { it.taskId to it.epochDay }
-            entities
-                .map { it.toDomain() }
-                .mapNotNull { item ->
-                    val nextDate = item.nextOccurrenceOnOrAfter(fromDate) ?: return@mapNotNull null
-                    val nextEpoch = nextDate.toEpochDay()
-                    val resolvedCompleted = if (!item.effectiveCheckable) {
-                        false
-                    } else if (item.isRepeating) {
-                        completionKeys.contains(item.id to nextEpoch)
-                    } else {
-                        item.isCompleted
-                    }
-                    item.copy(isCompleted = resolvedCompleted) to nextEpoch
-                }
-                .sortedWith(
-                    compareBy<Pair<TaskItem, Long>>(
-                        { it.second },
-                        { if (it.first.effectiveCheckable && it.first.isCompleted) 1 else 0 },
-                        { it.first.alarmHour ?: Int.MAX_VALUE },
-                        { it.first.alarmMinute ?: Int.MAX_VALUE },
-                        { it.first.createdAtMillis },
-                    ),
-                )
-                .take(limit)
+            resolveUpcomingTasks(
+                tasks = entities.map { it.toDomain() },
+                completionKeys = completionKeys,
+                fromDate = fromDate,
+                limit = limit,
+                includeCompleted = includeCompleted,
+            )
         }
     }
 
@@ -200,6 +187,62 @@ class TaskRepositoryImpl @Inject constructor(
     }
 
     companion object {
+        private const val MAX_REPEATING_SKIP_OCCURRENCES = 366
+
+        internal fun resolveUpcomingTasks(
+            tasks: List<TaskItem>,
+            completionKeys: Set<Pair<Long, Long>>,
+            fromDate: LocalDate,
+            limit: Int,
+            includeCompleted: Boolean = true,
+        ): List<Pair<TaskItem, Long>> {
+            return tasks
+                .mapNotNull { item ->
+                    var nextDate = item.nextOccurrenceOnOrAfter(fromDate) ?: return@mapNotNull null
+                    var nextEpoch = nextDate.toEpochDay()
+                    if (!includeCompleted && item.effectiveCheckable) {
+                        if (item.isRepeating) {
+                            var attempts = 0
+                            while (completionKeys.contains(item.id to nextEpoch) &&
+                                attempts < MAX_REPEATING_SKIP_OCCURRENCES
+                            ) {
+                                nextDate = item.nextOccurrenceOnOrAfter(nextDate.plusDays(1))
+                                    ?: return@mapNotNull null
+                                nextEpoch = nextDate.toEpochDay()
+                                attempts++
+                            }
+                            if (completionKeys.contains(item.id to nextEpoch)) {
+                                return@mapNotNull null
+                            }
+                            item.copy(isCompleted = false) to nextEpoch
+                        } else if (item.isCompleted) {
+                            null
+                        } else {
+                            item.copy(isCompleted = false) to nextEpoch
+                        }
+                    } else {
+                        val resolvedCompleted = if (!item.effectiveCheckable) {
+                            false
+                        } else if (item.isRepeating) {
+                            completionKeys.contains(item.id to nextEpoch)
+                        } else {
+                            item.isCompleted
+                        }
+                        item.copy(isCompleted = resolvedCompleted) to nextEpoch
+                    }
+                }
+                .sortedWith(
+                    compareBy<Pair<TaskItem, Long>>(
+                        { it.second },
+                        { if (it.first.effectiveCheckable && it.first.isCompleted) 1 else 0 },
+                        { it.first.alarmHour ?: Int.MAX_VALUE },
+                        { it.first.alarmMinute ?: Int.MAX_VALUE },
+                        { it.first.createdAtMillis },
+                    ),
+                )
+                .take(limit)
+        }
+
         fun TaskEntity.toDomain(): TaskItem = TaskItem(
             id = id,
             epochDay = epochDay,

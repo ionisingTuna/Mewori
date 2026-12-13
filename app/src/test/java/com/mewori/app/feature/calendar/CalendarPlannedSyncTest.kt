@@ -1,5 +1,6 @@
 package com.mewori.app.feature.calendar
 
+import com.mewori.app.data.repository.TaskRepositoryImpl
 import com.mewori.app.domain.model.PlanItemType
 import com.mewori.app.domain.model.SpecialDay
 import com.mewori.app.domain.model.SpecialDayRepeat
@@ -95,5 +96,60 @@ class CalendarPlannedSyncTest {
             listOf(LocalDate.of(2026, 12, 15)),
             monthlyEvent.occurrencesInRange(monthStart, monthEnd),
         )
+    }
+
+    @Test
+    fun resolveUpcomingTasks_pendingModeDoesNotStarveFutureTasksAndAdvancesCompletedRepeatingTasks() {
+        val today = LocalDate.of(2026, 12, 13)
+        val todayEpoch = today.toEpochDay()
+        val tomorrow = today.plusDays(1).toEpochDay()
+
+        val completedToday = (1L..8L).map { idx ->
+            TaskItem(
+                id = idx,
+                epochDay = todayEpoch,
+                title = "Done $idx",
+                isCompleted = true,
+                itemType = PlanItemType.TASK,
+            )
+        }
+        val tomorrowTask = TaskItem(
+            id = 20L,
+            epochDay = tomorrow,
+            title = "Tomorrow pending",
+            isCompleted = false,
+            itemType = PlanItemType.TASK,
+        )
+        val dailyTask = TaskItem(
+            id = 21L,
+            epochDay = todayEpoch,
+            title = "Daily stretch",
+            repeatRule = SpecialDayRepeat.DAILY,
+            itemType = PlanItemType.TASK,
+        )
+
+        val pendingResult = TaskRepositoryImpl.resolveUpcomingTasks(
+            tasks = completedToday + tomorrowTask + dailyTask,
+            completionKeys = setOf(21L to todayEpoch),
+            fromDate = today,
+            limit = 8,
+            includeCompleted = false,
+        )
+        assertEquals(2, pendingResult.size)
+        assertEquals(
+            setOf("Tomorrow pending" to tomorrow, "Daily stretch" to tomorrow),
+            pendingResult.map { it.first.title to it.second }.toSet(),
+        )
+        assertEquals(false, pendingResult.first { it.first.id == 21L }.first.isCompleted)
+
+        val fullUpcomingResult = TaskRepositoryImpl.resolveUpcomingTasks(
+            tasks = listOf(dailyTask, tomorrowTask),
+            completionKeys = setOf(21L to todayEpoch),
+            fromDate = today,
+            limit = 8,
+            includeCompleted = true,
+        )
+        assertEquals(todayEpoch, fullUpcomingResult.first { it.first.id == 21L }.second)
+        assertEquals(true, fullUpcomingResult.first { it.first.id == 21L }.first.isCompleted)
     }
 }
