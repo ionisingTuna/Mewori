@@ -97,7 +97,7 @@ class StickerRepositoryImpl @Inject constructor(
     }
 
     override suspend fun saveSticker(sticker: PlacedSticker): Long {
-        return stickerPlacementDao.upsert(
+        val upsertedId = stickerPlacementDao.upsert(
             StickerPlacementEntity(
                 id = sticker.id,
                 epochDay = sticker.epochDay,
@@ -111,6 +111,7 @@ class StickerRepositoryImpl @Inject constructor(
                 flipX = sticker.flipX,
             ),
         )
+        return if (upsertedId > 0L) upsertedId else sticker.id
     }
 
     override suspend fun deleteSticker(id: Long) {

@@ -74,7 +74,8 @@ class SpecialDayRepositoryImpl @Inject constructor(
     }
 
     override suspend fun save(specialDay: SpecialDay): Long {
-        return specialDayDao.upsert(specialDay.toEntity())
+        val upsertedId = specialDayDao.upsert(specialDay.toEntity())
+        return if (upsertedId > 0L) upsertedId else specialDay.id
     }
 
     override suspend fun delete(id: Long) {

@@ -121,9 +121,10 @@ class TaskRepositoryImpl @Inject constructor(
 
     override suspend fun saveTask(task: TaskItem): Long {
         val oldSoundUri = if (task.id != 0L) taskDao.getById(task.id)?.soundUri else null
-        val savedId = taskDao.upsert(task.toEntity())
+        val upsertedId = taskDao.upsert(task.toEntity())
+        val savedId = if (upsertedId > 0L) upsertedId else task.id
         if (oldSoundUri != null && oldSoundUri != task.soundUri) {
-            cleanupUnusedSoundFile(oldSoundUri, task.id)
+            cleanupUnusedSoundFile(oldSoundUri, savedId)
         }
         return savedId
     }
