@@ -70,6 +70,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -873,6 +874,19 @@ fun DailyPageScreen(
                                 onNoteTextChange = { text ->
                                     viewModel.onPageNoteTextChange(uiState.epochDay, text)
                                 },
+                                pageStrokes = pageStrokes,
+                                pageIndex = pageIndex,
+                                onStrokeCompleted = viewModel::onStrokeCompleted,
+                                onEraseWholeStrokes = viewModel::onEraseWholeStrokes,
+                                onStrokeSound = { tool, isStart ->
+                                    if (uiState.pageTurnSoundEnabled) {
+                                        if (tool == com.mewori.app.domain.model.PenToolType.ERASER) {
+                                            pageTurnSoundPlayer.playEraser(force = isStart)
+                                        } else {
+                                            pageTurnSoundPlayer.playPencil(force = isStart)
+                                        }
+                                    }
+                                },
                             )
 
                             androidx.compose.animation.AnimatedVisibility(
@@ -925,6 +939,19 @@ fun DailyPageScreen(
                                     onNoteTextChange = { text ->
                                         viewModel.onExtraPageNoteTextChange(extraPage.epochDay, extraPage.pageIndex, text)
                                     },
+                                    pageStrokes = pageStrokes,
+                                    drawingState = uiState.drawingState,
+                                    onStrokeCompleted = viewModel::onStrokeCompleted,
+                                    onEraseWholeStrokes = viewModel::onEraseWholeStrokes,
+                                    onStrokeSound = { tool, isStart ->
+                                        if (uiState.pageTurnSoundEnabled) {
+                                            if (tool == com.mewori.app.domain.model.PenToolType.ERASER) {
+                                                pageTurnSoundPlayer.playEraser(force = isStart)
+                                            } else {
+                                                pageTurnSoundPlayer.playPencil(force = isStart)
+                                            }
+                                        }
+                                    },
                                 )
                             }
                         }
@@ -948,27 +975,6 @@ fun DailyPageScreen(
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                             )
                         }
-
-                        DrawingCanvasLayer(
-                            strokes = pageStrokes,
-                            isInteractive = isDrawMode && isCurrentSlot,
-                            activeTool = uiState.drawingState.activeTool,
-                            activeColorArgb = uiState.drawingState.activeColorArgb,
-                            activeStrokeWidthDp = uiState.drawingState.activeWidthDp,
-                            eraseWholeStroke = uiState.drawingState.eraseWholeStroke,
-                            onStrokeCompleted = viewModel::onStrokeCompleted,
-                            onEraseWholeStrokes = viewModel::onEraseWholeStrokes,
-                            canvasKey = "${uiState.epochDay}_$pageIndex",
-                            onStrokeSound = { tool, isStart ->
-                                if (uiState.pageTurnSoundEnabled) {
-                                    if (tool == com.mewori.app.domain.model.PenToolType.ERASER) {
-                                        pageTurnSoundPlayer.playEraser(force = isStart)
-                                    } else {
-                                        pageTurnSoundPlayer.playPencil(force = isStart)
-                                    }
-                                }
-                            },
-                        )
                     }
                 }
 
@@ -1221,13 +1227,27 @@ private fun MainDailyPageContent(
     onPeekVoiceStart: (com.mewori.app.domain.model.VoiceNoteItem) -> Unit,
     onPeekEnd: () -> Unit,
     onNoteTextChange: (String) -> Unit,
+    pageStrokes: List<com.mewori.app.domain.model.DrawingStroke>,
+    pageIndex: Int,
+    onStrokeCompleted: (com.mewori.app.domain.model.DrawingStroke) -> Unit,
+    onEraseWholeStrokes: (Set<Long>) -> Unit,
+    onStrokeSound: (com.mewori.app.domain.model.PenToolType, Boolean) -> Unit,
 ) {
     val colors = MeworiThemeTokens.colors
     val metrics = uiState.pageTemplate.paperMetrics()
     val scrollState = rememberScrollState()
+    val configuration = LocalConfiguration.current
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val viewportMinHeight = maxHeight
+        var stablePaperMinHeight by remember(configuration.orientation) {
+            mutableStateOf(viewportMinHeight)
+        }
+        LaunchedEffect(viewportMinHeight, isImeVisible) {
+            if (!isImeVisible && viewportMinHeight > 0.dp) {
+                stablePaperMinHeight = viewportMinHeight
+            }
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -1236,7 +1256,7 @@ private fun MainDailyPageContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = viewportMinHeight)
+                    .defaultMinSize(minHeight = stablePaperMinHeight)
                     .padding(bottom = 180.dp),
             ) {
                 uiState.specialDays.forEach { specialDay ->
@@ -1339,6 +1359,20 @@ private fun MainDailyPageContent(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
+
+            DrawingCanvasLayer(
+                strokes = pageStrokes,
+                isInteractive = isDrawMode && isCurrentSlot,
+                activeTool = uiState.drawingState.activeTool,
+                activeColorArgb = uiState.drawingState.activeColorArgb,
+                activeStrokeWidthDp = uiState.drawingState.activeWidthDp,
+                eraseWholeStroke = uiState.drawingState.eraseWholeStroke,
+                onStrokeCompleted = onStrokeCompleted,
+                onEraseWholeStrokes = onEraseWholeStrokes,
+                canvasKey = "${uiState.epochDay}_$pageIndex",
+                onStrokeSound = onStrokeSound,
+                modifier = Modifier.matchParentSize(),
+            )
         }
     }
 }
@@ -1369,12 +1403,26 @@ private fun ExtraDailyPageContent(
     onPeekMediaStart: (MediaAttachment) -> Unit,
     onPeekEnd: () -> Unit,
     onNoteTextChange: (String) -> Unit,
+    pageStrokes: List<com.mewori.app.domain.model.DrawingStroke>,
+    drawingState: DrawingUiState,
+    onStrokeCompleted: (com.mewori.app.domain.model.DrawingStroke) -> Unit,
+    onEraseWholeStrokes: (Set<Long>) -> Unit,
+    onStrokeSound: (com.mewori.app.domain.model.PenToolType, Boolean) -> Unit,
 ) {
     val metrics = pageTemplate.paperMetrics()
     val scrollState = rememberScrollState()
+    val configuration = LocalConfiguration.current
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val viewportMinHeight = maxHeight
+        var stablePaperMinHeight by remember(configuration.orientation) {
+            mutableStateOf(viewportMinHeight)
+        }
+        LaunchedEffect(viewportMinHeight, isImeVisible) {
+            if (!isImeVisible && viewportMinHeight > 0.dp) {
+                stablePaperMinHeight = viewportMinHeight
+            }
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -1383,7 +1431,7 @@ private fun ExtraDailyPageContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = viewportMinHeight)
+                    .defaultMinSize(minHeight = stablePaperMinHeight)
                     .padding(bottom = 180.dp),
             ) {
                 MediaAttachmentsSection(
@@ -1431,6 +1479,20 @@ private fun ExtraDailyPageContent(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
+
+            DrawingCanvasLayer(
+                strokes = pageStrokes,
+                isInteractive = isDrawMode && isCurrentSlot,
+                activeTool = drawingState.activeTool,
+                activeColorArgb = drawingState.activeColorArgb,
+                activeStrokeWidthDp = drawingState.activeWidthDp,
+                eraseWholeStroke = drawingState.eraseWholeStroke,
+                onStrokeCompleted = onStrokeCompleted,
+                onEraseWholeStrokes = onEraseWholeStrokes,
+                canvasKey = "${extraPage.epochDay}_${extraPage.pageIndex}",
+                onStrokeSound = onStrokeSound,
+                modifier = Modifier.matchParentSize(),
+            )
         }
     }
 }

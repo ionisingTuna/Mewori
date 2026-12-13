@@ -50,6 +50,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 
 data class TaskEditorState(
@@ -180,6 +181,8 @@ class DailyPageViewModel @Inject constructor(
     private val editorStateFlow = MutableStateFlow(TaskEditorState())
     private val specialDayEditorFlow = MutableStateFlow(SpecialDayEditorState())
     private val drawingControlsFlow = MutableStateFlow(DrawingUiState())
+    private val pendingStrokesFlow = MutableStateFlow<Map<Pair<Long, Int>, Pair<Long, List<DrawingStroke>>>>(emptyMap())
+    private val strokeWriteSeq = AtomicLong(0L)
 
     val uiState: StateFlow<DailyPageUiState> = selectedEpochDayFlow
         .flatMapLatest { epochDay ->
@@ -220,22 +223,26 @@ class DailyPageViewModel @Inject constructor(
                 coreFlow,
                 creativeFlow,
                 pageSettingsFlow,
-                editorStateFlow,
-                combine(specialDayEditorFlow, drawingControlsFlow, ::Pair),
-            ) { (page, tasks, specialDays), creative, pageSettings, editor, (specialEditor, controls) ->
+                combine(editorStateFlow, specialDayEditorFlow, ::Pair),
+                combine(drawingControlsFlow, pendingStrokesFlow, ::Pair),
+            ) { (page, tasks, specialDays), creative, pageSettings, (editor, specialEditor), (controls, pendingStrokes) ->
                 val clampedSlot = pageSettings.activeSlot.coerceIn(0, creative.extraPages.size)
+                val resolvedMainStrokes = pendingStrokes[epochDay to 0]?.second ?: creative.mainStrokes
+                val resolvedExtraPages = creative.extraPages.map { ep ->
+                    pendingStrokes[epochDay to ep.pageIndex]?.second?.let { ep.copy(strokes = it) } ?: ep
+                }
                 val activeStrokes = if (clampedSlot == 0) {
-                    creative.mainStrokes
+                    resolvedMainStrokes
                 } else {
-                    creative.extraPages.getOrNull(clampedSlot - 1)?.strokes ?: emptyList()
+                    resolvedExtraPages.getOrNull(clampedSlot - 1)?.strokes ?: emptyList()
                 }
                 DailyPageUiState(
                     epochDay = epochDay,
                     date = LocalDate.ofEpochDay(epochDay),
                     today = LocalDate.now(),
                     page = page,
-                    mainPageStrokes = creative.mainStrokes,
-                    extraPages = creative.extraPages,
+                    mainPageStrokes = resolvedMainStrokes,
+                    extraPages = resolvedExtraPages,
                     activePageSlot = clampedSlot,
                     pendingPageScrollSlot = pageSettings.pendingScroll,
                     pageTurnStyle = pageSettings.pageTurnStyle,
@@ -411,6 +418,11 @@ class DailyPageViewModel @Inject constructor(
         private val notePersistScope = CoroutineScope(
             SupervisorJob() + Dispatchers.IO.limitedParallelism(1),
         )
+
+        @OptIn(ExperimentalCoroutinesApi::class)
+        private val strokePersistScope = CoroutineScope(
+            SupervisorJob() + Dispatchers.IO.limitedParallelism(1),
+        )
     }
 
     fun onInputModeChange(mode: DailyPageInputMode) {
@@ -451,13 +463,22 @@ class DailyPageViewModel @Inject constructor(
         pageIndex: Int,
         strokes: List<DrawingStroke>,
     ) {
-        authoritativeStrokePageKey = epochDay to pageIndex
+        val key = epochDay to pageIndex
+        val seq = strokeWriteSeq.incrementAndGet()
+        authoritativeStrokePageKey = key
         authoritativePageStrokes = strokes
-        viewModelScope.launch {
-            if (pageIndex == 0) {
-                pageDrawingRepository.saveStrokes(epochDay, strokes)
-            } else {
-                extraPageRepository.saveStrokes(epochDay, pageIndex, strokes)
+        pendingStrokesFlow.update { it + (key to (seq to strokes)) }
+        strokePersistScope.launch {
+            try {
+                if (pageIndex == 0) {
+                    pageDrawingRepository.saveStrokes(epochDay, strokes)
+                } else {
+                    extraPageRepository.saveStrokes(epochDay, pageIndex, strokes)
+                }
+            } finally {
+                pendingStrokesFlow.update { current ->
+                    if (current[key]?.first == seq) current - key else current
+                }
             }
         }
     }
