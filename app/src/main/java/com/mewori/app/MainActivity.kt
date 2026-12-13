@@ -12,10 +12,13 @@ import android.os.CancellationSignal
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -208,14 +212,14 @@ class MainActivity : ComponentActivity() {
                 paperToneMode = prefs.paperToneMode,
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
+                    MeworiNavHost(
+                        pendingWidgetDestination = if (needsLock) null else pendingWidgetDestination,
+                        onConsumeWidgetDestination = { pendingWidgetDestination = null },
+                    )
                     if (needsLock) {
                         AppLockOverlay(
                             onUnlockClick = { triggerAppLockAuth() },
-                        )
-                    } else {
-                        MeworiNavHost(
-                            pendingWidgetDestination = pendingWidgetDestination,
-                            onConsumeWidgetDestination = { pendingWidgetDestination = null },
+                            onBackPressed = { moveTaskToBack(true) },
                         )
                     }
                 }
@@ -231,12 +235,21 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun AppLockOverlay(
     onUnlockClick: () -> Unit,
+    onBackPressed: () -> Unit,
 ) {
+    BackHandler(enabled = true) {
+        onBackPressed()
+    }
     val colors = MeworiThemeTokens.colors
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.paperCream)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {},
+            )
             .padding(32.dp),
         contentAlignment = Alignment.Center,
     ) {
