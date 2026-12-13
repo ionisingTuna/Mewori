@@ -65,6 +65,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -155,11 +156,11 @@ fun DailyPageScreen(
     var recordingPageIndex by remember { mutableIntStateOf(0) }
     var playingVoiceNoteId by remember { mutableStateOf<Long?>(null) }
 
-    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
-    var pendingCameraFile by remember { mutableStateOf<File?>(null) }
-    var pendingCameraEpochDay by remember { mutableStateOf<Long?>(null) }
-    var pendingCameraPageIndex by remember { mutableIntStateOf(0) }
-    var pendingCameraTarget by remember { mutableStateOf(PendingCameraTarget.PAGE_BACKGROUND) }
+    var pendingCameraUriString by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingCameraFilePath by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingCameraEpochDay by rememberSaveable { mutableStateOf<Long?>(null) }
+    var pendingCameraPageIndex by rememberSaveable { mutableIntStateOf(0) }
+    var pendingCameraTargetName by rememberSaveable { mutableStateOf(PendingCameraTarget.PAGE_BACKGROUND.name) }
 
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) {
         if (isRecording) {
@@ -358,13 +359,14 @@ fun DailyPageScreen(
     val takePictureLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture(),
     ) { success ->
-        val uri = pendingCameraUri
-        val tempFile = pendingCameraFile
-        val target = pendingCameraTarget
+        val uri = pendingCameraUriString?.let { Uri.parse(it) }
+        val tempFile = pendingCameraFilePath?.let { File(it) }
+        val target = runCatching { PendingCameraTarget.valueOf(pendingCameraTargetName) }
+            .getOrDefault(PendingCameraTarget.PAGE_BACKGROUND)
         val targetEpochDay = pendingCameraEpochDay ?: uiState.epochDay
         val targetPageIndex = pendingCameraPageIndex
-        pendingCameraUri = null
-        pendingCameraFile = null
+        pendingCameraUriString = null
+        pendingCameraFilePath = null
         pendingCameraEpochDay = null
         if (success && uri != null) {
             scope.launch {
@@ -405,12 +407,12 @@ fun DailyPageScreen(
     val captureVideoLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CaptureVideo(),
     ) { success ->
-        val uri = pendingCameraUri
-        val tempFile = pendingCameraFile
+        val uri = pendingCameraUriString?.let { Uri.parse(it) }
+        val tempFile = pendingCameraFilePath?.let { File(it) }
         val targetEpochDay = pendingCameraEpochDay ?: uiState.epochDay
         val targetPageIndex = pendingCameraPageIndex
-        pendingCameraUri = null
-        pendingCameraFile = null
+        pendingCameraUriString = null
+        pendingCameraFilePath = null
         pendingCameraEpochDay = null
         if (success && uri != null) {
             scope.launch {
@@ -437,21 +439,21 @@ fun DailyPageScreen(
     }
 
     fun launchCameraForTarget(target: PendingCameraTarget) {
-        pendingCameraTarget = target
+        pendingCameraTargetName = target.name
         pendingCameraEpochDay = uiState.epochDay
         pendingCameraPageIndex = uiState.pageIndexForSlot(uiState.activePageSlot)
-        pendingCameraFile?.let { staleFile ->
-            scope.launch { LocalPhotoStorage.deleteLocalImage(staleFile.absolutePath) }
+        pendingCameraFilePath?.let { stalePath ->
+            scope.launch { LocalPhotoStorage.deleteLocalImage(stalePath) }
         }
         if (target == PendingCameraTarget.NOTE_VIDEO) {
             val (uri, file) = LocalPhotoStorage.createCameraVideoUri(context)
-            pendingCameraUri = uri
-            pendingCameraFile = file
+            pendingCameraUriString = uri.toString()
+            pendingCameraFilePath = file.absolutePath
             captureVideoLauncher.launch(uri)
         } else {
             val (uri, file) = LocalPhotoStorage.createCameraCaptureUri(context)
-            pendingCameraUri = uri
-            pendingCameraFile = file
+            pendingCameraUriString = uri.toString()
+            pendingCameraFilePath = file.absolutePath
             takePictureLauncher.launch(uri)
         }
     }
@@ -460,12 +462,14 @@ fun DailyPageScreen(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
         if (granted) {
-            launchCameraForTarget(pendingCameraTarget)
+            val target = runCatching { PendingCameraTarget.valueOf(pendingCameraTargetName) }
+                .getOrDefault(PendingCameraTarget.PAGE_BACKGROUND)
+            launchCameraForTarget(target)
         }
     }
 
     fun requestCameraAndLaunch(target: PendingCameraTarget) {
-        pendingCameraTarget = target
+        pendingCameraTargetName = target.name
         val hasCam = ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.CAMERA,

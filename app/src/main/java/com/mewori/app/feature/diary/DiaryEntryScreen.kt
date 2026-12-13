@@ -61,6 +61,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -163,10 +164,10 @@ fun DiaryEntryScreen(
             selectedDiaryStickerId = null
         }
     }
-    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
-    var pendingCameraFile by remember { mutableStateOf<File?>(null) }
-    var pendingCameraEpochDay by remember { mutableStateOf<Long?>(null) }
-    var pendingCameraMode by remember { mutableStateOf(DiaryCameraMode.PHOTO) }
+    var pendingCameraUriString by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingCameraFilePath by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingCameraEpochDay by rememberSaveable { mutableStateOf<Long?>(null) }
+    var pendingCameraModeName by rememberSaveable { mutableStateOf(DiaryCameraMode.PHOTO.name) }
 
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) {
         if (isRecording) {
@@ -243,11 +244,11 @@ fun DiaryEntryScreen(
     val takePhotoLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture(),
     ) { success ->
-        val uri = pendingCameraUri
-        val tempFile = pendingCameraFile
+        val uri = pendingCameraUriString?.let { Uri.parse(it) }
+        val tempFile = pendingCameraFilePath?.let { File(it) }
         val targetEpochDay = pendingCameraEpochDay ?: uiState.epochDay
-        pendingCameraUri = null
-        pendingCameraFile = null
+        pendingCameraUriString = null
+        pendingCameraFilePath = null
         pendingCameraEpochDay = null
         if (success && uri != null) {
             scope.launch {
@@ -274,11 +275,11 @@ fun DiaryEntryScreen(
     val captureVideoLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CaptureVideo(),
     ) { success ->
-        val uri = pendingCameraUri
-        val tempFile = pendingCameraFile
+        val uri = pendingCameraUriString?.let { Uri.parse(it) }
+        val tempFile = pendingCameraFilePath?.let { File(it) }
         val targetEpochDay = pendingCameraEpochDay ?: uiState.epochDay
-        pendingCameraUri = null
-        pendingCameraFile = null
+        pendingCameraUriString = null
+        pendingCameraFilePath = null
         pendingCameraEpochDay = null
         if (success && uri != null) {
             scope.launch {
@@ -304,20 +305,20 @@ fun DiaryEntryScreen(
     }
 
     fun launchCamera(mode: DiaryCameraMode) {
-        pendingCameraMode = mode
+        pendingCameraModeName = mode.name
         pendingCameraEpochDay = uiState.epochDay
-        pendingCameraFile?.let { staleFile ->
-            scope.launch { LocalPhotoStorage.deleteLocalImage(staleFile.absolutePath) }
+        pendingCameraFilePath?.let { stalePath ->
+            scope.launch { LocalPhotoStorage.deleteLocalImage(stalePath) }
         }
         if (mode == DiaryCameraMode.VIDEO) {
             val (uri, file) = LocalPhotoStorage.createCameraVideoUri(context)
-            pendingCameraUri = uri
-            pendingCameraFile = file
+            pendingCameraUriString = uri.toString()
+            pendingCameraFilePath = file.absolutePath
             captureVideoLauncher.launch(uri)
         } else {
             val (uri, file) = LocalPhotoStorage.createCameraCaptureUri(context)
-            pendingCameraUri = uri
-            pendingCameraFile = file
+            pendingCameraUriString = uri.toString()
+            pendingCameraFilePath = file.absolutePath
             takePhotoLauncher.launch(uri)
         }
     }
@@ -325,11 +326,15 @@ fun DiaryEntryScreen(
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
-        if (granted) launchCamera(pendingCameraMode)
+        if (granted) {
+            val mode = runCatching { DiaryCameraMode.valueOf(pendingCameraModeName) }
+                .getOrDefault(DiaryCameraMode.PHOTO)
+            launchCamera(mode)
+        }
     }
 
     fun requestCamera(mode: DiaryCameraMode) {
-        pendingCameraMode = mode
+        pendingCameraModeName = mode.name
         val granted = ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.CAMERA,
