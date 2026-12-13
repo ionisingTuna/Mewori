@@ -396,18 +396,32 @@ fun DiaryEntryScreen(
     val localContent = localContentValue.text
     var localMood by remember(pageKey) { mutableStateOf(uiState.entry.mood) }
     var hasLocalEdits by remember(pageKey) { mutableStateOf(false) }
+    var awaitingPersistedEntry by remember(pageKey) { mutableStateOf<Triple<String, String, DailyMood?>?>(null) }
     var debouncedPreviewText by remember(pageKey) { mutableStateOf(uiState.entry.content) }
     val diaryBringIntoViewRequester = remember { BringIntoViewRequester() }
     var diaryBringIntoViewJob by remember(pageKey) { mutableStateOf<Job?>(null) }
     var diaryPendingEditScroll by remember(pageKey) { mutableStateOf(false) }
 
-    LaunchedEffect(pageKey, uiState.entry, uiState.isLoading) {
-        if (!hasLocalEdits && !uiState.isLoading) {
-            localTitle = uiState.entry.title
-            localContentValue = TextFieldValue(
-                text = uiState.entry.content,
-                selection = TextRange(uiState.entry.content.length),
-            )
+    LaunchedEffect(pageKey, uiState.entry.title, uiState.entry.content, uiState.entry.mood, uiState.isLoading) {
+        if (uiState.isLoading) return@LaunchedEffect
+        val incoming = Triple(uiState.entry.title, uiState.entry.content, uiState.entry.mood)
+        val expected = awaitingPersistedEntry
+        if (expected != null) {
+            if (incoming == expected) {
+                awaitingPersistedEntry = null
+            }
+            return@LaunchedEffect
+        }
+        if (!hasLocalEdits) {
+            if (localTitle != uiState.entry.title) {
+                localTitle = uiState.entry.title
+            }
+            if (localContentValue.text != uiState.entry.content) {
+                localContentValue = TextFieldValue(
+                    text = uiState.entry.content,
+                    selection = TextRange(uiState.entry.content.length),
+                )
+            }
             localMood = uiState.entry.mood
             debouncedPreviewText = uiState.entry.content
             draftHolder.title = uiState.entry.title
@@ -424,7 +438,10 @@ fun DiaryEntryScreen(
     LaunchedEffect(pageKey, localTitle, localContent, localMood) {
         if (!hasLocalEdits) return@LaunchedEffect
         delay(350L)
-        draftHolder.flushIfDirty()
+        if (draftHolder.dirty) {
+            awaitingPersistedEntry = Triple(draftHolder.title, draftHolder.content, draftHolder.mood)
+            draftHolder.flushIfDirty()
+        }
         hasLocalEdits = false
     }
 
@@ -623,11 +640,13 @@ fun DiaryEntryScreen(
                 MoodSelectorBar(
                     selectedMoodId = localMood?.id,
                     onSelectMood = { mood ->
+                        if (uiState.isLoading) return@MoodSelectorBar
                         if (uiState.pageTurnSoundEnabled) soundPlayer.playSoftPop()
                         localMood = mood
                         draftHolder.mood = mood
                         draftHolder.dirty = false
                         hasLocalEdits = false
+                        awaitingPersistedEntry = Triple(localTitle, localContent, mood)
                         viewModel.onSaveEntry(localTitle, localContent, mood, targetEpochDay = pageKey)
                     },
                 )
@@ -735,11 +754,13 @@ fun DiaryEntryScreen(
                                 BasicTextField(
                                     value = localTitle,
                                     onValueChange = {
+                                        if (uiState.isLoading) return@BasicTextField
                                         hasLocalEdits = true
                                         localTitle = it
                                         draftHolder.title = it
                                         draftHolder.dirty = true
                                     },
+                                    enabled = !uiState.isLoading,
                                     singleLine = true,
                                     textStyle = MaterialTheme.typography.titleMedium.copy(
                                         fontFamily = activeFontFamily,
@@ -869,6 +890,7 @@ fun DiaryEntryScreen(
                             BasicTextField(
                                 value = localContentValue,
                                 onValueChange = { updated ->
+                                    if (uiState.isLoading) return@BasicTextField
                                     val previousText = localContentValue.text
                                     val previousSelection = localContentValue.selection
                                     val textChanged = updated.text != previousText
@@ -909,6 +931,7 @@ fun DiaryEntryScreen(
                                     }
                                 },
                                 textStyle = diaryAlignedStyle,
+                                enabled = !uiState.isLoading,
                                 cursorBrush = SolidColor(colors.sakuraDeep),
                                 onTextLayout = { layout ->
                                     diaryTextLayout = layout
@@ -1206,6 +1229,7 @@ fun DiaryEntryScreen(
                 androidx.compose.material3.TextButton(
                     onClick = {
                         showDeleteEntryDialog = false
+                        awaitingPersistedEntry = null
                         hasLocalEdits = false
                         localTitle = ""
                         localContentValue = TextFieldValue("")

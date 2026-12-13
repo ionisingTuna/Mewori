@@ -209,7 +209,11 @@ class DiaryEntryViewModel @Inject constructor(
                 DiaryEntryUiState(
                     epochDay = epochDay,
                     date = LocalDate.ofEpochDay(epochDay),
-                    entry = core.persisted ?: DiaryEntry(epochDay = epochDay),
+                    entry = core.persisted ?: DiaryEntry(
+                        epochDay = epochDay,
+                        createdAtMillis = 0L,
+                        updatedAtMillis = 0L,
+                    ),
                     mediaAttachments = core.allMedia.filter { it.pageIndex == DIARY_MEDIA_PAGE_INDEX },
                     voiceNotes = core.allVoices.filter { it.pageIndex == DIARY_MEDIA_PAGE_INDEX },
                     stickers = core.stickers,
@@ -233,7 +237,11 @@ class DiaryEntryViewModel @Inject constructor(
             initialValue = DiaryEntryUiState(
                 epochDay = initialEpochDay,
                 date = LocalDate.ofEpochDay(initialEpochDay),
-                entry = DiaryEntry(epochDay = initialEpochDay),
+                entry = DiaryEntry(
+                    epochDay = initialEpochDay,
+                    createdAtMillis = 0L,
+                    updatedAtMillis = 0L,
+                ),
                 isLoading = true,
             ),
         )
@@ -397,6 +405,9 @@ class DiaryEntryViewModel @Inject constructor(
 
     companion object {
         const val DIARY_MEDIA_PAGE_INDEX = -1
-        private val diaryPersistScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        @OptIn(ExperimentalCoroutinesApi::class)
+        private val diaryPersistScope = CoroutineScope(
+            SupervisorJob() + Dispatchers.IO.limitedParallelism(1),
+        )
     }
 }
