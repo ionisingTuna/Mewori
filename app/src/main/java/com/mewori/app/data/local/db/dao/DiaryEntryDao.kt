@@ -21,6 +21,18 @@ interface DiaryEntryDao {
     @Query("SELECT * FROM diary_entries WHERE epoch_day BETWEEN :startEpochDay AND :endEpochDay ORDER BY epoch_day ASC")
     suspend fun getInRange(startEpochDay: Long, endEpochDay: Long): List<DiaryEntryEntity>
 
+    @Query(
+        """
+        SELECT DISTINCT epoch_day FROM diary_entries
+        WHERE epoch_day BETWEEN :startEpochDay AND :endEpochDay
+          AND (TRIM(title) != '' OR TRIM(content) != '' OR mood IS NOT NULL)
+        """
+    )
+    fun observeEpochDaysWithDiaryEntries(
+        startEpochDay: Long,
+        endEpochDay: Long,
+    ): Flow<List<Long>>
+
     @Upsert
     suspend fun upsert(entry: DiaryEntryEntity)
 

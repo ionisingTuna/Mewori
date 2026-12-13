@@ -16,6 +16,17 @@ interface MediaAttachmentDao {
     @Query("SELECT * FROM media_attachments WHERE epoch_day = :epochDay ORDER BY created_at_millis ASC")
     fun observeByEpochDay(epochDay: Long): Flow<List<MediaAttachmentEntity>>
 
+    @Query(
+        """
+        SELECT DISTINCT epoch_day FROM media_attachments
+        WHERE epoch_day BETWEEN :startEpochDay AND :endEpochDay
+        """
+    )
+    fun observeEpochDaysWithMedia(
+        startEpochDay: Long,
+        endEpochDay: Long,
+    ): Flow<List<Long>>
+
     @Query("SELECT * FROM media_attachments WHERE epoch_day = :epochDay AND page_index = :pageIndex")
     suspend fun getByPage(epochDay: Long, pageIndex: Int): List<MediaAttachmentEntity>
 

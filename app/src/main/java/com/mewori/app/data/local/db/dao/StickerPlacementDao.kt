@@ -14,6 +14,17 @@ interface StickerPlacementDao {
     )
     fun observeByEpochDayAndSurface(epochDay: Long, surfaceType: String): Flow<List<StickerPlacementEntity>>
 
+    @Query(
+        """
+        SELECT DISTINCT epoch_day FROM sticker_placements
+        WHERE epoch_day BETWEEN :startEpochDay AND :endEpochDay
+        """
+    )
+    fun observeEpochDaysWithStickers(
+        startEpochDay: Long,
+        endEpochDay: Long,
+    ): Flow<List<Long>>
+
     @Upsert
     suspend fun upsert(entity: StickerPlacementEntity): Long
 

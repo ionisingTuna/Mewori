@@ -21,6 +21,18 @@ interface ExtraPageDao {
     @Query("SELECT COALESCE(MAX(page_index), 0) FROM extra_pages WHERE epoch_day = :epochDay")
     suspend fun getMaxPageIndex(epochDay: Long): Int
 
+    @Query(
+        """
+        SELECT DISTINCT epoch_day FROM extra_pages
+        WHERE epoch_day BETWEEN :startEpochDay AND :endEpochDay
+          AND (TRIM(note_text) != '' OR (TRIM(strokes_json) != '' AND TRIM(strokes_json) != '[]'))
+        """
+    )
+    fun observeEpochDaysWithExtraPages(
+        startEpochDay: Long,
+        endEpochDay: Long,
+    ): Flow<List<Long>>
+
     @Upsert
     suspend fun upsert(entity: ExtraPageEntity): Long
 

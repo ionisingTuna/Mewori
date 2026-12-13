@@ -2,7 +2,11 @@ package com.mewori.app.data.repository
 
 import com.mewori.app.data.local.datastore.UserPreferencesDataStore
 import com.mewori.app.data.local.db.dao.DailyPageDao
+import com.mewori.app.data.local.db.dao.DiaryEntryDao
+import com.mewori.app.data.local.db.dao.ExtraPageDao
+import com.mewori.app.data.local.db.dao.MediaAttachmentDao
 import com.mewori.app.data.local.db.dao.PageDrawingDao
+import com.mewori.app.data.local.db.dao.StickerPlacementDao
 import com.mewori.app.data.local.db.dao.VoiceNoteDao
 import com.mewori.app.domain.repository.CalendarRepository
 import com.mewori.app.domain.repository.TaskRepository
@@ -19,6 +23,10 @@ class CalendarRepositoryImpl @Inject constructor(
     private val taskRepository: TaskRepository,
     private val pageDrawingDao: PageDrawingDao,
     private val voiceNoteDao: VoiceNoteDao,
+    private val extraPageDao: ExtraPageDao,
+    private val mediaAttachmentDao: MediaAttachmentDao,
+    private val stickerPlacementDao: StickerPlacementDao,
+    private val diaryEntryDao: DiaryEntryDao,
     private val userPreferencesDataStore: UserPreferencesDataStore,
 ) : CalendarRepository {
 
@@ -26,13 +34,24 @@ class CalendarRepositoryImpl @Inject constructor(
         startEpochDay: Long,
         endEpochDay: Long,
     ): Flow<Set<Long>> {
-        return combine(
+        val baseFlow = combine(
             dailyPageDao.observeEpochDaysWithNotes(startEpochDay, endEpochDay),
             taskRepository.observeActiveTaskEpochDays(startEpochDay, endEpochDay),
             pageDrawingDao.observeEpochDaysWithDrawings(startEpochDay, endEpochDay),
             voiceNoteDao.observeEpochDaysWithVoiceNotes(startEpochDay, endEpochDay),
         ) { noteDays, taskDays, drawingDays, voiceDays ->
             (noteDays + taskDays + drawingDays + voiceDays).toSet()
+        }
+        val creativeFlow = combine(
+            extraPageDao.observeEpochDaysWithExtraPages(startEpochDay, endEpochDay),
+            mediaAttachmentDao.observeEpochDaysWithMedia(startEpochDay, endEpochDay),
+            stickerPlacementDao.observeEpochDaysWithStickers(startEpochDay, endEpochDay),
+            diaryEntryDao.observeEpochDaysWithDiaryEntries(startEpochDay, endEpochDay),
+        ) { extraDays, mediaDays, stickerDays, diaryDays ->
+            (extraDays + mediaDays + stickerDays + diaryDays).toSet()
+        }
+        return combine(baseFlow, creativeFlow) { baseDays, creativeDays ->
+            baseDays + creativeDays
         }.distinctUntilChanged()
     }
 
