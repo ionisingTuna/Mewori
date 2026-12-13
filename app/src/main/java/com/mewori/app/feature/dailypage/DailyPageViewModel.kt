@@ -407,7 +407,10 @@ class DailyPageViewModel @Inject constructor(
     }
 
     companion object {
-        private val notePersistScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        @OptIn(ExperimentalCoroutinesApi::class)
+        private val notePersistScope = CoroutineScope(
+            SupervisorJob() + Dispatchers.IO.limitedParallelism(1),
+        )
     }
 
     fun onInputModeChange(mode: DailyPageInputMode) {

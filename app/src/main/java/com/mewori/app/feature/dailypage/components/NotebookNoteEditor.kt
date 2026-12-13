@@ -90,6 +90,7 @@ fun NotebookNoteEditor(
         mutableStateOf(TextFieldValue(text = persistedText, selection = TextRange(persistedText.length)))
     }
     var hasLocalEdits by remember(pageKey) { mutableStateOf(false) }
+    var awaitingPersistedText by remember(pageKey) { mutableStateOf<String?>(null) }
     var pendingTextEditScroll by remember(pageKey) { mutableStateOf(false) }
     var bringIntoViewJob by remember(pageKey) { mutableStateOf<Job?>(null) }
     var debouncedPreviewText by remember(pageKey) { mutableStateOf(persistedText) }
@@ -97,6 +98,14 @@ fun NotebookNoteEditor(
     var hintLayoutResult by remember(pageKey) { mutableStateOf<TextLayoutResult?>(null) }
 
     LaunchedEffect(pageKey, persistedText, isLoaded) {
+        if (!isLoaded) return@LaunchedEffect
+        val expected = awaitingPersistedText
+        if (expected != null) {
+            if (persistedText == expected) {
+                awaitingPersistedText = null
+            }
+            return@LaunchedEffect
+        }
         if (!hasLocalEdits && fieldValue.text != persistedText) {
             fieldValue = TextFieldValue(text = persistedText, selection = TextRange(persistedText.length))
             draftHolder.text = persistedText
@@ -110,7 +119,10 @@ fun NotebookNoteEditor(
     LaunchedEffect(pageKey, fieldValue.text) {
         if (!hasLocalEdits) return@LaunchedEffect
         delay(350L)
-        draftHolder.flushIfDirty()
+        if (draftHolder.text != draftHolder.savedText) {
+            awaitingPersistedText = draftHolder.text
+            draftHolder.flushIfDirty()
+        }
         hasLocalEdits = false
     }
 
@@ -309,6 +321,7 @@ fun NotebookNoteEditor(
             BasicTextField(
                 value = fieldValue,
                 onValueChange = { updated ->
+                    if (!isLoaded) return@BasicTextField
                     val previousText = fieldValue.text
                     val previousSelection = fieldValue.selection
                     val textChanged = updated.text != previousText
@@ -359,7 +372,7 @@ fun NotebookNoteEditor(
                         )
                     }
                 },
-                enabled = enabled,
+                enabled = enabled && isLoaded,
                 textStyle = alignedTextStyle.copy(color = colors.inkPrimary),
                 cursorBrush = SolidColor(colors.sakuraDeep),
                 modifier = Modifier
