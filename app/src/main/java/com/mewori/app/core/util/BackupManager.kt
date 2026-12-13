@@ -78,10 +78,20 @@ object BackupManager {
     internal const val V2_SALT_BYTES = 16
     internal const val V2_IV_BYTES = 12
     internal const val V2_GCM_TAG_BITS = 128
+    internal const val V2_GCM_TAG_BYTES = V2_GCM_TAG_BITS / 8
     internal const val V2_KEY_BITS = 256
     internal const val V2_DEFAULT_PBKDF2_ITERATIONS = 120_000
     internal const val V2_MIN_ITERATIONS = 10_000
     internal const val V2_MAX_ITERATIONS = 1_000_000
+    internal const val V2_DEFAULT_CHUNK_SIZE = 256 * 1024
+    internal const val V2_MIN_CHUNK_SIZE = 4 * 1024
+    internal const val V2_MAX_CHUNK_SIZE = 4 * 1024 * 1024
+    private const val V2_CHUNK_FLAG_MORE: Byte = 0x00
+    private const val V2_CHUNK_FLAG_FINAL: Byte = 0x01
+
+    private val activeBackupOperations = java.util.concurrent.atomic.AtomicInteger(0)
+    val isOperationInFlight: Boolean
+        get() = activeBackupOperations.get() > 0
 
     internal val MAGIC_HEADER = byteArrayOf(
         'M'.code.toByte(),
@@ -134,6 +144,7 @@ object BackupManager {
         destinationUri: Uri,
         password: String? = null,
     ): Boolean = withContext(Dispatchers.IO) {
+        activeBackupOperations.incrementAndGet()
         val timestamp = System.currentTimeMillis()
         val snapshotFile = File(context.cacheDir, "mewori_export_$timestamp.db")
         val tempZipFile = File(context.cacheDir, "mewori_export_zip_$timestamp.zip")
@@ -181,7 +192,7 @@ object BackupManager {
                     mediaCount = mediaFiles.size,
                 )
 
-                val outStream = context.contentResolver.openOutputStream(destinationUri)
+                val outStream = openTruncatedOutputStream(context, destinationUri)
                     ?: return@runCatching false
 
                 outStream.use { stream ->
@@ -210,7 +221,18 @@ object BackupManager {
         } finally {
             snapshotFile.delete()
             tempZipFile.delete()
+            activeBackupOperations.decrementAndGet()
         }
+    }
+
+    private fun openTruncatedOutputStream(context: Context, uri: Uri): OutputStream? {
+        val stream = runCatching { context.contentResolver.openOutputStream(uri, "wt") }.getOrNull()
+            ?: context.contentResolver.openOutputStream(uri, "w")
+            ?: return null
+        if (stream is FileOutputStream) {
+            runCatching { stream.channel.truncate(0L) }
+        }
+        return stream
     }
 
     suspend fun importBackup(
@@ -226,6 +248,7 @@ object BackupManager {
         alarmScheduler: AlarmScheduler = AlarmScheduler(context.applicationContext),
         password: String? = null,
     ): BackupImportResult = withContext(Dispatchers.IO) {
+        activeBackupOperations.incrementAndGet()
         val timestamp = System.currentTimeMillis()
         val stagingDir = File(context.cacheDir, "mewori_restore_$timestamp")
         val rollbackDir = File(context.cacheDir, "mewori_rollback_$timestamp")
@@ -353,8 +376,8 @@ object BackupManager {
                         colorTheme = parsedRestoredPrefs.colorTheme,
                         paperToneMode = parsedRestoredPrefs.paperToneMode,
                         appLockEnabled = parsedRestoredPrefs.appLockEnabled,
+                        alarmSnoozeMinutes = parsedRestoredPrefs.alarmSnoozeMinutes,
                     )
-                    ThemePrefsCache.saveSnoozeMinutes(context, parsedRestoredPrefs.alarmSnoozeMinutes)
                     AppLocaleManager.syncRestoredLanguage(context, parsedRestoredPrefs.appLanguage.tag)
                 }
                 LocalBitmapCache.evictAll()
@@ -394,6 +417,7 @@ object BackupManager {
         } finally {
             stagingDir.deleteRecursively()
             rollbackDir.deleteRecursively()
+            activeBackupOperations.decrementAndGet()
         }
     }
 
@@ -419,48 +443,56 @@ object BackupManager {
         password: String,
         scratchZipFile: File,
         iterations: Int = V2_DEFAULT_PBKDF2_ITERATIONS,
+        chunkSize: Int = V2_DEFAULT_CHUNK_SIZE,
     ) {
         require(password.isNotEmpty()) { "Backup encryption password cannot be empty" }
+        require(chunkSize in V2_MIN_CHUNK_SIZE..V2_MAX_CHUNK_SIZE) { "Invalid v2 chunk size" }
         FileOutputStream(scratchZipFile).use { fos ->
             BufferedOutputStream(fos).use { bufferedZip ->
                 writeZipPayload(bufferedZip, manifest, dbFile, prefsFile, mediaEntries)
             }
         }
+        var remaining = scratchZipFile.length()
+        require(remaining > 0L) { "Backup ZIP payload cannot be empty" }
+
         val secureRandom = SecureRandom()
         val salt = ByteArray(V2_SALT_BYTES).also { secureRandom.nextBytes(it) }
-        val iv = ByteArray(V2_IV_BYTES).also { secureRandom.nextBytes(it) }
-        val header = buildV2Header(salt, iv, iterations)
+        val baseIv = ByteArray(V2_IV_BYTES).also { secureRandom.nextBytes(it) }
+        val header = buildV2Header(salt, baseIv, iterations, chunkSize)
         val keyBytes = deriveAesKeyBytes(password.toCharArray(), salt, iterations)
+        val plainBuf = ByteArray(chunkSize)
         try {
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
-                init(
-                    Cipher.ENCRYPT_MODE,
-                    SecretKeySpec(keyBytes, "AES"),
-                    GCMParameterSpec(V2_GCM_TAG_BITS, iv),
-                )
-                updateAAD(header)
-            }
+            val keySpec = SecretKeySpec(keyBytes, "AES")
             BufferedOutputStream(outputStream).use { buffered ->
                 buffered.write(header)
-                val buffer = ByteArray(8192)
                 FileInputStream(scratchZipFile).use { fis ->
-                    while (true) {
-                        val read = fis.read(buffer)
-                        if (read <= 0) break
-                        val encryptedChunk = cipher.update(buffer, 0, read)
-                        if (encryptedChunk != null && encryptedChunk.isNotEmpty()) {
-                            buffered.write(encryptedChunk)
+                    var chunkIndex = 0L
+                    while (remaining > 0L) {
+                        val toRead = minOf(remaining, chunkSize.toLong()).toInt()
+                        val actuallyRead = readFully(fis, plainBuf, toRead)
+                        require(actuallyRead == toRead) { "Unexpected EOF reading backup ZIP payload" }
+                        remaining -= toRead
+                        val flags = if (remaining == 0L) V2_CHUNK_FLAG_FINAL else V2_CHUNK_FLAG_MORE
+                        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
+                            init(
+                                Cipher.ENCRYPT_MODE,
+                                keySpec,
+                                GCMParameterSpec(V2_GCM_TAG_BITS, deriveChunkIv(baseIv, chunkIndex)),
+                            )
+                            updateAAD(buildChunkAad(header, chunkIndex, flags))
                         }
+                        val sealed = cipher.doFinal(plainBuf, 0, toRead)
+                        buffered.write(encodeBigEndianInt(toRead))
+                        buffered.write(flags.toInt())
+                        buffered.write(sealed)
+                        chunkIndex++
                     }
-                }
-                val finalBytes = cipher.doFinal()
-                if (finalBytes != null && finalBytes.isNotEmpty()) {
-                    buffered.write(finalBytes)
                 }
                 buffered.flush()
             }
         } finally {
             keyBytes.fill(0)
+            plainBuf.fill(0)
         }
     }
 
@@ -517,55 +549,88 @@ object BackupManager {
                 }
                 val salt = ByteArray(V2_SALT_BYTES)
                 if (readFully(pushback, salt) != V2_SALT_BYTES) return BackupImportError.INVALID_ARCHIVE
-                val iv = ByteArray(V2_IV_BYTES)
-                if (readFully(pushback, iv) != V2_IV_BYTES) return BackupImportError.INVALID_ARCHIVE
+                val baseIv = ByteArray(V2_IV_BYTES)
+                if (readFully(pushback, baseIv) != V2_IV_BYTES) return BackupImportError.INVALID_ARCHIVE
                 val iterBytes = ByteArray(4)
                 if (readFully(pushback, iterBytes) != 4) return BackupImportError.INVALID_ARCHIVE
                 val iterations = decodeBigEndianInt(iterBytes)
                 if (iterations !in V2_MIN_ITERATIONS..V2_MAX_ITERATIONS) {
                     return BackupImportError.INVALID_ARCHIVE
                 }
-                val v2Header = buildV2Header(salt, iv, iterations)
+                val chunkSizeBytes = ByteArray(4)
+                if (readFully(pushback, chunkSizeBytes) != 4) return BackupImportError.INVALID_ARCHIVE
+                val chunkSize = decodeBigEndianInt(chunkSizeBytes)
+                if (chunkSize !in V2_MIN_CHUNK_SIZE..V2_MAX_CHUNK_SIZE) {
+                    return BackupImportError.INVALID_ARCHIVE
+                }
+                val v2Header = buildV2Header(salt, baseIv, iterations, chunkSize)
                 val decryptedZip = File(stagingDir, "decrypted_payload_${System.currentTimeMillis()}.zip")
                 val keyBytes = deriveAesKeyBytes(password.toCharArray(), salt, iterations)
                 try {
-                    val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
-                        init(
-                            Cipher.DECRYPT_MODE,
-                            SecretKeySpec(keyBytes, "AES"),
-                            GCMParameterSpec(V2_GCM_TAG_BITS, iv),
-                        )
-                        updateAAD(v2Header)
-                    }
-                    var totalDecrypted = 0L
-                    try {
-                        FileOutputStream(decryptedZip).use { fos ->
-                            val buffer = ByteArray(8192)
-                            while (true) {
-                                val read = pushback.read(buffer)
-                                if (read <= 0) break
-                                val plainChunk = cipher.update(buffer, 0, read)
-                                if (plainChunk != null && plainChunk.isNotEmpty()) {
-                                    totalDecrypted += plainChunk.size
-                                    if (totalDecrypted > MAX_TOTAL_EXTRACTED_BYTES) {
-                                        throw SecurityException("Archive exceeds maximum extracted size")
-                                    }
-                                    fos.write(plainChunk)
+                    val decryptError = FileOutputStream(decryptedZip).use { fos ->
+                        var chunkIndex = 0L
+                        var totalDecrypted = 0L
+                        val frameHeader = ByteArray(5)
+                        val keySpec = SecretKeySpec(keyBytes, "AES")
+                        while (true) {
+                            if (readFully(pushback, frameHeader) != frameHeader.size) {
+                                return@use BackupImportError.INVALID_ARCHIVE
+                            }
+                            val plainLen = decodeBigEndianInt(frameHeader)
+                            val flags = frameHeader[4]
+                            if (plainLen !in 1..chunkSize ||
+                                (flags != V2_CHUNK_FLAG_MORE && flags != V2_CHUNK_FLAG_FINAL)
+                            ) {
+                                return@use BackupImportError.INVALID_ARCHIVE
+                            }
+                            if (totalDecrypted + plainLen > MAX_TOTAL_EXTRACTED_BYTES) {
+                                return@use BackupImportError.INVALID_ARCHIVE
+                            }
+                            val cipherBuf = ByteArray(plainLen + V2_GCM_TAG_BYTES)
+                            if (readFully(pushback, cipherBuf) != cipherBuf.size) {
+                                return@use BackupImportError.INVALID_ARCHIVE
+                            }
+                            val plainChunk = try {
+                                val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
+                                    init(
+                                        Cipher.DECRYPT_MODE,
+                                        keySpec,
+                                        GCMParameterSpec(V2_GCM_TAG_BITS, deriveChunkIv(baseIv, chunkIndex)),
+                                    )
+                                    updateAAD(buildChunkAad(v2Header, chunkIndex, flags))
+                                }
+                                cipher.doFinal(cipherBuf)
+                            } catch (_: AEADBadTagException) {
+                                return@use if (chunkIndex == 0L) {
+                                    BackupImportError.WRONG_PASSWORD
+                                } else {
+                                    BackupImportError.INVALID_ARCHIVE
+                                }
+                            } catch (_: BadPaddingException) {
+                                return@use if (chunkIndex == 0L) {
+                                    BackupImportError.WRONG_PASSWORD
+                                } else {
+                                    BackupImportError.INVALID_ARCHIVE
                                 }
                             }
-                            val finalPlain = cipher.doFinal()
-                            if (finalPlain != null && finalPlain.isNotEmpty()) {
-                                totalDecrypted += finalPlain.size
-                                if (totalDecrypted > MAX_TOTAL_EXTRACTED_BYTES) {
-                                    throw SecurityException("Archive exceeds maximum extracted size")
-                                }
-                                fos.write(finalPlain)
+                            if (plainChunk.size != plainLen) {
+                                return@use BackupImportError.INVALID_ARCHIVE
                             }
+                            fos.write(plainChunk)
+                            totalDecrypted += plainChunk.size
+                            if (flags == V2_CHUNK_FLAG_FINAL) {
+                                break
+                            }
+                            chunkIndex++
                         }
-                    } catch (_: AEADBadTagException) {
-                        return BackupImportError.WRONG_PASSWORD
-                    } catch (_: BadPaddingException) {
-                        return BackupImportError.WRONG_PASSWORD
+                        if (pushback.read() != -1) {
+                            BackupImportError.INVALID_ARCHIVE
+                        } else {
+                            BackupImportError.NONE
+                        }
+                    }
+                    if (decryptError != BackupImportError.NONE) {
+                        return decryptError
                     }
                     val ok = FileInputStream(decryptedZip).use { zipFis ->
                         extractZipStreamAndVerify(zipFis, stagingDir)
@@ -673,12 +738,47 @@ object BackupManager {
         }
     }
 
-    private fun buildV2Header(salt: ByteArray, iv: ByteArray, iterations: Int): ByteArray {
-        return MAGIC_HEADER_V2 + salt + iv + byteArrayOf(
-            ((iterations ushr 24) and 0xFF).toByte(),
-            ((iterations ushr 16) and 0xFF).toByte(),
-            ((iterations ushr 8) and 0xFF).toByte(),
-            (iterations and 0xFF).toByte(),
+    private fun buildV2Header(
+        salt: ByteArray,
+        iv: ByteArray,
+        iterations: Int,
+        chunkSize: Int,
+    ): ByteArray {
+        return MAGIC_HEADER_V2 + salt + iv + encodeBigEndianInt(iterations) + encodeBigEndianInt(chunkSize)
+    }
+
+    private fun deriveChunkIv(baseIv: ByteArray, chunkIndex: Long): ByteArray {
+        val derived = baseIv.copyOf()
+        val counter = encodeBigEndianLong(chunkIndex)
+        for (i in counter.indices) {
+            derived[4 + i] = (derived[4 + i].toInt() xor counter[i].toInt()).toByte()
+        }
+        return derived
+    }
+
+    private fun buildChunkAad(v2Header: ByteArray, chunkIndex: Long, flags: Byte): ByteArray {
+        return v2Header + encodeBigEndianLong(chunkIndex) + byteArrayOf(flags)
+    }
+
+    private fun encodeBigEndianInt(value: Int): ByteArray {
+        return byteArrayOf(
+            ((value ushr 24) and 0xFF).toByte(),
+            ((value ushr 16) and 0xFF).toByte(),
+            ((value ushr 8) and 0xFF).toByte(),
+            (value and 0xFF).toByte(),
+        )
+    }
+
+    private fun encodeBigEndianLong(value: Long): ByteArray {
+        return byteArrayOf(
+            ((value ushr 56) and 0xFF).toByte(),
+            ((value ushr 48) and 0xFF).toByte(),
+            ((value ushr 40) and 0xFF).toByte(),
+            ((value ushr 32) and 0xFF).toByte(),
+            ((value ushr 24) and 0xFF).toByte(),
+            ((value ushr 16) and 0xFF).toByte(),
+            ((value ushr 8) and 0xFF).toByte(),
+            (value and 0xFF).toByte(),
         )
     }
 
@@ -763,10 +863,10 @@ object BackupManager {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    private fun readFully(stream: InputStream, target: ByteArray): Int {
+    private fun readFully(stream: InputStream, target: ByteArray, length: Int = target.size): Int {
         var total = 0
-        while (total < target.size) {
-            val read = stream.read(target, total, target.size - total)
+        while (total < length) {
+            val read = stream.read(target, total, length - total)
             if (read == -1) break
             total += read
         }

@@ -79,6 +79,8 @@ class SettingsViewModel @Inject constructor(
     private val _importPasswordError = MutableStateFlow(false)
     val importPasswordError: StateFlow<Boolean> = _importPasswordError.asStateFlow()
 
+    private var pendingExportPassword: String? = null
+
     init {
         refreshStorageSummary()
     }
@@ -92,6 +94,9 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun onClearTemporaryCache() {
+        if (_backupStatus.value == BackupUiStatus.BUSY || BackupManager.isOperationInFlight) {
+            return
+        }
         viewModelScope.launch {
             val (freedBytes, updatedSummary) = withContext(Dispatchers.IO) {
                 val freed = LocalPhotoStorage.clearTemporaryCache(appContext)
@@ -250,16 +255,38 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun prepareBackupExport(password: String?) {
+        pendingExportPassword = password?.takeIf { it.isNotEmpty() }
+    }
+
+    fun clearPendingExportPassword() {
+        pendingExportPassword = null
+    }
+
+    fun onExportBackupToUri(destinationUri: Uri, requiresEncryption: Boolean): Boolean {
+        val password = pendingExportPassword
+        pendingExportPassword = null
+        if (requiresEncryption && password.isNullOrEmpty()) {
+            _backupStatus.value = BackupUiStatus.FAILED
+            return false
+        }
+        onExportBackup(appContext, destinationUri, password)
+        return true
+    }
+
     fun onExportBackup(
         @Suppress("UNUSED_PARAMETER") context: Context,
         destinationUri: Uri,
         password: String? = null,
     ) {
+        if (_backupStatus.value == BackupUiStatus.BUSY) return
         viewModelScope.launch {
             _backupStatus.value = BackupUiStatus.BUSY
+            val previousLastBackup = userPreferencesDataStore.preferencesFlow.first().lastBackupAtMillis
+            userPreferencesDataStore.setLastBackupAtMillis(System.currentTimeMillis())
             val ok = BackupManager.exportBackup(appContext, database, destinationUri, password)
-            if (ok) {
-                userPreferencesDataStore.setLastBackupAtMillis(System.currentTimeMillis())
+            if (!ok) {
+                userPreferencesDataStore.setLastBackupAtMillis(previousLastBackup)
             }
             _backupStatus.value = if (ok) BackupUiStatus.EXPORT_SUCCESS else BackupUiStatus.FAILED
             refreshStorageSummary()
@@ -278,14 +305,21 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun onClearImportPasswordError() {
+        _importPasswordError.value = false
+    }
+
     fun onConfirmEncryptedImport(password: String) {
+        if (_backupStatus.value == BackupUiStatus.BUSY) return
         val sourceUri = _pendingEncryptedImportUri.value ?: return
+        _importPasswordError.value = false
         viewModelScope.launch {
             importBackupInternal(sourceUri, password = password)
         }
     }
 
     fun onDismissEncryptedImport() {
+        if (_backupStatus.value == BackupUiStatus.BUSY) return
         _pendingEncryptedImportUri.value = null
         _importPasswordError.value = false
     }

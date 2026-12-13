@@ -64,6 +64,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -124,7 +125,7 @@ fun SettingsScreen(
     var showPeriodDatePicker by remember { mutableStateOf(false) }
     var pickingColorTarget by remember { mutableStateOf<String?>(null) }
     var showExportPasswordDialog by remember { mutableStateOf(false) }
-    var pendingExportPassword by remember { mutableStateOf<String?>(null) }
+    var pendingExportRequiresEncryption by rememberSaveable { mutableStateOf(false) }
     var alarmStatus by remember { mutableStateOf(AlarmPermissionHelper.checkStatus(context)) }
     var isBatteryUnrestricted by remember {
         mutableStateOf(BatteryOptimizationHelper.isIgnoringBatteryOptimizations(context))
@@ -142,10 +143,12 @@ fun SettingsScreen(
     val exportBackupLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument(com.mewori.app.core.util.BackupManager.BACKUP_MIME_TYPE),
     ) { uri ->
-        val exportPassword = pendingExportPassword
-        pendingExportPassword = null
-        if (uri != null) {
-            viewModel.onExportBackup(context, uri, exportPassword)
+        val requiresEncryption = pendingExportRequiresEncryption
+        pendingExportRequiresEncryption = false
+        if (uri == null) {
+            viewModel.clearPendingExportPassword()
+        } else if (!viewModel.onExportBackupToUri(uri, requiresEncryption)) {
+            showExportPasswordDialog = true
         }
     }
 
@@ -997,6 +1000,7 @@ fun SettingsScreen(
                 ) {
                     OutlinedButton(
                         onClick = { viewModel.onClearTemporaryCache() },
+                        enabled = backupStatus != BackupUiStatus.BUSY,
                         shape = MaterialTheme.shapes.small,
                         border = BorderStroke(1.dp, colors.sakuraPink),
                     ) {
@@ -1177,7 +1181,9 @@ fun SettingsScreen(
                             mismatchError = true
                             return@Button
                         }
-                        pendingExportPassword = password.takeIf { it.isNotEmpty() }
+                        val sanitizedPassword = password.takeIf { it.isNotEmpty() }
+                        viewModel.prepareBackupExport(sanitizedPassword)
+                        pendingExportRequiresEncryption = sanitizedPassword != null
                         showExportPasswordDialog = false
                         val fileName = "mewori_backup_${LocalDate.now()}.${com.mewori.app.core.util.BackupManager.BACKUP_EXTENSION}"
                         exportBackupLauncher.launch(fileName)
@@ -1205,7 +1211,11 @@ fun SettingsScreen(
         var unlockPassword by remember(it) { mutableStateOf("") }
 
         AlertDialog(
-            onDismissRequest = viewModel::onDismissEncryptedImport,
+            onDismissRequest = {
+                if (backupStatus != BackupUiStatus.BUSY) {
+                    viewModel.onDismissEncryptedImport()
+                }
+            },
             containerColor = colors.paperSurface,
             title = {
                 Text(
@@ -1222,7 +1232,12 @@ fun SettingsScreen(
                     )
                     OutlinedTextField(
                         value = unlockPassword,
-                        onValueChange = { unlockPassword = it },
+                        onValueChange = {
+                            unlockPassword = it
+                            if (importPasswordError) {
+                                viewModel.onClearImportPasswordError()
+                            }
+                        },
                         label = { Text(text = stringResource(id = R.string.settings_backup_password_label)) },
                         singleLine = true,
                         isError = importPasswordError,

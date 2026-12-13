@@ -388,4 +388,108 @@ class BackupManagerTest {
         assertEquals(db.readBytes().toList(), File(okDir, BackupManager.DB_ENTRY).readBytes().toList())
         assertEquals(photo.readBytes().toList(), File(okDir, "media/note_media/secret.jpg").readBytes().toList())
     }
+
+    @Test
+    fun encryptedBackupV2_multiChunkRoundTripAndCorruptionChecks() {
+        val db = createFakeSqliteDb("encrypted_multi.db")
+        val largePayload = ByteArray(16_384).also { java.util.Random(42L).nextBytes(it) }
+        val mediaFile = tempFolder.newFile("large_secret.bin").apply { writeBytes(largePayload) }
+        val scratchZip = tempFolder.newFile("scratch_multi_enc.zip")
+        val manifest = MeworiBackupManifest(
+            formatVersion = BackupManager.FORMAT_VERSION_V2,
+            appVersionName = "0.6.0",
+            appVersionCode = 30,
+            dbSchemaVersion = BackupManager.CURRENT_DB_SCHEMA_VERSION,
+            dbSha256 = BackupManager.sha256Hex(db),
+            mediaCount = 1,
+        )
+
+        val out = ByteArrayOutputStream()
+        BackupManager.writeEncryptedMeworiArchive(
+            outputStream = out,
+            manifest = manifest,
+            dbFile = db,
+            prefsFile = null,
+            mediaEntries = listOf("media/note_media/large_secret.bin" to mediaFile),
+            password = "multi-chunk-password",
+            scratchZipFile = scratchZip,
+            iterations = BackupManager.V2_MIN_ITERATIONS,
+            chunkSize = BackupManager.V2_MIN_CHUNK_SIZE,
+        )
+        val encryptedBytes = out.toByteArray()
+        assertTrue(encryptedBytes.size > BackupManager.V2_MIN_CHUNK_SIZE * 2)
+
+        val okDir = tempFolder.newFolder("extract_multi_ok")
+        assertEquals(
+            BackupImportError.NONE,
+            BackupManager.extractAndVerifyArchiveWithStatus(
+                ByteArrayInputStream(encryptedBytes),
+                okDir,
+                password = "multi-chunk-password",
+            ),
+        )
+        assertEquals(
+            largePayload.toList(),
+            File(okDir, "media/note_media/large_secret.bin").readBytes().toList(),
+        )
+
+        // Header-only (44 bytes) must return INVALID_ARCHIVE rather than WRONG_PASSWORD
+        val headerOnly = encryptedBytes.copyOf(44)
+        assertEquals(
+            BackupImportError.INVALID_ARCHIVE,
+            BackupManager.extractAndVerifyArchiveWithStatus(
+                ByteArrayInputStream(headerOnly),
+                tempFolder.newFolder("extract_header_only"),
+                password = "multi-chunk-password",
+            ),
+        )
+
+        // Mid-chunk truncated file must return INVALID_ARCHIVE
+        val midChunkTruncated = encryptedBytes.copyOf(60)
+        assertEquals(
+            BackupImportError.INVALID_ARCHIVE,
+            BackupManager.extractAndVerifyArchiveWithStatus(
+                ByteArrayInputStream(midChunkTruncated),
+                tempFolder.newFolder("extract_mid_trunc"),
+                password = "multi-chunk-password",
+            ),
+        )
+
+        // Truncated before final chunk (missing trailing chunks after chunk 0)
+        val firstChunkFrameSize = 44 + 5 + BackupManager.V2_MIN_CHUNK_SIZE + BackupManager.V2_GCM_TAG_BYTES
+        val missingFinalChunk = encryptedBytes.copyOf(firstChunkFrameSize)
+        assertEquals(
+            BackupImportError.INVALID_ARCHIVE,
+            BackupManager.extractAndVerifyArchiveWithStatus(
+                ByteArrayInputStream(missingFinalChunk),
+                tempFolder.newFolder("extract_missing_final"),
+                password = "multi-chunk-password",
+            ),
+        )
+
+        // Trailing bytes appended after final chunk (e.g. un-truncated SAF file) must fail
+        val withTrailingBytes = encryptedBytes + byteArrayOf(0x01, 0x02, 0x03)
+        assertEquals(
+            BackupImportError.INVALID_ARCHIVE,
+            BackupManager.extractAndVerifyArchiveWithStatus(
+                ByteArrayInputStream(withTrailingBytes),
+                tempFolder.newFolder("extract_trailing"),
+                password = "multi-chunk-password",
+            ),
+        )
+
+        // Tampered ciphertext in chunk 1 (second chunk) with correct password -> INVALID_ARCHIVE
+        val chunk1ByteOffset = firstChunkFrameSize + 10
+        val tamperedChunk1 = encryptedBytes.copyOf().apply {
+            this[chunk1ByteOffset] = (this[chunk1ByteOffset].toInt() xor 0xFF).toByte()
+        }
+        assertEquals(
+            BackupImportError.INVALID_ARCHIVE,
+            BackupManager.extractAndVerifyArchiveWithStatus(
+                ByteArrayInputStream(tamperedChunk1),
+                tempFolder.newFolder("extract_tampered_chunk1"),
+                password = "multi-chunk-password",
+            ),
+        )
+    }
 }

@@ -136,7 +136,13 @@ object ThemePrefsCache {
         colorTheme: AppColorTheme,
         paperToneMode: PaperToneMode = PaperToneMode.CLASSIC_NOTEBOOK,
         appLockEnabled: Boolean = false,
+        alarmSnoozeMinutes: Int = UserPreferences.DEFAULT_SNOOZE_MINUTES,
     ) {
+        val sanitizedSnooze = if (alarmSnoozeMinutes in UserPreferences.ALLOWED_SNOOZE_MINUTES) {
+            alarmSnoozeMinutes
+        } else {
+            UserPreferences.DEFAULT_SNOOZE_MINUTES
+        }
         context.applicationContext
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
@@ -144,6 +150,7 @@ object ThemePrefsCache {
             .putString(KEY_COLOR_THEME, colorTheme.name)
             .putString(KEY_PAPER_TONE_MODE, paperToneMode.name)
             .putBoolean(KEY_APP_LOCK_ENABLED, appLockEnabled)
+            .putInt(KEY_ALARM_SNOOZE_MINUTES, sanitizedSnooze)
             .commit()
     }
 

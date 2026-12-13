@@ -312,9 +312,11 @@ object LocalPhotoStorage {
             freedBytes += calculateDirectorySize(cameraDir)
             cameraDir.deleteRecursively()
         }
-        backupTempEntries(context).forEach { entry ->
-            freedBytes += calculateDirectorySize(entry)
-            entry.deleteRecursively()
+        if (!BackupManager.isOperationInFlight) {
+            backupTempEntries(context).forEach { entry ->
+                freedBytes += calculateDirectorySize(entry)
+                entry.deleteRecursively()
+            }
         }
         LocalBitmapCache.evictAll()
         return freedBytes

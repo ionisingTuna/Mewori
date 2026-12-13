@@ -170,8 +170,14 @@ class UserPreferencesDataStore @Inject constructor(
         ThemePrefsCache.saveSnoozeMinutes(appContext, sanitized)
     }
 
-    suspend fun setLastBackupAtMillis(millis: Long) {
-        dataStore.edit { prefs -> prefs[Keys.LAST_BACKUP_AT_MILLIS] = millis }
+    suspend fun setLastBackupAtMillis(millis: Long?) {
+        dataStore.edit { prefs ->
+            if (millis == null) {
+                prefs.remove(Keys.LAST_BACKUP_AT_MILLIS)
+            } else {
+                prefs[Keys.LAST_BACKUP_AT_MILLIS] = millis
+            }
+        }
     }
 
     suspend fun recordRecentSticker(stickerId: String) {
