@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -156,15 +157,18 @@ fun DiaryScreen(
                         DiaryStatPill(
                             value = uiState.totalEntries.toString(),
                             label = stringResource(id = R.string.diary_stat_total),
+                            modifier = Modifier.weight(1f),
                         )
                         DiaryStatPill(
                             value = uiState.thisMonthEntries.toString(),
                             label = stringResource(id = R.string.diary_stat_this_month),
+                            modifier = Modifier.weight(1f),
                         )
                         DiaryStatPill(
                             value = uiState.topMood?.emoji ?: "✨",
                             label = uiState.topMood?.let { stringResource(id = it.labelRes) }
                                 ?: stringResource(id = R.string.diary_stat_top_mood),
+                            modifier = Modifier.weight(1f),
                         )
                     }
                 }
@@ -269,18 +273,27 @@ fun DiaryScreen(
 private fun DiaryStatPill(
     value: String,
     label: String,
+    modifier: Modifier = Modifier,
 ) {
     val colors = MeworiThemeTokens.colors
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(
+        modifier = modifier.padding(horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         Text(
             text = value,
             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
             color = colors.sakuraDeep,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = colors.inkSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
         )
     }
 }

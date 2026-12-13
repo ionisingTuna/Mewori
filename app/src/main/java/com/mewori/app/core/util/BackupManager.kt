@@ -185,14 +185,14 @@ object BackupManager {
                     ?: return@runCatching false
 
                 outStream.use { stream ->
-                    if (hasPassword) {
+                    if (!password.isNullOrEmpty()) {
                         writeEncryptedMeworiArchive(
                             outputStream = stream,
                             manifest = manifest,
                             dbFile = dbFileToArchive,
                             prefsFile = prefsFile.takeIf { it.exists() },
                             mediaEntries = mediaFiles,
-                            password = password!!,
+                            password = password,
                             scratchZipFile = tempZipFile,
                         )
                     } else {

@@ -618,7 +618,10 @@
     <string name="cd_preview_alarm_sound">Weckton anhören</string>
     <string name="cd_stop_preview_alarm_sound">Vorschau stoppen</string>
     <string name="cycle_history_title">Periodenverlauf</string>
-    <string name="cycle_average_summary">Ø Zyklus: %1$d Tage (%2$d Einträge)</string>
+    <plurals name="cycle_average_summary">
+        <item quantity="one">Ø Zyklus: %1$d Tag (%2$d Einträge)</item>
+        <item quantity="other">Ø Zyklus: %1$d Tage (%2$d Einträge)</item>
+    </plurals>
     <plurals name="cycle_log_duration_days">
         <item quantity="one">%1$d Tag</item>
         <item quantity="other">%1$d Tage</item>

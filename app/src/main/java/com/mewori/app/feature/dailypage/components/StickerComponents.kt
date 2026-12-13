@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -522,6 +524,7 @@ fun StickerCanvasLayer(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StickerControlBar(
     sticker: PlacedSticker,
@@ -560,117 +563,102 @@ fun StickerControlBar(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                IconButton(
+                    onClick = {
+                        onUpdate(
+                            sticker.copy(
+                                rotationDegrees = normalizeAngle(sticker.rotationDegrees - 15f),
+                            ),
+                        )
+                    },
                 ) {
-                    IconButton(
-                        onClick = {
-                            onUpdate(
-                                sticker.copy(
-                                    rotationDegrees = normalizeAngle(sticker.rotationDegrees - 15f),
-                                ),
-                            )
-                        },
-                        modifier = Modifier.size(40.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.RotateLeft,
-                            contentDescription = stringResource(id = R.string.cd_sticker_rotate_left),
-                            tint = colors.inkPrimary,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    IconButton(
-                        onClick = {
-                            onUpdate(
-                                sticker.copy(
-                                    rotationDegrees = normalizeAngle(sticker.rotationDegrees + 15f),
-                                ),
-                            )
-                        },
-                        modifier = Modifier.size(40.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.RotateRight,
-                            contentDescription = stringResource(id = R.string.cd_sticker_rotate_right),
-                            tint = colors.inkPrimary,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (sticker.flipX) colors.sakuraSoft else colors.paperElevated,
-                            )
-                            .clickable { onUpdate(sticker.copy(flipX = !sticker.flipX)) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Flip,
-                            contentDescription = stringResource(id = R.string.cd_sticker_flip),
-                            tint = if (sticker.flipX) colors.sakuraDeep else colors.inkPrimary,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    IconButton(
-                        onClick = {
-                            onUpdate(
-                                sticker.copy(
-                                    scale = 1.0f,
-                                    rotationDegrees = 0f,
-                                    flipX = false,
-                                ),
-                            )
-                        },
-                        modifier = Modifier.size(40.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = stringResource(id = R.string.cd_sticker_reset),
-                            tint = colors.inkSecondary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.RotateLeft,
+                        contentDescription = stringResource(id = R.string.cd_sticker_rotate_left),
+                        tint = colors.inkPrimary,
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                IconButton(
+                    onClick = {
+                        onUpdate(
+                            sticker.copy(
+                                rotationDegrees = normalizeAngle(sticker.rotationDegrees + 15f),
+                            ),
+                        )
+                    },
                 ) {
-                    IconButton(
-                        onClick = onDelete,
-                        modifier = Modifier.size(40.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.DeleteOutline,
-                            contentDescription = stringResource(id = R.string.cd_delete_sticker),
-                            tint = colors.alarmCoral,
-                            modifier = Modifier.size(20.dp),
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.RotateRight,
+                        contentDescription = stringResource(id = R.string.cd_sticker_rotate_right),
+                        tint = colors.inkPrimary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (sticker.flipX) colors.sakuraSoft else colors.paperElevated,
                         )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(colors.sakuraDeep)
-                            .clickable(onClick = onDone),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Check,
-                            contentDescription = stringResource(id = R.string.action_ok),
-                            tint = colors.paperElevated,
-                            modifier = Modifier.size(18.dp),
+                        .clickable { onUpdate(sticker.copy(flipX = !sticker.flipX)) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Flip,
+                        contentDescription = stringResource(id = R.string.cd_sticker_flip),
+                        tint = if (sticker.flipX) colors.sakuraDeep else colors.inkPrimary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        onUpdate(
+                            sticker.copy(
+                                scale = 1.0f,
+                                rotationDegrees = 0f,
+                                flipX = false,
+                            ),
                         )
-                    }
+                    },
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = stringResource(id = R.string.cd_sticker_reset),
+                        tint = colors.inkSecondary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                IconButton(
+                    onClick = onDelete,
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.DeleteOutline,
+                        contentDescription = stringResource(id = R.string.cd_delete_sticker),
+                        tint = colors.alarmCoral,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(colors.sakuraDeep)
+                        .clickable(onClick = onDone),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = stringResource(id = R.string.action_ok),
+                        tint = colors.paperElevated,
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
             }
 
@@ -683,7 +671,6 @@ fun StickerControlBar(
                     onClick = {
                         onUpdate(sticker.copy(scale = (sticker.scale - 0.15f).coerceIn(0.45f, 2.5f)))
                     },
-                    modifier = Modifier.size(40.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Remove,
@@ -720,7 +707,6 @@ fun StickerControlBar(
                     onClick = {
                         onUpdate(sticker.copy(scale = (sticker.scale + 0.15f).coerceIn(0.45f, 2.5f)))
                     },
-                    modifier = Modifier.size(40.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Add,

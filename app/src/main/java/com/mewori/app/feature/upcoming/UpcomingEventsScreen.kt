@@ -400,7 +400,6 @@ fun UpcomingEventsScreen(
                                     )
                                     IconButton(
                                         onClick = { viewModel.onDeleteTask(task.id) },
-                                        modifier = Modifier.size(30.dp),
                                     ) {
                                         Icon(
                                             imageVector = Icons.Outlined.DeleteOutline,
@@ -491,7 +490,6 @@ fun UpcomingEventsScreen(
                                     )
                                     IconButton(
                                         onClick = { viewModel.onDeleteEvent(event.id) },
-                                        modifier = Modifier.size(30.dp),
                                     ) {
                                         Icon(
                                             imageVector = Icons.Outlined.DeleteOutline,
@@ -831,7 +829,10 @@ private fun CycleTrackerCard(
                 color = colors.inkSecondary,
             )
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Button(
                     onClick = onLogToday,
                     shape = MaterialTheme.shapes.small,
@@ -869,6 +870,9 @@ private fun CycleTrackerCard(
                     text = pluralStringResource(R.plurals.cycle_length_label, cycleLengthDays, cycleLengthDays),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.inkSecondary,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp),
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
@@ -903,6 +907,9 @@ private fun CycleTrackerCard(
                     text = pluralStringResource(R.plurals.cycle_duration_label, periodDurationDays, periodDurationDays),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.inkSecondary,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp),
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
@@ -930,8 +937,9 @@ private fun CycleTrackerCard(
 
             if (averageCycleLengthDays != null) {
                 Text(
-                    text = stringResource(
-                        id = R.string.cycle_average_summary,
+                    text = pluralStringResource(
+                        R.plurals.cycle_average_summary,
+                        averageCycleLengthDays,
                         averageCycleLengthDays,
                         cycleLogs.size,
                     ),

@@ -321,7 +321,7 @@ private fun NotebookCheckBox(
 
     Box(
         modifier = modifier
-            .size(40.dp)
+            .size(48.dp)
             .clip(MaterialTheme.shapes.small)
             .toggleable(
                 value = checked,

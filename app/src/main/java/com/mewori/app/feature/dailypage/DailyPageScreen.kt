@@ -648,7 +648,6 @@ fun DailyPageScreen(
                 Spacer(modifier = Modifier.weight(1f))
                 IconButton(
                     onClick = viewModel::onPreviousDay,
-                    modifier = Modifier.size(36.dp),
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
@@ -658,7 +657,6 @@ fun DailyPageScreen(
                 }
                 IconButton(
                     onClick = viewModel::onNextDay,
-                    modifier = Modifier.size(36.dp),
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
@@ -697,7 +695,6 @@ fun DailyPageScreen(
                 if (uiState.activePageSlot > 0) {
                     IconButton(
                         onClick = { showDeleteExtraPageDialog = true },
-                        modifier = Modifier.size(32.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.DeleteOutline,
@@ -751,7 +748,6 @@ fun DailyPageScreen(
 
                 IconButton(
                     onClick = viewModel::onAddExtraPage,
-                    modifier = Modifier.size(32.dp),
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Outlined.NoteAdd,

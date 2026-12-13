@@ -254,7 +254,6 @@ private fun DiaryReferenceCard(
             if (canDelete) {
                 IconButton(
                     onClick = onDelete,
-                    modifier = Modifier.size(32.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.DeleteOutline,

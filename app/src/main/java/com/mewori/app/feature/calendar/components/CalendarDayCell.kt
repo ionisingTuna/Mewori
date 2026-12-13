@@ -17,10 +17,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.mewori.app.domain.model.CalendarDay
 import com.mewori.app.ui.theme.MeworiThemeTokens
 
@@ -81,12 +83,18 @@ fun CalendarDayCell(
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
+        val density = LocalDensity.current
+        val fontScale = density.fontScale.coerceAtLeast(1f)
+        val clampedScale = fontScale.coerceAtMost(1.35f)
         Text(
             text = day.date.dayOfMonth.toString(),
             style = MaterialTheme.typography.bodyMedium.copy(
+                fontSize = (14f * clampedScale / fontScale).sp,
                 fontWeight = if (day.isToday || day.isPeriodDay) FontWeight.Bold else FontWeight.Medium,
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
             ),
+            maxLines = 1,
+            softWrap = false,
             textAlign = TextAlign.Center,
             color = textColor,
         )

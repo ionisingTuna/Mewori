@@ -618,7 +618,10 @@
     <string name="cd_preview_alarm_sound">Preview alarm sound</string>
     <string name="cd_stop_preview_alarm_sound">Stop sound preview</string>
     <string name="cycle_history_title">Period History</string>
-    <string name="cycle_average_summary">Average cycle: %1$d days (%2$d records)</string>
+    <plurals name="cycle_average_summary">
+        <item quantity="one">Average cycle: %1$d day (%2$d records)</item>
+        <item quantity="other">Average cycle: %1$d days (%2$d records)</item>
+    </plurals>
     <plurals name="cycle_log_duration_days">
         <item quantity="one">%1$d day</item>
         <item quantity="other">%1$d days</item>

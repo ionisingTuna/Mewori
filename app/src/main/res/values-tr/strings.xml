@@ -618,7 +618,10 @@
     <string name="cd_preview_alarm_sound">Alarm sesini dinle</string>
     <string name="cd_stop_preview_alarm_sound">Ses önizlemeyi durdur</string>
     <string name="cycle_history_title">Regl Geçmişi</string>
-    <string name="cycle_average_summary">Ortalama döngü: %1$d gün (%2$d kayıt)</string>
+    <plurals name="cycle_average_summary">
+        <item quantity="one">Ortalama döngü: %1$d gün (%2$d kayıt)</item>
+        <item quantity="other">Ortalama döngü: %1$d gün (%2$d kayıt)</item>
+    </plurals>
     <plurals name="cycle_log_duration_days">
         <item quantity="one">%1$d gün</item>
         <item quantity="other">%1$d gün</item>

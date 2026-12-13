@@ -607,6 +607,9 @@ fun SettingsScreen(
                             ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.inkPrimary,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp),
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(
@@ -645,6 +648,9 @@ fun SettingsScreen(
                             ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.inkPrimary,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp),
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(
@@ -905,7 +911,10 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.labelMedium,
                         color = if (prefs.lastBackupAtMillis != null) colors.sakuraDeep else colors.inkMuted,
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         Button(
                             onClick = {
                                 showExportPasswordDialog = true
@@ -981,10 +990,10 @@ fun SettingsScreen(
                     sizeText = Formatter.formatShortFileSize(context, storageSummary.tempCacheBytes),
                 )
 
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     OutlinedButton(
                         onClick = { viewModel.onClearTemporaryCache() },
