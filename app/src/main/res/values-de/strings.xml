@@ -437,6 +437,8 @@
     <string name="diary_filter_all">Alle</string>
     <string name="diary_empty_title">Noch keine Tagebucheinträge</string>
     <string name="diary_empty_desc">Tippe auf Heute schreiben, um deine Stimmung und Erinnerungen in Ruhe festzuhalten.</string>
+    <string name="diary_empty_filter_title">Keine Einträge für diese Stimmung</string>
+    <string name="diary_empty_filter_desc">Wähle eine andere Stimmung oder tippe auf Alle, um alle Einträge zu sehen.</string>
     <string name="diary_mood_prompt">Wie fühlst du dich heute?</string>
     <string name="diary_title_hint">Titel (optional)…</string>
     <string name="diary_content_hint">Liebes Tagebuch, wie war dein Tag…</string>

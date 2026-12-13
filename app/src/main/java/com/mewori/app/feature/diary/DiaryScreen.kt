@@ -212,6 +212,7 @@ fun DiaryScreen(
             }
 
             if (uiState.entries.isEmpty()) {
+                val isFilteredEmpty = uiState.selectedMoodFilter != null && uiState.totalEntries > 0
                 Surface(
                     shape = MaterialTheme.shapes.large,
                     color = colors.paperSurface,
@@ -225,12 +226,24 @@ fun DiaryScreen(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(
-                            text = stringResource(id = R.string.diary_empty_title),
+                            text = stringResource(
+                                id = if (isFilteredEmpty) {
+                                    R.string.diary_empty_filter_title
+                                } else {
+                                    R.string.diary_empty_title
+                                },
+                            ),
                             style = MaterialTheme.typography.titleMedium,
                             color = colors.inkPrimary,
                         )
                         Text(
-                            text = stringResource(id = R.string.diary_empty_desc),
+                            text = stringResource(
+                                id = if (isFilteredEmpty) {
+                                    R.string.diary_empty_filter_desc
+                                } else {
+                                    R.string.diary_empty_desc
+                                },
+                            ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.inkSecondary,
                         )
@@ -331,6 +344,11 @@ private fun DiaryFeedCard(
                         fontWeight = FontWeight.SemiBold,
                     ),
                     color = colors.sakuraDeep,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp),
                 )
 
                 if (mood != null) {
@@ -437,6 +455,11 @@ private fun OnThisDayMemoriesCard(
                                 text = "$yearLabel • $dateLabel",
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = colors.sakuraDeep,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 8.dp),
                             )
                             entry.mood?.let { mood ->
                                 Text(text = mood.emoji, style = MaterialTheme.typography.labelMedium)

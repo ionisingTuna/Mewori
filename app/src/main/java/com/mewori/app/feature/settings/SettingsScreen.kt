@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -684,12 +685,17 @@ fun SettingsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .clickable { pickingColorTarget = "cycle" }
                             .padding(vertical = 4.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp),
+                        ) {
                             Text(
                                 text = stringResource(id = R.string.settings_cycle_color_title),
                                 style = MaterialTheme.typography.bodyMedium,
@@ -713,6 +719,7 @@ fun SettingsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .clickable { pickingColorTarget = "fertile" }
                             .padding(vertical = 4.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -722,6 +729,9 @@ fun SettingsScreen(
                             text = stringResource(id = R.string.settings_fertile_color_title),
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.inkPrimary,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp),
                         )
                         Box(
                             modifier = Modifier

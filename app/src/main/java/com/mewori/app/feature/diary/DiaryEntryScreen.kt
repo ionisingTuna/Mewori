@@ -598,6 +598,9 @@ fun DiaryEntryScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -636,6 +639,8 @@ fun DiaryEntryScreen(
                                 text = stringResource(id = mood.labelRes),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = colors.inkPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -671,7 +676,9 @@ fun DiaryEntryScreen(
                 DiaryPaperStyle.DOTTED -> 28.dp
                 DiaryPaperStyle.PLAIN -> 24.dp
             }
-            val diaryLineHeightSp = with(diaryDensity) { diaryStepDp.toSp() }
+            val diaryFontScale = diaryDensity.fontScale.coerceAtLeast(1f)
+            val diaryScaledStepDp = diaryStepDp * diaryFontScale
+            val diaryLineHeightSp = with(diaryDensity) { diaryScaledStepDp.toSp() }
             val diaryAlignedStyle = MaterialTheme.typography.bodyLarge.copy(
                 fontFamily = activeFontFamily,
                 color = colors.inkPrimary,
@@ -784,24 +791,29 @@ fun DiaryEntryScreen(
                                 )
                             }
 
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = colors.sakuraSoft.copy(alpha = 0.72f),
+                            Box(
                                 modifier = Modifier
+                                    .heightIn(min = 48.dp)
                                     .clip(RoundedCornerShape(12.dp))
                                     .clickable {
                                         if (uiState.pageTurnSoundEnabled) soundPlayer.playSoftPop()
                                         viewModel.onDiaryPaperStyleChange(nextDiaryPaperStyle)
                                     },
+                                contentAlignment = Alignment.Center,
                             ) {
-                                Text(
-                                    text = diaryPaperStyleLabel,
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = FontWeight.Medium,
-                                    ),
-                                    color = colors.sakuraDeep,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                                )
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = colors.sakuraSoft.copy(alpha = 0.72f),
+                                ) {
+                                    Text(
+                                        text = diaryPaperStyleLabel,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.Medium,
+                                        ),
+                                        color = colors.sakuraDeep,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                    )
+                                }
                             }
                         }
 
@@ -813,7 +825,7 @@ fun DiaryEntryScreen(
                                 .heightIn(min = 238.dp)
                                 .drawBehind {
                                     if (diaryPaperStyle == DiaryPaperStyle.PLAIN) return@drawBehind
-                                    val stepPx = diaryStepDp.toPx()
+                                    val stepPx = diaryScaledStepDp.toPx()
                                     val effectiveStepPx = diaryMeasuredStepPx ?: stepPx
                                     val baselineGapPx = 3.dp.toPx()
                                     val strokePx = 1.dp.toPx()
@@ -978,27 +990,32 @@ fun DiaryEntryScreen(
                             )
 
                             if (uiState.stickers.isNotEmpty()) {
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = if (isEditingStickers) colors.sakuraDeep else colors.sakuraSoft.copy(alpha = 0.72f),
+                                Box(
                                     modifier = Modifier
+                                        .heightIn(min = 48.dp)
                                         .clip(RoundedCornerShape(12.dp))
                                         .clickable { isEditingStickers = !isEditingStickers },
+                                    contentAlignment = Alignment.Center,
                                 ) {
-                                    Text(
-                                        text = stringResource(
-                                            id = if (isEditingStickers) {
-                                                R.string.diary_lock_stickers
-                                            } else {
-                                                R.string.diary_edit_stickers
-                                            },
-                                        ),
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = FontWeight.Medium,
-                                        ),
-                                        color = if (isEditingStickers) colors.paperElevated else colors.sakuraDeep,
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (isEditingStickers) colors.sakuraDeep else colors.sakuraSoft.copy(alpha = 0.72f),
+                                    ) {
+                                        Text(
+                                            text = stringResource(
+                                                id = if (isEditingStickers) {
+                                                    R.string.diary_lock_stickers
+                                                } else {
+                                                    R.string.diary_edit_stickers
+                                                },
+                                            ),
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = FontWeight.Medium,
+                                            ),
+                                            color = if (isEditingStickers) colors.paperElevated else colors.sakuraDeep,
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                        )
+                                    }
                                 }
                             }
                         }

@@ -437,6 +437,8 @@
     <string name="diary_filter_all">Tümü</string>
     <string name="diary_empty_title">Henüz günlük kaydı yok</string>
     <string name="diary_empty_desc">Sakin bir alanda ruh hâlini ve günün anılarını kaydetmek için Bugüne Yaz tuşuna dokun.</string>
+    <string name="diary_empty_filter_title">Bu ruh halinde kayıt yok</string>
+    <string name="diary_empty_filter_desc">Başka bir ruh hali seçebilir veya tüm kayıtların için Tümü\'ne dokunabilirsin.</string>
     <string name="diary_mood_prompt">Bugün kendini nasıl hissediyorsun?</string>
     <string name="diary_title_hint">Başlık (isteğe bağlı)…</string>
     <string name="diary_content_hint">Sevgili günlük, bugün neler oldu…</string>

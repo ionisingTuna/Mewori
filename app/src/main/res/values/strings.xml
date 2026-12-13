@@ -437,6 +437,8 @@
     <string name="diary_filter_all">All</string>
     <string name="diary_empty_title">Your diary is empty</string>
     <string name="diary_empty_desc">Tap Write Today to record your mood and memories in a calm, distraction-free space.</string>
+    <string name="diary_empty_filter_title">No entries for this mood</string>
+    <string name="diary_empty_filter_desc">Choose another mood or tap All to view all your entries.</string>
     <string name="diary_mood_prompt">How are you feeling today?</string>
     <string name="diary_title_hint">Title (optional)…</string>
     <string name="diary_content_hint">Dear diary, write about your day…</string>
