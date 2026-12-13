@@ -21,15 +21,25 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,8 +70,14 @@ fun TaskRowItem(
     onDeleteClick: () -> Unit,
     modifier: Modifier = Modifier,
     startPadding: Dp = 48.dp,
+    canMoveUp: Boolean = false,
+    canMoveDown: Boolean = false,
+    onMoveUp: (() -> Unit)? = null,
+    onMoveDown: (() -> Unit)? = null,
+    onMoveToTomorrow: (() -> Unit)? = null,
 ) {
     val colors = MeworiThemeTokens.colors
+    var showActionsMenu by remember { mutableStateOf(false) }
     val isDarkTheme = MeworiThemeTokens.isDarkTheme
     val customAccent = task.colorArgb?.let {
         ensureLegibleAccent(
@@ -210,13 +226,85 @@ fun TaskRowItem(
             }
         }
 
-        IconButton(onClick = onDeleteClick) {
-            Icon(
-                imageVector = Icons.Outlined.DeleteOutline,
-                contentDescription = stringResource(id = R.string.cd_delete_task),
-                tint = colors.inkMuted,
-                modifier = Modifier.size(20.dp),
-            )
+        Box {
+            IconButton(onClick = { showActionsMenu = true }) {
+                Icon(
+                    imageVector = Icons.Outlined.MoreVert,
+                    contentDescription = stringResource(id = R.string.cd_task_actions),
+                    tint = colors.inkMuted,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            DropdownMenu(
+                expanded = showActionsMenu,
+                onDismissRequest = { showActionsMenu = false },
+                containerColor = colors.paperSurface,
+            ) {
+                if (canMoveUp && onMoveUp != null) {
+                    DropdownMenuItem(
+                        text = { Text(text = stringResource(id = R.string.task_action_move_up)) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowUp,
+                                contentDescription = null,
+                            )
+                        },
+                        onClick = {
+                            showActionsMenu = false
+                            onMoveUp()
+                        },
+                    )
+                }
+                if (canMoveDown && onMoveDown != null) {
+                    DropdownMenuItem(
+                        text = { Text(text = stringResource(id = R.string.task_action_move_down)) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = null,
+                            )
+                        },
+                        onClick = {
+                            showActionsMenu = false
+                            onMoveDown()
+                        },
+                    )
+                }
+                if (onMoveToTomorrow != null && !task.isRepeating && !isDone) {
+                    DropdownMenuItem(
+                        text = { Text(text = stringResource(id = R.string.task_action_move_to_tomorrow)) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = null,
+                            )
+                        },
+                        onClick = {
+                            showActionsMenu = false
+                            onMoveToTomorrow()
+                        },
+                    )
+                }
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = stringResource(id = R.string.action_delete),
+                            color = colors.alarmCoral,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Outlined.DeleteOutline,
+                            contentDescription = null,
+                            tint = colors.alarmCoral,
+                        )
+                    },
+                    onClick = {
+                        showActionsMenu = false
+                        onDeleteClick()
+                    },
+                )
+            }
         }
     }
 }

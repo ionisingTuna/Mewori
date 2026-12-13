@@ -14,10 +14,10 @@ interface TaskDao {
         SELECT * FROM tasks
         WHERE epoch_day = :epochDay
         ORDER BY is_completed ASC,
+                 sort_order ASC,
                  CASE WHEN alarm_hour IS NULL THEN 1 ELSE 0 END ASC,
                  alarm_hour ASC,
                  alarm_minute ASC,
-                 sort_order ASC,
                  created_at_millis ASC
         """
     )
@@ -100,6 +100,12 @@ interface TaskDao {
 
     @Query("UPDATE tasks SET is_completed = :completed WHERE id = :taskId")
     suspend fun setCompleted(taskId: Long, completed: Boolean)
+
+    @Query("SELECT COALESCE(MAX(sort_order), -1) FROM tasks WHERE epoch_day = :epochDay")
+    suspend fun getMaxSortOrderForDay(epochDay: Long): Int
+
+    @Query("UPDATE tasks SET sort_order = :sortOrder WHERE id = :taskId")
+    suspend fun updateSortOrder(taskId: Long, sortOrder: Int)
 
     @Query("DELETE FROM tasks WHERE id = :taskId")
     suspend fun deleteById(taskId: Long)

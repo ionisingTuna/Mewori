@@ -609,4 +609,8 @@
     <string name="settings_storage_clear_cache">Cache leeren</string>
     <string name="settings_storage_cache_cleared">Temporärer Cache geleert.</string>
     <string name="settings_storage_cache_empty">Cache ist bereits leer.</string>
+    <string name="cd_task_actions">Aufgabenaktionen</string>
+    <string name="task_action_move_up">Nach oben</string>
+    <string name="task_action_move_down">Nach unten</string>
+    <string name="task_action_move_to_tomorrow">Auf morgen verschieben</string>
 </resources>

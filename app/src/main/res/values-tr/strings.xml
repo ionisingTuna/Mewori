@@ -609,4 +609,8 @@
     <string name="settings_storage_clear_cache">Önbelleği Temizle</string>
     <string name="settings_storage_cache_cleared">Geçici önbellek temizlendi.</string>
     <string name="settings_storage_cache_empty">Önbellek zaten temiz.</string>
+    <string name="cd_task_actions">Görev işlemleri</string>
+    <string name="task_action_move_up">Yukarı taşı</string>
+    <string name="task_action_move_down">Aşağı taşı</string>
+    <string name="task_action_move_to_tomorrow">Yarına taşı</string>
 </resources>

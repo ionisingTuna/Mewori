@@ -609,4 +609,8 @@
     <string name="settings_storage_clear_cache">Clear Cache</string>
     <string name="settings_storage_cache_cleared">Temporary cache cleared.</string>
     <string name="settings_storage_cache_empty">Cache is already clean.</string>
+    <string name="cd_task_actions">Task actions</string>
+    <string name="task_action_move_up">Move up</string>
+    <string name="task_action_move_down">Move down</string>
+    <string name="task_action_move_to_tomorrow">Move to tomorrow</string>
 </resources>

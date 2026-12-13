@@ -49,10 +49,10 @@ class TaskRepositoryImpl @Inject constructor(
                 .sortedWith(
                     compareBy<TaskItem>(
                         { if (it.effectiveCheckable && it.isCompleted) 1 else 0 },
+                        { it.sortOrder },
                         { if (it.alarmHour == null) 1 else 0 },
                         { it.alarmHour ?: Int.MAX_VALUE },
                         { it.alarmMinute ?: Int.MAX_VALUE },
-                        { it.sortOrder },
                         { it.createdAtMillis },
                     ),
                 )
@@ -121,9 +121,14 @@ class TaskRepositoryImpl @Inject constructor(
 
     override suspend fun saveTask(task: TaskItem): Long {
         val oldSoundUri = if (task.id != 0L) taskDao.getById(task.id)?.soundUri else null
-        val upsertedId = taskDao.upsert(task.toEntity())
-        val savedId = if (upsertedId > 0L) upsertedId else task.id
-        if (oldSoundUri != null && oldSoundUri != task.soundUri) {
+        val normalizedTask = if (task.id == 0L && task.sortOrder == 0) {
+            task.copy(sortOrder = taskDao.getMaxSortOrderForDay(task.epochDay) + 1)
+        } else {
+            task
+        }
+        val upsertedId = taskDao.upsert(normalizedTask.toEntity())
+        val savedId = if (upsertedId > 0L) upsertedId else normalizedTask.id
+        if (oldSoundUri != null && oldSoundUri != normalizedTask.soundUri) {
             cleanupUnusedSoundFile(oldSoundUri, savedId)
         }
         return savedId
@@ -153,6 +158,28 @@ class TaskRepositoryImpl @Inject constructor(
         } else {
             taskDao.setCompleted(taskId = taskId, completed = completed)
         }
+    }
+
+    override suspend fun updateTaskSortOrders(orderedTaskIds: List<Long>) {
+        if (orderedTaskIds.isEmpty()) return
+        database.withTransaction {
+            orderedTaskIds.forEachIndexed { index, taskId ->
+                taskDao.updateSortOrder(taskId = taskId, sortOrder = index)
+            }
+        }
+    }
+
+    override suspend fun moveTaskToDay(taskId: Long, targetEpochDay: Long): TaskItem? {
+        val existing = taskDao.getById(taskId)?.toDomain() ?: return null
+        if (existing.isRepeating) return null
+        val nextSortOrder = taskDao.getMaxSortOrderForDay(targetEpochDay) + 1
+        val moved = existing.copy(
+            epochDay = targetEpochDay,
+            isCompleted = false,
+            sortOrder = nextSortOrder,
+        )
+        taskDao.upsert(moved.toEntity())
+        return moved
     }
 
     override suspend fun deleteTask(taskId: Long) {

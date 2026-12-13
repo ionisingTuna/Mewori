@@ -108,10 +108,10 @@ open class MeworiWidgetProvider : AppWidgetProvider() {
                     .sortedWith(
                         compareBy<TaskItem>(
                             { it.isCompleted },
+                            { it.sortOrder },
                             { it.alarmHour == null },
                             { it.alarmHour ?: Int.MAX_VALUE },
                             { it.alarmMinute ?: Int.MAX_VALUE },
-                            { it.sortOrder },
                             { it.createdAtMillis },
                         ),
                     )

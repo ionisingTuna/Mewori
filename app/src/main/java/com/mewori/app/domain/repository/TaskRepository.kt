@@ -12,5 +12,7 @@ interface TaskRepository {
     suspend fun saveTask(task: TaskItem): Long
     suspend fun setTaskCompleted(taskId: Long, completed: Boolean)
     suspend fun setTaskCompletedForDay(taskId: Long, epochDay: Long, completed: Boolean)
+    suspend fun updateTaskSortOrders(orderedTaskIds: List<Long>)
+    suspend fun moveTaskToDay(taskId: Long, targetEpochDay: Long): TaskItem?
     suspend fun deleteTask(taskId: Long)
 }

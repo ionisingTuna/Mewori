@@ -834,6 +834,9 @@ fun DailyPageScreen(
                                     },
                                 onEditTask = viewModel::onOpenEditTaskEditor,
                                 onDeleteTask = viewModel::onDeleteTask,
+                                onMoveTaskUp = { taskId -> viewModel.onMoveTaskOrder(taskId, moveUp = true) },
+                                onMoveTaskDown = { taskId -> viewModel.onMoveTaskOrder(taskId, moveUp = false) },
+                                onMoveTaskToTomorrow = viewModel::onMoveTaskToTomorrow,
                                 onToggleRecord = {
                                     if (isRecording) {
                                         stopAndSaveActiveRecording()
@@ -1245,6 +1248,9 @@ private fun MainDailyPageContent(
     onToggleTaskCompleted: (com.mewori.app.domain.model.TaskItem) -> Unit,
     onEditTask: (com.mewori.app.domain.model.TaskItem) -> Unit,
     onDeleteTask: (Long) -> Unit,
+    onMoveTaskUp: (Long) -> Unit,
+    onMoveTaskDown: (Long) -> Unit,
+    onMoveTaskToTomorrow: (com.mewori.app.domain.model.TaskItem) -> Unit,
     onToggleRecord: () -> Unit,
     onAttachAudioFile: () -> Unit,
     onTogglePlay: (com.mewori.app.domain.model.VoiceNoteItem) -> Unit,
@@ -1323,12 +1329,21 @@ private fun MainDailyPageContent(
                         )
                     }
                 } else {
+                    val activeTasks = remember(uiState.tasks) {
+                        uiState.tasks.filter { !(it.effectiveCheckable && it.isCompleted) }
+                    }
                     uiState.tasks.forEach { task ->
+                        val activeIndex = activeTasks.indexOfFirst { it.id == task.id }
                         TaskRowItem(
                             task = task,
                             onToggleCompleted = { onToggleTaskCompleted(task) },
                             onEditClick = { onEditTask(task) },
                             onDeleteClick = { onDeleteTask(task.id) },
+                            canMoveUp = activeIndex > 0,
+                            canMoveDown = activeIndex >= 0 && activeIndex < activeTasks.lastIndex,
+                            onMoveUp = { onMoveTaskUp(task.id) },
+                            onMoveDown = { onMoveTaskDown(task.id) },
+                            onMoveToTomorrow = { onMoveTaskToTomorrow(task) },
                             startPadding = metrics.contentStartPadding,
                         )
                     }

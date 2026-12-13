@@ -435,6 +435,21 @@ class DailyPageViewModel @Inject constructor(
         private val strokePersistScope = CoroutineScope(
             SupervisorJob() + Dispatchers.IO.limitedParallelism(1),
         )
+
+        internal fun reorderTaskIds(
+            ids: List<Long>,
+            taskId: Long,
+            moveUp: Boolean,
+        ): List<Long>? {
+            val index = ids.indexOf(taskId)
+            if (index < 0) return null
+            val targetIndex = if (moveUp) index - 1 else index + 1
+            if (targetIndex !in ids.indices) return null
+            return ids.toMutableList().apply {
+                val moved = removeAt(index)
+                add(targetIndex, moved)
+            }
+        }
     }
 
     fun onInputModeChange(mode: DailyPageInputMode) {
@@ -967,6 +982,30 @@ class DailyPageViewModel @Inject constructor(
         viewModelScope.launch {
             alarmScheduler.cancelSpecialDayReminders(id)
             specialDayRepository.delete(id)
+            MeworiWidgetProvider.requestUpdate(appContext)
+        }
+    }
+
+    fun onMoveTaskToTomorrow(task: TaskItem) {
+        if (task.id <= 0L || task.isRepeating) return
+        val targetEpochDay = uiState.value.epochDay + 1L
+        viewModelScope.launch {
+            val updated = taskRepository.moveTaskToDay(task.id, targetEpochDay) ?: return@launch
+            alarmScheduler.cancelTaskAlarm(updated.id)
+            if (updated.alarmEnabled && (!updated.effectiveCheckable || !updated.isCompleted)) {
+                alarmScheduler.scheduleTaskAlarm(updated)
+            }
+            MeworiWidgetProvider.requestUpdate(appContext)
+        }
+    }
+
+    fun onMoveTaskOrder(taskId: Long, moveUp: Boolean) {
+        val activeIds = uiState.value.tasks
+            .filter { !(it.effectiveCheckable && it.isCompleted) }
+            .map { it.id }
+        val reordered = reorderTaskIds(activeIds, taskId, moveUp) ?: return
+        viewModelScope.launch {
+            taskRepository.updateTaskSortOrders(reordered)
             MeworiWidgetProvider.requestUpdate(appContext)
         }
     }
