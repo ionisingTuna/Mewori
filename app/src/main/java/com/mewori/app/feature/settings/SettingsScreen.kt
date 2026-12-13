@@ -1,7 +1,9 @@
 package com.mewori.app.feature.settings
 
 import android.Manifest
+import android.app.Activity
 import android.os.Build
+import android.os.CancellationSignal
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -132,6 +134,23 @@ fun SettingsScreen(
     }
 
     var deviceSecure by remember { mutableStateOf(AppLockHelper.isDeviceSecure(context)) }
+    var appLockAuthSignal by remember { mutableStateOf<CancellationSignal?>(null) }
+
+    val legacyAppLockLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            onAppLockSessionUnlocked()
+            viewModel.onAppLockChange(true)
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            appLockAuthSignal?.cancel()
+            appLockAuthSignal = null
+        }
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -749,13 +768,20 @@ fun SettingsScreen(
                     onCheckedChange = { enabled ->
                         if (!deviceSecure) return@ToggleSettingRow
                         if (enabled) {
-                            AppLockHelper.authenticate(
+                            appLockAuthSignal?.cancel()
+                            appLockAuthSignal = AppLockHelper.authenticate(
                                 context = context,
                                 onSuccess = {
+                                    appLockAuthSignal = null
                                     onAppLockSessionUnlocked()
                                     viewModel.onAppLockChange(true)
                                 },
-                                onFailure = {},
+                                onFailure = {
+                                    appLockAuthSignal = null
+                                },
+                                onLegacyCredentialRequired = { intent ->
+                                    runCatching { legacyAppLockLauncher.launch(intent) }
+                                },
                             )
                         } else {
                             viewModel.onAppLockChange(false)
