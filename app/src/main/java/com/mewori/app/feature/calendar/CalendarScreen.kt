@@ -61,6 +61,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -575,8 +576,8 @@ private fun WelcomeProfileDialog(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    var step by remember { mutableIntStateOf(0) }
-    var selectedCycleTracking by remember { mutableStateOf(false) }
+    var step by rememberSaveable { mutableIntStateOf(0) }
+    var selectedCycleTracking by rememberSaveable { mutableStateOf(false) }
     var alarmStatus by remember { mutableStateOf(AlarmPermissionHelper.checkStatus(context)) }
     var isBatteryUnrestricted by remember {
         mutableStateOf(BatteryOptimizationHelper.isIgnoringBatteryOptimizations(context))
