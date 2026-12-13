@@ -13,6 +13,7 @@ import com.mewori.app.data.local.db.dao.SpecialDayDao
 import com.mewori.app.data.local.db.dao.TaskDao
 import com.mewori.app.data.local.db.dao.VoiceNoteDao
 import com.mewori.app.data.repository.SpecialDayRepositoryImpl
+import com.mewori.app.domain.model.DailyMood
 import com.mewori.app.domain.model.MediaType
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -157,16 +158,23 @@ class SearchViewModel @Inject constructor(
 
             if (category == SearchCategoryFilter.ALL || category == SearchCategoryFilter.DIARY) {
                 diaryEntries.forEach { d ->
-                    val combined = "${d.title} ${d.content}"
-                    if (combined.isNotBlank() && matches(combined, d.epochDay)) {
+                    val mood = DailyMood.fromId(d.mood)
+                    val moodLabel = mood?.let { "${it.emoji} ${appContext.getString(it.labelRes)}" }.orEmpty()
+                    val combined = "${d.title} ${d.content} $moodLabel"
+                    if ((combined.isNotBlank() || mood != null) && matches(combined, d.epochDay)) {
+                        val title = d.title.ifBlank {
+                            d.content.lineSequence().firstOrNull { it.isNotBlank() }?.take(60)
+                                ?: moodLabel
+                        }
+                        val snippet = d.content.trim().take(120).ifBlank {
+                            if (d.title.isNotBlank()) moodLabel else ""
+                        }
                         results += SearchResultItem(
                             key = "diary_${d.epochDay}",
                             epochDay = d.epochDay,
                             type = SearchResultType.DIARY,
-                            title = d.title.ifBlank {
-                                d.content.lineSequence().firstOrNull { it.isNotBlank() }?.take(60) ?: ""
-                            },
-                            snippet = d.content.trim().take(120),
+                            title = title,
+                            snippet = snippet,
                             openInDiary = true,
                         )
                     }
