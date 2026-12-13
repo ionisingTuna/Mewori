@@ -539,7 +539,7 @@ object BackupManager {
             (header[o + 3].toInt() and 0xFF)
     }
 
-    private fun verifyStagedSqliteDatabase(dbFile: File): Boolean {
+    internal fun verifyStagedSqliteDatabase(dbFile: File): Boolean {
         if (readSqliteUserVersion(dbFile) !in 1..CURRENT_DB_SCHEMA_VERSION) {
             return false
         }
@@ -605,7 +605,7 @@ object BackupManager {
         return rawPath
     }
 
-    private fun rebindRestoredMediaPaths(dbFile: File, currentFilesDir: File): Boolean {
+    internal fun rebindRestoredMediaPaths(dbFile: File, currentFilesDir: File): Boolean {
         val succeeded = runCatching {
             val db = SQLiteDatabase.openDatabase(
                 dbFile.absolutePath,
