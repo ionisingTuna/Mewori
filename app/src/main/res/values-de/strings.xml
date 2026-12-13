@@ -613,6 +613,7 @@
     <string name="task_action_move_up">Nach oben</string>
     <string name="task_action_move_down">Nach unten</string>
     <string name="task_action_move_to_tomorrow">Auf morgen verschieben</string>
+    <string name="task_action_move_to_next_day">Auf nächsten Tag verschieben</string>
     <string name="settings_snooze_duration_title">Schlummerdauer</string>
     <string name="settings_snooze_minutes_option">%1$d Min.</string>
     <string name="cd_preview_alarm_sound">Weckton anhören</string>

@@ -102,7 +102,7 @@ fun StickerPickerSheet(
     var isDismissing by remember { mutableStateOf(false) }
     val packs = remember { StickerCatalog.availablePacks }
     val recentStickers = remember(recentStickerIds) {
-        recentStickerIds.mapNotNull { StickerCatalog.findById(it) }
+        recentStickerIds.mapNotNull { StickerCatalog.findById(it) }.distinctBy { it.id }
     }
     val visibleStickers = remember(selectedPack) { StickerCatalog.stickersForPack(selectedPack) }
 

@@ -186,6 +186,7 @@ class DailyPageViewModel @Inject constructor(
     private val pendingStrokesFlow = MutableStateFlow<Map<Pair<Long, Int>, Pair<Long, List<DrawingStroke>>>>(emptyMap())
     private val todayFlow = MutableStateFlow(LocalDate.now())
     private val strokeWriteSeq = AtomicLong(0L)
+    private val pendingImportedSoundPaths = mutableSetOf<String>()
 
     val uiState: StateFlow<DailyPageUiState> = selectedEpochDayFlow
         .flatMapLatest { epochDay ->
@@ -662,10 +663,12 @@ class DailyPageViewModel @Inject constructor(
     }
 
     fun onOpenNewTaskEditor() {
+        cleanupPendingImportedSounds(keepSoundUri = null)
         editorStateFlow.value = TaskEditorState(isVisible = true)
     }
 
     fun onOpenEditTaskEditor(task: TaskItem) {
+        cleanupPendingImportedSounds(keepSoundUri = null)
         editorStateFlow.value = TaskEditorState(
             isVisible = true,
             editingTaskId = task.id,
@@ -686,6 +689,7 @@ class DailyPageViewModel @Inject constructor(
     }
 
     fun onDismissTaskEditor() {
+        cleanupPendingImportedSounds(keepSoundUri = null)
         editorStateFlow.value = TaskEditorState()
     }
 
@@ -758,9 +762,24 @@ class DailyPageViewModel @Inject constructor(
         }
     }
 
+    fun onEditorSoundImported(localPath: String, soundTitle: String) {
+        pendingImportedSoundPaths += localPath
+        onEditorSoundSelected(localPath, soundTitle)
+    }
+
     fun onEditorSoundSelected(soundUri: String?, soundTitle: String?) {
+        cleanupPendingImportedSounds(keepSoundUri = soundUri)
         editorStateFlow.update {
             it.copy(soundUri = soundUri, soundTitle = soundTitle)
+        }
+    }
+
+    private fun cleanupPendingImportedSounds(keepSoundUri: String?) {
+        val stale = pendingImportedSoundPaths.filter { it != keepSoundUri }
+        if (stale.isEmpty()) return
+        pendingImportedSoundPaths.removeAll(stale.toSet())
+        viewModelScope.launch {
+            stale.forEach { taskRepository.deleteUnusedSoundFileIfOrphaned(it) }
         }
     }
 
@@ -832,6 +851,8 @@ class DailyPageViewModel @Inject constructor(
                 } else {
                     alarmScheduler.cancelTaskAlarm(effectiveId)
                 }
+                pendingImportedSoundPaths.remove(finalTask.soundUri)
+                cleanupPendingImportedSounds(keepSoundUri = finalTask.soundUri)
                 editorStateFlow.value = TaskEditorState()
                 MeworiWidgetProvider.requestUpdate(appContext)
             } finally {
@@ -988,7 +1009,8 @@ class DailyPageViewModel @Inject constructor(
 
     fun onMoveTaskToTomorrow(task: TaskItem) {
         if (task.id <= 0L || task.isRepeating) return
-        val targetEpochDay = uiState.value.epochDay + 1L
+        val todayEpoch = LocalDate.now().toEpochDay()
+        val targetEpochDay = if (task.epochDay <= todayEpoch) todayEpoch + 1L else task.epochDay + 1L
         viewModelScope.launch {
             val updated = taskRepository.moveTaskToDay(task.id, targetEpochDay) ?: return@launch
             alarmScheduler.cancelTaskAlarm(updated.id)
@@ -1003,9 +1025,12 @@ class DailyPageViewModel @Inject constructor(
         val activeIds = uiState.value.tasks
             .filter { !(it.effectiveCheckable && it.isCompleted) }
             .map { it.id }
+        val completedIds = uiState.value.tasks
+            .filter { it.effectiveCheckable && it.isCompleted }
+            .map { it.id }
         val reordered = reorderTaskIds(activeIds, taskId, moveUp) ?: return
         viewModelScope.launch {
-            taskRepository.updateTaskSortOrders(reordered)
+            taskRepository.updateTaskSortOrders(reordered + completedIds)
             MeworiWidgetProvider.requestUpdate(appContext)
         }
     }

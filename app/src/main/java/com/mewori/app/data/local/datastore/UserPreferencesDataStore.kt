@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.mewori.app.core.util.ThemePrefsCache
 import com.mewori.app.data.local.db.entity.DailyPageEntity
+import com.mewori.app.domain.model.StickerCatalog
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -208,14 +209,18 @@ class UserPreferencesDataStore @Inject constructor(
             stickerId: String,
             maxSize: Int = MAX_RECENT_STICKERS,
         ): List<String> {
-            val normalized = stickerId.trim()
-            if (normalized.isEmpty()) return current.take(maxSize.coerceAtLeast(0))
+            val trimmedInput = stickerId.trim()
+            if (trimmedInput.isEmpty()) return current.take(maxSize.coerceAtLeast(0))
+            val normalized = StickerCatalog.findById(trimmedInput)?.id ?: trimmedInput
             return buildList {
                 add(normalized)
                 current.forEach { existing ->
                     val trimmed = existing.trim()
-                    if (trimmed.isNotEmpty() && trimmed != normalized) {
-                        add(trimmed)
+                    if (trimmed.isNotEmpty()) {
+                        val canonical = StickerCatalog.findById(trimmed)?.id ?: trimmed
+                        if (canonical != normalized && canonical !in this) {
+                            add(canonical)
+                        }
                     }
                 }
             }.take(maxSize.coerceAtLeast(0))
@@ -226,6 +231,7 @@ class UserPreferencesDataStore @Inject constructor(
             return raw.split(',')
                 .map { it.trim() }
                 .filter { it.isNotEmpty() }
+                .map { StickerCatalog.findById(it)?.id ?: it }
                 .distinct()
                 .take(MAX_RECENT_STICKERS)
         }

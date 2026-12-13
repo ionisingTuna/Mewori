@@ -104,6 +104,9 @@ interface TaskDao {
     @Query("SELECT COALESCE(MAX(sort_order), -1) FROM tasks WHERE epoch_day = :epochDay")
     suspend fun getMaxSortOrderForDay(epochDay: Long): Int
 
+    @Query("SELECT * FROM tasks WHERE epoch_day = :epochDay OR (repeat_rule != 'NONE' AND epoch_day <= :epochDay)")
+    suspend fun getCandidatesForDay(epochDay: Long): List<TaskEntity>
+
     @Query("UPDATE tasks SET sort_order = :sortOrder WHERE id = :taskId")
     suspend fun updateSortOrder(taskId: Long, sortOrder: Int)
 

@@ -274,7 +274,7 @@ fun DailyPageScreen(
                 scope.launch {
                     val localPath = LocalPhotoStorage.importAlarmSound(context, uri)
                     if (localPath != null) {
-                        viewModel.onEditorSoundSelected(localPath, title)
+                        viewModel.onEditorSoundImported(localPath, title)
                     } else {
                         AlarmSoundPickerHelper.takePersistableReadPermission(context, uri)
                         viewModel.onEditorSoundSelected(uri.toString(), title)
@@ -803,6 +803,7 @@ fun DailyPageScreen(
                         modifier = pageModifier.fillMaxSize(),
                     ) {
                         if (pageSlot == 0) {
+                            val pageEpochDay = uiState.epochDay
                             MainDailyPageContent(
                                 uiState = uiState,
                                 pageMedia = pageMedia,
@@ -903,7 +904,7 @@ fun DailyPageScreen(
                                 },
                                 onPeekEnd = { peekingItem = null },
                                 onNoteTextChange = { text ->
-                                    viewModel.onPageNoteTextChange(uiState.epochDay, text)
+                                    viewModel.onPageNoteTextChange(pageEpochDay, text)
                                 },
                                 pageStrokes = pageStrokes,
                                 pageIndex = pageIndex,
@@ -1328,6 +1329,7 @@ private fun MainDailyPageContent(
                     val activeTasks = remember(uiState.tasks) {
                         uiState.tasks.filter { !(it.effectiveCheckable && it.isCompleted) }
                     }
+                    val moveToNextDayLabel = uiState.epochDay > uiState.today.toEpochDay()
                     uiState.tasks.forEach { task ->
                         val activeIndex = activeTasks.indexOfFirst { it.id == task.id }
                         TaskRowItem(
@@ -1340,6 +1342,7 @@ private fun MainDailyPageContent(
                             onMoveUp = { onMoveTaskUp(task.id) },
                             onMoveDown = { onMoveTaskDown(task.id) },
                             onMoveToTomorrow = { onMoveTaskToTomorrow(task) },
+                            moveToNextDayLabel = moveToNextDayLabel,
                             startPadding = metrics.contentStartPadding,
                         )
                     }

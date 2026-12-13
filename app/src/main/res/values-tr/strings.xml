@@ -613,6 +613,7 @@
     <string name="task_action_move_up">Yukarı taşı</string>
     <string name="task_action_move_down">Aşağı taşı</string>
     <string name="task_action_move_to_tomorrow">Yarına taşı</string>
+    <string name="task_action_move_to_next_day">Sonraki güne taşı</string>
     <string name="settings_snooze_duration_title">Alarm erteleme süresi</string>
     <string name="settings_snooze_minutes_option">%1$d dk</string>
     <string name="cd_preview_alarm_sound">Alarm sesini dinle</string>

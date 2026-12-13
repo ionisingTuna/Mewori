@@ -75,6 +75,7 @@ fun TaskRowItem(
     onMoveUp: (() -> Unit)? = null,
     onMoveDown: (() -> Unit)? = null,
     onMoveToTomorrow: (() -> Unit)? = null,
+    moveToNextDayLabel: Boolean = false,
 ) {
     val colors = MeworiThemeTokens.colors
     var showActionsMenu by remember { mutableStateOf(false) }
@@ -272,7 +273,17 @@ fun TaskRowItem(
                 }
                 if (onMoveToTomorrow != null && !task.isRepeating && !isDone) {
                     DropdownMenuItem(
-                        text = { Text(text = stringResource(id = R.string.task_action_move_to_tomorrow)) },
+                        text = {
+                            Text(
+                                text = stringResource(
+                                    id = if (moveToNextDayLabel) {
+                                        R.string.task_action_move_to_next_day
+                                    } else {
+                                        R.string.task_action_move_to_tomorrow
+                                    },
+                                ),
+                            )
+                        },
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,

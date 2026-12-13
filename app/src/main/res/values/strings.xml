@@ -613,6 +613,7 @@
     <string name="task_action_move_up">Move up</string>
     <string name="task_action_move_down">Move down</string>
     <string name="task_action_move_to_tomorrow">Move to tomorrow</string>
+    <string name="task_action_move_to_next_day">Move to next day</string>
     <string name="settings_snooze_duration_title">Alarm snooze duration</string>
     <string name="settings_snooze_minutes_option">%1$d min</string>
     <string name="cd_preview_alarm_sound">Preview alarm sound</string>
