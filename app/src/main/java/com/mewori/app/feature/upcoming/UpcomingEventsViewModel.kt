@@ -244,6 +244,13 @@ class UpcomingEventsViewModel @Inject constructor(
                 } else if (task.alarmEnabled) {
                     alarmScheduler.scheduleTaskAlarm(task.copy(isCompleted = false))
                 }
+            } else if (task.alarmEnabled && occurrenceEpochDay == LocalDate.now().toEpochDay()) {
+                if (newCompleted) {
+                    alarmScheduler.cancelTaskAlarm(task.id)
+                    alarmScheduler.scheduleNextRepeatingTaskAlarm(task, triggeredEpochDay = occurrenceEpochDay)
+                } else {
+                    alarmScheduler.scheduleTaskAlarm(task)
+                }
             }
             MeworiWidgetProvider.requestUpdate(appContext)
         }

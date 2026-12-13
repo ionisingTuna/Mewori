@@ -74,7 +74,7 @@ interface TaskDao {
         """
         SELECT * FROM tasks
         WHERE alarm_enabled = 1
-          AND (is_completed = 0 OR repeat_rule != 'NONE')
+          AND (is_completed = 0 OR repeat_rule != 'NONE' OR is_checkable = 0)
           AND alarm_hour IS NOT NULL
           AND alarm_minute IS NOT NULL
         """

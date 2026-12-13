@@ -586,6 +586,13 @@ class DailyPageViewModel @Inject constructor(
                 } else if (task.alarmEnabled) {
                     alarmScheduler.scheduleTaskAlarm(task.copy(isCompleted = false))
                 }
+            } else if (task.alarmEnabled && currentEpochDay == LocalDate.now().toEpochDay()) {
+                if (newCompleted) {
+                    alarmScheduler.cancelTaskAlarm(task.id)
+                    alarmScheduler.scheduleNextRepeatingTaskAlarm(task, triggeredEpochDay = currentEpochDay)
+                } else {
+                    alarmScheduler.scheduleTaskAlarm(task)
+                }
             }
             MeworiWidgetProvider.requestUpdate(appContext)
         }

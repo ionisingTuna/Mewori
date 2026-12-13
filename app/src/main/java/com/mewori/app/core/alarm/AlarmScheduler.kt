@@ -27,15 +27,24 @@ class AlarmScheduler @Inject constructor(
         task: TaskItem,
         fromDate: LocalDate = LocalDate.now(),
     ): Boolean {
-        val hour = task.alarmHour ?: return false
-        val minute = task.alarmMinute ?: return false
+        val hour = task.alarmHour ?: run {
+            cancelTaskAlarm(task.id)
+            return false
+        }
+        val minute = task.alarmMinute ?: run {
+            cancelTaskAlarm(task.id)
+            return false
+        }
         if (!task.alarmEnabled || (!task.isRepeating && task.effectiveCheckable && task.isCompleted)) {
             cancelTaskAlarm(task.id)
             return false
         }
 
         val nowMillis = System.currentTimeMillis()
-        var targetDate = task.nextOccurrenceOnOrAfter(fromDate) ?: return false
+        var targetDate = task.nextOccurrenceOnOrAfter(fromDate) ?: run {
+            cancelTaskAlarm(task.id)
+            return false
+        }
         var triggerAtMillis = targetDate
             .atTime(hour, minute)
             .atZone(ZoneId.systemDefault())
@@ -43,7 +52,10 @@ class AlarmScheduler @Inject constructor(
             .toEpochMilli()
 
         if (triggerAtMillis <= nowMillis && task.isRepeating) {
-            targetDate = task.nextOccurrenceOnOrAfter(targetDate.plusDays(1)) ?: return false
+            targetDate = task.nextOccurrenceOnOrAfter(targetDate.plusDays(1)) ?: run {
+                cancelTaskAlarm(task.id)
+                return false
+            }
             triggerAtMillis = targetDate
                 .atTime(hour, minute)
                 .atZone(ZoneId.systemDefault())
@@ -52,6 +64,7 @@ class AlarmScheduler @Inject constructor(
         }
 
         if (triggerAtMillis <= nowMillis) {
+            cancelTaskAlarm(task.id)
             return false
         }
 
@@ -98,6 +111,7 @@ class AlarmScheduler @Inject constructor(
 
     fun cancelTaskAlarm(taskId: Long) {
         cancelByRequestCode(requestCodeForTask(taskId))
+        cancelByRequestCode(requestCodeForSnooze(taskId))
     }
 
     fun scheduleSpecialDayReminders(
@@ -166,6 +180,7 @@ class AlarmScheduler @Inject constructor(
         for (offset in 0..MAX_SPECIAL_DAY_OFFSETS) {
             cancelByRequestCode(requestCodeForSpecialDay(specialDayId, offset))
         }
+        cancelByRequestCode(requestCodeForSnooze(-specialDayId))
     }
 
     private fun cancelByRequestCode(requestCode: Int) {
@@ -245,11 +260,6 @@ class AlarmScheduler @Inject constructor(
         return (taskId % 1_000_000L).toInt()
     }
 
-    private fun requestCodeForSnooze(taskId: Long): Int {
-        val base = 2_000_000
-        return base + (kotlin.math.abs(taskId) % 500_000L).toInt()
-    }
-
     private fun requestCodeForSpecialDay(specialDayId: Long, dayOffset: Int): Int {
         val base = 1_500_000
         return base + ((specialDayId % 10_000L).toInt() * 32) + dayOffset
@@ -257,6 +267,14 @@ class AlarmScheduler @Inject constructor(
 
     companion object {
         private const val MAX_SPECIAL_DAY_OFFSETS = 14
+
+        internal fun requestCodeForSnooze(taskId: Long): Int {
+            return if (taskId >= 0L) {
+                2_000_000 + (taskId % 250_000L).toInt()
+            } else {
+                2_250_000 + (kotlin.math.abs(taskId) % 250_000L).toInt()
+            }
+        }
 
         internal fun resolveNextSpecialDayTargetDate(
             specialDay: SpecialDay,
