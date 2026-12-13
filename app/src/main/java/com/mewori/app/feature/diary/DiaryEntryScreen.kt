@@ -157,6 +157,12 @@ fun DiaryEntryScreen(
             isEditingStickers = false
         }
     }
+    LaunchedEffect(uiState.stickers.isEmpty()) {
+        if (uiState.stickers.isEmpty()) {
+            isEditingStickers = false
+            selectedDiaryStickerId = null
+        }
+    }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
     var pendingCameraFile by remember { mutableStateOf<File?>(null) }
     var pendingCameraEpochDay by remember { mutableStateOf<Long?>(null) }

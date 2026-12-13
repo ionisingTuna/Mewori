@@ -352,7 +352,7 @@ fun StickerCanvasLayer(
 
                                             if (!hasTransformed) {
                                                 accumulatedPan += panChange
-                                                val passedSlop = accumulatedPan.getDistance() > touchSlop ||
+                                                val passedSlop = (accumulatedPan.getDistance() * scale) > touchSlop ||
                                                     abs(zoomChange - 1f) > 0.01f ||
                                                     abs(rotationChange) > 0.5f ||
                                                     event.changes.count { it.pressed } > 1
