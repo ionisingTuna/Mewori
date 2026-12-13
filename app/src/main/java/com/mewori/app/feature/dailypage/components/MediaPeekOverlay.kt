@@ -243,6 +243,7 @@ fun MediaPeekOverlay(
                                 }
 
                                 MediaType.VIDEO -> {
+                                    val videoFile = remember(media.filePath) { File(media.filePath) }
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -251,21 +252,24 @@ fun MediaPeekOverlay(
                                             .background(Color.Black),
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        AndroidView(
-                                            factory = { ctx ->
-                                                VideoView(ctx).apply {
-                                                    setVideoURI(Uri.fromFile(File(media.filePath)))
-                                                    setOnPreparedListener { mp ->
-                                                        mp.isLooping = true
-                                                        start()
+                                        if (videoFile.exists()) {
+                                            AndroidView(
+                                                factory = { ctx ->
+                                                    VideoView(ctx).apply {
+                                                        setOnErrorListener { _, _, _ -> true }
+                                                        setVideoURI(Uri.fromFile(videoFile))
+                                                        setOnPreparedListener { mp ->
+                                                            mp.isLooping = true
+                                                            start()
+                                                        }
                                                     }
-                                                }
-                                            },
-                                            onRelease = { videoView ->
-                                                runCatching { videoView.stopPlayback() }
-                                            },
-                                            modifier = Modifier.fillMaxWidth(),
-                                        )
+                                                },
+                                                onRelease = { videoView ->
+                                                    runCatching { videoView.stopPlayback() }
+                                                },
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
+                                        }
                                     }
                                 }
                             }

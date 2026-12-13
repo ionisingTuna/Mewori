@@ -115,6 +115,7 @@ class UpcomingEventsViewModel @Inject constructor(
     private val activeFilterFlow = MutableStateFlow(UpcomingFilter.ALL)
     private val editorEpochDayFlow = MutableStateFlow(LocalDate.now().toEpochDay())
     private val editorStateFlow = MutableStateFlow(UnifiedPlannedEditorState())
+    private var isSavingEvent = false
 
     val uiState: StateFlow<UpcomingEventsUiState> = todayFlow.flatMapLatest { today ->
         val editorBundleFlow = combine(
@@ -400,6 +401,7 @@ class UpcomingEventsViewModel @Inject constructor(
     }
 
     fun onSaveEvent() {
+        if (isSavingEvent) return
         val current = editorStateFlow.value
         val trimmedTitle = current.title.trim()
         if (trimmedTitle.isEmpty()) {
@@ -409,95 +411,100 @@ class UpcomingEventsViewModel @Inject constructor(
         val epochDay = editorEpochDayFlow.value
         val effectiveMask = if (current.repeatRule == SpecialDayRepeat.WEEKLY) current.repeatDaysMask else 0
 
+        isSavingEvent = true
         viewModelScope.launch {
-            when (current.kind) {
-                PlannedEditorKind.TASK,
-                PlannedEditorKind.REMINDER,
-                -> {
-                    val itemType = if (current.kind == PlannedEditorKind.REMINDER) {
-                        PlanItemType.REMINDER
-                    } else {
-                        PlanItemType.TASK
+            try {
+                when (current.kind) {
+                    PlannedEditorKind.TASK,
+                    PlannedEditorKind.REMINDER,
+                    -> {
+                        val itemType = if (current.kind == PlannedEditorKind.REMINDER) {
+                            PlanItemType.REMINDER
+                        } else {
+                            PlanItemType.TASK
+                        }
+                        val effectiveCheckable = itemType == PlanItemType.TASK || current.isCheckable
+                        val existing = current.editingId?.let { taskRepository.getTaskById(it) }
+                        val toSave = if (existing != null) {
+                            existing.copy(
+                                epochDay = epochDay,
+                                title = trimmedTitle,
+                                notes = current.notes.trim(),
+                                itemType = itemType,
+                                isCheckable = effectiveCheckable,
+                                repeatRule = current.repeatRule,
+                                repeatDaysMask = effectiveMask,
+                                alarmEnabled = current.remindMe,
+                                alarmHour = if (current.remindMe) current.remindHour else null,
+                                alarmMinute = if (current.remindMe) current.remindMinute else null,
+                                colorArgb = current.colorArgb,
+                            )
+                        } else {
+                            TaskItem(
+                                epochDay = epochDay,
+                                title = trimmedTitle,
+                                notes = current.notes.trim(),
+                                itemType = itemType,
+                                isCheckable = effectiveCheckable,
+                                repeatRule = current.repeatRule,
+                                repeatDaysMask = effectiveMask,
+                                alarmEnabled = current.remindMe,
+                                alarmHour = if (current.remindMe) current.remindHour else null,
+                                alarmMinute = if (current.remindMe) current.remindMinute else null,
+                                colorArgb = current.colorArgb,
+                            )
+                        }
+                        val savedId = taskRepository.saveTask(toSave)
+                        val effectiveId = if (toSave.id != 0L) toSave.id else savedId
+                        val finalTask = toSave.copy(id = effectiveId)
+                        if (finalTask.alarmEnabled && (finalTask.isRepeating || !finalTask.effectiveCheckable || !finalTask.isCompleted)) {
+                            alarmScheduler.scheduleTaskAlarm(finalTask)
+                        } else {
+                            alarmScheduler.cancelTaskAlarm(effectiveId)
+                        }
                     }
-                    val effectiveCheckable = itemType == PlanItemType.TASK || current.isCheckable
-                    val existing = current.editingId?.let { taskRepository.getTaskById(it) }
-                    val toSave = if (existing != null) {
-                        existing.copy(
-                            epochDay = epochDay,
-                            title = trimmedTitle,
-                            notes = current.notes.trim(),
-                            itemType = itemType,
-                            isCheckable = effectiveCheckable,
-                            repeatRule = current.repeatRule,
-                            repeatDaysMask = effectiveMask,
-                            alarmEnabled = current.remindMe,
-                            alarmHour = if (current.remindMe) current.remindHour else null,
-                            alarmMinute = if (current.remindMe) current.remindMinute else null,
-                            colorArgb = current.colorArgb,
-                        )
-                    } else {
-                        TaskItem(
-                            epochDay = epochDay,
-                            title = trimmedTitle,
-                            notes = current.notes.trim(),
-                            itemType = itemType,
-                            isCheckable = effectiveCheckable,
-                            repeatRule = current.repeatRule,
-                            repeatDaysMask = effectiveMask,
-                            alarmEnabled = current.remindMe,
-                            alarmHour = if (current.remindMe) current.remindHour else null,
-                            alarmMinute = if (current.remindMe) current.remindMinute else null,
-                            colorArgb = current.colorArgb,
-                        )
-                    }
-                    val savedId = taskRepository.saveTask(toSave)
-                    val effectiveId = if (toSave.id != 0L) toSave.id else savedId
-                    val finalTask = toSave.copy(id = effectiveId)
-                    if (finalTask.alarmEnabled && (finalTask.isRepeating || !finalTask.effectiveCheckable || !finalTask.isCompleted)) {
-                        alarmScheduler.scheduleTaskAlarm(finalTask)
-                    } else {
-                        alarmScheduler.cancelTaskAlarm(effectiveId)
-                    }
-                }
 
-                PlannedEditorKind.SPECIAL_DAY -> {
-                    val cleanCategory = current.categoryLabel.trim()
-                        .ifEmpty { appContext.getString(R.string.special_day_default_category) }
-                    val existing = current.editingId?.let { specialDayRepository.getById(it) }
-                    val toSave = if (existing != null) {
-                        existing.copy(
-                            epochDay = epochDay,
-                            title = trimmedTitle,
-                            categoryLabel = cleanCategory,
-                            repeatRule = current.repeatRule,
-                            repeatDaysMask = effectiveMask,
-                            remindMe = current.remindMe,
-                            remindDaysBefore = current.remindDaysBefore,
-                            remindHour = current.remindHour,
-                            remindMinute = current.remindMinute,
-                            colorArgb = current.colorArgb,
-                        )
-                    } else {
-                        SpecialDay(
-                            epochDay = epochDay,
-                            title = trimmedTitle,
-                            categoryLabel = cleanCategory,
-                            repeatRule = current.repeatRule,
-                            repeatDaysMask = effectiveMask,
-                            remindMe = current.remindMe,
-                            remindDaysBefore = current.remindDaysBefore,
-                            remindHour = current.remindHour,
-                            remindMinute = current.remindMinute,
-                            colorArgb = current.colorArgb,
-                        )
+                    PlannedEditorKind.SPECIAL_DAY -> {
+                        val cleanCategory = current.categoryLabel.trim()
+                            .ifEmpty { appContext.getString(R.string.special_day_default_category) }
+                        val existing = current.editingId?.let { specialDayRepository.getById(it) }
+                        val toSave = if (existing != null) {
+                            existing.copy(
+                                epochDay = epochDay,
+                                title = trimmedTitle,
+                                categoryLabel = cleanCategory,
+                                repeatRule = current.repeatRule,
+                                repeatDaysMask = effectiveMask,
+                                remindMe = current.remindMe,
+                                remindDaysBefore = current.remindDaysBefore,
+                                remindHour = current.remindHour,
+                                remindMinute = current.remindMinute,
+                                colorArgb = current.colorArgb,
+                            )
+                        } else {
+                            SpecialDay(
+                                epochDay = epochDay,
+                                title = trimmedTitle,
+                                categoryLabel = cleanCategory,
+                                repeatRule = current.repeatRule,
+                                repeatDaysMask = effectiveMask,
+                                remindMe = current.remindMe,
+                                remindDaysBefore = current.remindDaysBefore,
+                                remindHour = current.remindHour,
+                                remindMinute = current.remindMinute,
+                                colorArgb = current.colorArgb,
+                            )
+                        }
+                        val savedId = specialDayRepository.save(toSave)
+                        val effectiveId = if (toSave.id != 0L) toSave.id else savedId
+                        alarmScheduler.scheduleSpecialDayReminders(toSave.copy(id = effectiveId))
                     }
-                    val savedId = specialDayRepository.save(toSave)
-                    val effectiveId = if (toSave.id != 0L) toSave.id else savedId
-                    alarmScheduler.scheduleSpecialDayReminders(toSave.copy(id = effectiveId))
                 }
+                editorStateFlow.value = UnifiedPlannedEditorState()
+                MeworiWidgetProvider.requestUpdate(appContext)
+            } finally {
+                isSavingEvent = false
             }
-            editorStateFlow.value = UnifiedPlannedEditorState()
-            MeworiWidgetProvider.requestUpdate(appContext)
         }
     }
 

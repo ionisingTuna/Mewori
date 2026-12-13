@@ -274,6 +274,8 @@ class DailyPageViewModel @Inject constructor(
 
     private var authoritativeStrokePageKey: Pair<Long, Int>? = null
     private var authoritativePageStrokes: List<DrawingStroke>? = null
+    private var isSavingTask = false
+    private var isSavingSpecialDay = false
 
     private fun resetAuthoritativeStrokes() {
         authoritativeStrokePageKey = null
@@ -736,6 +738,7 @@ class DailyPageViewModel @Inject constructor(
     }
 
     fun onSaveEditorTask() {
+        if (isSavingTask) return
         val current = editorStateFlow.value
         val trimmedTitle = current.title.trim()
         if (trimmedTitle.isEmpty()) {
@@ -746,52 +749,59 @@ class DailyPageViewModel @Inject constructor(
         val epochDay = selectedEpochDayFlow.value
         val effectiveCheckable = current.itemType == PlanItemType.TASK || current.isCheckable
         val effectiveMask = if (current.repeatRule == SpecialDayRepeat.WEEKLY) current.repeatDaysMask else 0
+        isSavingTask = true
         viewModelScope.launch {
-            val existing = current.editingTaskId?.let { taskRepository.getTaskById(it) }
-            val taskToSave = if (existing != null) {
-                existing.copy(
-                    title = trimmedTitle,
-                    notes = current.notes.trim(),
-                    itemType = current.itemType,
-                    isCheckable = effectiveCheckable,
-                    repeatRule = current.repeatRule,
-                    repeatDaysMask = effectiveMask,
-                    alarmEnabled = current.alarmEnabled,
-                    alarmHour = if (current.alarmEnabled) current.alarmHour else null,
-                    alarmMinute = if (current.alarmEnabled) current.alarmMinute else null,
-                    soundUri = if (current.alarmEnabled) current.soundUri else null,
-                    soundTitle = if (current.alarmEnabled) current.soundTitle else null,
-                    colorArgb = current.colorArgb,
-                )
-            } else {
-                TaskItem(
-                    epochDay = epochDay,
-                    title = trimmedTitle,
-                    notes = current.notes.trim(),
-                    itemType = current.itemType,
-                    isCheckable = effectiveCheckable,
-                    repeatRule = current.repeatRule,
-                    repeatDaysMask = effectiveMask,
-                    alarmEnabled = current.alarmEnabled,
-                    alarmHour = if (current.alarmEnabled) current.alarmHour else null,
-                    alarmMinute = if (current.alarmEnabled) current.alarmMinute else null,
-                    soundUri = if (current.alarmEnabled) current.soundUri else null,
-                    soundTitle = if (current.alarmEnabled) current.soundTitle else null,
-                    colorArgb = current.colorArgb,
-                )
+            try {
+                val existing = current.editingTaskId?.let { taskRepository.getTaskById(it) }
+                val taskToSave = if (existing != null) {
+                    existing.copy(
+                        title = trimmedTitle,
+                        notes = current.notes.trim(),
+                        itemType = current.itemType,
+                        isCheckable = effectiveCheckable,
+                        repeatRule = current.repeatRule,
+                        repeatDaysMask = effectiveMask,
+                        alarmEnabled = current.alarmEnabled,
+                        alarmHour = if (current.alarmEnabled) current.alarmHour else null,
+                        alarmMinute = if (current.alarmEnabled) current.alarmMinute else null,
+                        soundUri = if (current.alarmEnabled) current.soundUri else null,
+                        soundTitle = if (current.alarmEnabled) current.soundTitle else null,
+                        colorArgb = current.colorArgb,
+                    )
+                } else {
+                    TaskItem(
+                        epochDay = epochDay,
+                        title = trimmedTitle,
+                        notes = current.notes.trim(),
+                        itemType = current.itemType,
+                        isCheckable = effectiveCheckable,
+                        repeatRule = current.repeatRule,
+                        repeatDaysMask = effectiveMask,
+                        alarmEnabled = current.alarmEnabled,
+                        alarmHour = if (current.alarmEnabled) current.alarmHour else null,
+                        alarmMinute = if (current.alarmEnabled) current.alarmMinute else null,
+                        soundUri = if (current.alarmEnabled) current.soundUri else null,
+                        soundTitle = if (current.alarmEnabled) current.soundTitle else null,
+                        colorArgb = current.colorArgb,
+                    )
+                }
+                val savedId = taskRepository.saveTask(taskToSave)
+                val effectiveId = if (taskToSave.id != 0L) toSaveIdOr(taskToSave.id, savedId) else savedId
+                val finalTask = taskToSave.copy(id = effectiveId)
+                if (finalTask.alarmEnabled && (finalTask.isRepeating || !finalTask.effectiveCheckable || !finalTask.isCompleted)) {
+                    alarmScheduler.scheduleTaskAlarm(finalTask)
+                } else {
+                    alarmScheduler.cancelTaskAlarm(effectiveId)
+                }
+                editorStateFlow.value = TaskEditorState()
+                MeworiWidgetProvider.requestUpdate(appContext)
+            } finally {
+                isSavingTask = false
             }
-            val savedId = taskRepository.saveTask(taskToSave)
-            val effectiveId = if (taskToSave.id != 0L) taskToSave.id else savedId
-            val finalTask = taskToSave.copy(id = effectiveId)
-            if (finalTask.alarmEnabled && (finalTask.isRepeating || !finalTask.effectiveCheckable || !finalTask.isCompleted)) {
-                alarmScheduler.scheduleTaskAlarm(finalTask)
-            } else {
-                alarmScheduler.cancelTaskAlarm(effectiveId)
-            }
-            editorStateFlow.value = TaskEditorState()
-            MeworiWidgetProvider.requestUpdate(appContext)
         }
     }
+
+    private fun toSaveIdOr(existingId: Long, savedId: Long): Long = if (existingId != 0L) existingId else savedId
 
     fun onOpenNewSpecialDayEditor() {
         specialDayEditorFlow.value = SpecialDayEditorState(isVisible = true)
@@ -863,6 +873,7 @@ class DailyPageViewModel @Inject constructor(
     }
 
     fun onSaveSpecialDay() {
+        if (isSavingSpecialDay) return
         val current = specialDayEditorFlow.value
         val trimmedTitle = current.title.trim()
         if (trimmedTitle.isEmpty()) {
@@ -872,39 +883,44 @@ class DailyPageViewModel @Inject constructor(
         val cleanCategory = current.categoryLabel.trim().ifEmpty { appContext.getString(R.string.special_day_default_category) }
 
         val epochDay = selectedEpochDayFlow.value
+        isSavingSpecialDay = true
         viewModelScope.launch {
-            val existing = current.editingId?.let { specialDayRepository.getById(it) }
-            val toSave = if (existing != null) {
-                existing.copy(
-                    title = trimmedTitle,
-                    categoryLabel = cleanCategory,
-                    repeatRule = current.repeatRule,
-                    repeatDaysMask = if (current.repeatRule == SpecialDayRepeat.WEEKLY) current.repeatDaysMask else 0,
-                    remindMe = current.remindMe,
-                    remindDaysBefore = current.remindDaysBefore,
-                    remindHour = current.remindHour,
-                    remindMinute = current.remindMinute,
-                    colorArgb = current.colorArgb,
-                )
-            } else {
-                SpecialDay(
-                    epochDay = epochDay,
-                    title = trimmedTitle,
-                    categoryLabel = cleanCategory,
-                    repeatRule = current.repeatRule,
-                    repeatDaysMask = if (current.repeatRule == SpecialDayRepeat.WEEKLY) current.repeatDaysMask else 0,
-                    remindMe = current.remindMe,
-                    remindDaysBefore = current.remindDaysBefore,
-                    remindHour = current.remindHour,
-                    remindMinute = current.remindMinute,
-                    colorArgb = current.colorArgb,
-                )
+            try {
+                val existing = current.editingId?.let { specialDayRepository.getById(it) }
+                val toSave = if (existing != null) {
+                    existing.copy(
+                        title = trimmedTitle,
+                        categoryLabel = cleanCategory,
+                        repeatRule = current.repeatRule,
+                        repeatDaysMask = if (current.repeatRule == SpecialDayRepeat.WEEKLY) current.repeatDaysMask else 0,
+                        remindMe = current.remindMe,
+                        remindDaysBefore = current.remindDaysBefore,
+                        remindHour = current.remindHour,
+                        remindMinute = current.remindMinute,
+                        colorArgb = current.colorArgb,
+                    )
+                } else {
+                    SpecialDay(
+                        epochDay = epochDay,
+                        title = trimmedTitle,
+                        categoryLabel = cleanCategory,
+                        repeatRule = current.repeatRule,
+                        repeatDaysMask = if (current.repeatRule == SpecialDayRepeat.WEEKLY) current.repeatDaysMask else 0,
+                        remindMe = current.remindMe,
+                        remindDaysBefore = current.remindDaysBefore,
+                        remindHour = current.remindHour,
+                        remindMinute = current.remindMinute,
+                        colorArgb = current.colorArgb,
+                    )
+                }
+                val savedId = specialDayRepository.save(toSave)
+                val effectiveId = if (toSave.id != 0L) toSave.id else savedId
+                alarmScheduler.scheduleSpecialDayReminders(toSave.copy(id = effectiveId))
+                specialDayEditorFlow.value = SpecialDayEditorState()
+                MeworiWidgetProvider.requestUpdate(appContext)
+            } finally {
+                isSavingSpecialDay = false
             }
-            val savedId = specialDayRepository.save(toSave)
-            val effectiveId = if (toSave.id != 0L) toSave.id else savedId
-            alarmScheduler.scheduleSpecialDayReminders(toSave.copy(id = effectiveId))
-            specialDayEditorFlow.value = SpecialDayEditorState()
-            MeworiWidgetProvider.requestUpdate(appContext)
         }
     }
 
