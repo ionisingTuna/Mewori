@@ -162,6 +162,10 @@ fun DailyPageScreen(
     var pendingCameraPageIndex by rememberSaveable { mutableIntStateOf(0) }
     var pendingCameraTargetName by rememberSaveable { mutableStateOf(PendingCameraTarget.PAGE_BACKGROUND.name) }
 
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+        viewModel.onRefreshToday()
+    }
+
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) {
         if (isRecording) {
             voiceRecorder.stopAndRelease()
@@ -207,6 +211,10 @@ fun DailyPageScreen(
             lastEpochDay = uiState.epochDay
             lastSettledPage = 0
             pagerState.scrollToPage(0)
+            if (playingVoiceNoteId != null) {
+                voicePlayer.stop()
+                playingVoiceNoteId = null
+            }
         }
     }
 
@@ -498,6 +506,25 @@ fun DailyPageScreen(
 
     val currentLocale = androidx.compose.ui.text.intl.Locale.current.platformLocale
     val voiceNoteDefaultTitleFormat = stringResource(id = R.string.voice_note_default_title, "%1\$s")
+    fun stopAndSaveActiveRecording() {
+        if (!isRecording) return
+        val targetEpochDay = recordingEpochDay ?: uiState.epochDay
+        val targetPageIndex = recordingPageIndex
+        val result = voiceRecorder.stopRecording()
+        isRecording = false
+        recordingEpochDay = null
+        recordingPageIndex = 0
+        if (result != null) {
+            val timeLabel = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
+            viewModel.onAddVoiceNote(
+                targetEpochDay = targetEpochDay,
+                targetPageIndex = targetPageIndex,
+                title = String.format(currentLocale, voiceNoteDefaultTitleFormat, timeLabel),
+                filePath = result.filePath,
+                durationMillis = result.durationMillis,
+            )
+        }
+    }
     val formattedDate = remember(uiState.date, currentLocale) {
         val formatter = DateTimeFormatter.ofPattern("d MMM yyyy, EEE", currentLocale)
         uiState.date.format(formatter)
@@ -735,6 +762,24 @@ fun DailyPageScreen(
                 }
             }
 
+            if (isRecording && pagerState.currentPage != 0) {
+                Surface(
+                    onClick = { stopAndSaveActiveRecording() },
+                    shape = RoundedCornerShape(12.dp),
+                    color = colors.alarmCoral.copy(alpha = 0.14f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = stringResource(id = R.string.voice_note_stop),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.alarmCoral,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    )
+                }
+            }
+
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -791,24 +836,7 @@ fun DailyPageScreen(
                                 onDeleteTask = viewModel::onDeleteTask,
                                 onToggleRecord = {
                                     if (isRecording) {
-                                        val targetEpochDay = recordingEpochDay ?: uiState.epochDay
-                                        val targetPageIndex = recordingPageIndex
-                                        val result = voiceRecorder.stopRecording()
-                                        isRecording = false
-                                        recordingEpochDay = null
-                                        recordingPageIndex = 0
-                                        if (result != null) {
-                                            val timeLabel = LocalTime.now()
-                                                .format(DateTimeFormatter.ofPattern("HH:mm"))
-                                            val voiceTitleTemplate = voiceNoteDefaultTitleFormat
-                                            viewModel.onAddVoiceNote(
-                                                targetEpochDay = targetEpochDay,
-                                                targetPageIndex = targetPageIndex,
-                                                title = String.format(currentLocale, voiceTitleTemplate, timeLabel),
-                                                filePath = result.filePath,
-                                                durationMillis = result.durationMillis,
-                                            )
-                                        }
+                                        stopAndSaveActiveRecording()
                                     } else {
                                         val hasMic = ContextCompat.checkSelfPermission(
                                             context,

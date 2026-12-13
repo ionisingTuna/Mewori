@@ -182,6 +182,7 @@ class DailyPageViewModel @Inject constructor(
     private val specialDayEditorFlow = MutableStateFlow(SpecialDayEditorState())
     private val drawingControlsFlow = MutableStateFlow(DrawingUiState())
     private val pendingStrokesFlow = MutableStateFlow<Map<Pair<Long, Int>, Pair<Long, List<DrawingStroke>>>>(emptyMap())
+    private val todayFlow = MutableStateFlow(LocalDate.now())
     private val strokeWriteSeq = AtomicLong(0L)
 
     val uiState: StateFlow<DailyPageUiState> = selectedEpochDayFlow
@@ -224,8 +225,8 @@ class DailyPageViewModel @Inject constructor(
                 creativeFlow,
                 pageSettingsFlow,
                 combine(editorStateFlow, specialDayEditorFlow, ::Pair),
-                combine(drawingControlsFlow, pendingStrokesFlow, ::Pair),
-            ) { (page, tasks, specialDays), creative, pageSettings, (editor, specialEditor), (controls, pendingStrokes) ->
+                combine(drawingControlsFlow, pendingStrokesFlow, todayFlow, ::Triple),
+            ) { (page, tasks, specialDays), creative, pageSettings, (editor, specialEditor), (controls, pendingStrokes, today) ->
                 val clampedSlot = pageSettings.activeSlot.coerceIn(0, creative.extraPages.size)
                 val resolvedMainStrokes = pendingStrokes[epochDay to 0]?.second ?: creative.mainStrokes
                 val resolvedExtraPages = creative.extraPages.map { ep ->
@@ -239,7 +240,7 @@ class DailyPageViewModel @Inject constructor(
                 DailyPageUiState(
                     epochDay = epochDay,
                     date = LocalDate.ofEpochDay(epochDay),
-                    today = LocalDate.now(),
+                    today = today,
                     page = page,
                     mainPageStrokes = resolvedMainStrokes,
                     extraPages = resolvedExtraPages,
@@ -293,6 +294,10 @@ class DailyPageViewModel @Inject constructor(
             state.drawingState.strokes
         }
         return Triple(epochDay, pageIndex, strokes)
+    }
+
+    fun onRefreshToday() {
+        todayFlow.value = LocalDate.now()
     }
 
     fun onPreviousDay() {
