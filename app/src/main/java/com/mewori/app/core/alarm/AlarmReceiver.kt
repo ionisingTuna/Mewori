@@ -1,9 +1,14 @@
 package com.mewori.app.core.alarm
 
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import com.mewori.app.MainActivity
+import com.mewori.app.R
 import com.mewori.app.domain.model.AlarmHistoryStatus
 import com.mewori.app.domain.model.SpecialDayRepeat
 import com.mewori.app.domain.repository.AlarmHistoryRepository
@@ -50,35 +55,51 @@ class AlarmReceiver : BroadcastReceiver() {
                     putExtra(AlarmExtras.EXTRA_EPOCH_DAY, epochDay)
                     putExtra(AlarmExtras.EXTRA_SOUND_URI, soundUri)
                 }
-                runCatching {
+                val serviceStarted = runCatching {
                     ContextCompat.startForegroundService(context, serviceIntent)
-                }
+                    true
+                }.getOrDefault(false)
 
-                if (taskId < 0L && intent.hasExtra(AlarmExtras.EXTRA_TASK_ID)) {
-                    val specialDayId = -taskId
-                    val isOccurrenceDay = epochDay == LocalDate.now().toEpochDay()
-                    if (isOccurrenceDay) {
-                        val pendingResult = goAsync()
-                        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-                            try {
-                                val specialDay = specialDayRepository.getById(specialDayId)
-                                if (specialDay != null && specialDay.repeatRule != SpecialDayRepeat.NONE) {
-                                    alarmScheduler.scheduleNextRepeatingSpecialDayReminder(specialDay)
-                                }
-                            } catch (_: Throwable) {
-                                // Ignore DB/scheduling failure in broadcast receiver
-                            } finally {
-                                pendingResult.finish()
-                            }
-                        }
-                    }
-                } else if (taskId > 0L) {
+                val isSpecialDay = taskId < 0L && intent.hasExtra(AlarmExtras.EXTRA_TASK_ID)
+                val isTask = taskId > 0L
+                val isOccurrenceDay = epochDay == LocalDate.now().toEpochDay()
+                val needsReschedule = (isSpecialDay && isOccurrenceDay) || isTask
+
+                if (!serviceStarted || needsReschedule) {
                     val pendingResult = goAsync()
                     CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
                         try {
-                            val task = taskRepository.getTaskById(taskId)
-                            if (task != null && task.isRepeating) {
-                                alarmScheduler.scheduleNextRepeatingTaskAlarm(task)
+                            if (!serviceStarted) {
+                                val safeTitle = title.ifBlank { context.getString(R.string.app_name) }
+                                val fallbackHistoryId = runCatching {
+                                    alarmHistoryRepository.recordTriggeredAlarm(
+                                        taskId = taskId,
+                                        epochDay = epochDay,
+                                        title = safeTitle,
+                                        notes = notes,
+                                    )
+                                }.getOrDefault(-1L)
+                                postFallbackAlarmNotification(
+                                    context = context,
+                                    taskId = taskId,
+                                    historyId = fallbackHistoryId,
+                                    title = safeTitle,
+                                    notes = notes,
+                                    epochDay = epochDay,
+                                    soundUri = soundUri,
+                                )
+                            }
+
+                            if (isSpecialDay && isOccurrenceDay) {
+                                val specialDay = specialDayRepository.getById(-taskId)
+                                if (specialDay != null && specialDay.repeatRule != SpecialDayRepeat.NONE) {
+                                    alarmScheduler.scheduleNextRepeatingSpecialDayReminder(specialDay)
+                                }
+                            } else if (isTask) {
+                                val task = taskRepository.getTaskById(taskId)
+                                if (task != null && task.isRepeating) {
+                                    alarmScheduler.scheduleNextRepeatingTaskAlarm(task)
+                                }
                             }
                         } catch (_: Throwable) {
                             // Ignore DB/scheduling failure in broadcast receiver
@@ -90,6 +111,7 @@ class AlarmReceiver : BroadcastReceiver() {
             }
 
             AlarmExtras.ACTION_ALARM_DISMISS -> {
+                cancelFallbackAlarmNotification(context, taskId)
                 val effectiveHistoryId = if (historyId > 0L) historyId else AlarmPlaybackService.currentHistoryId
                 context.stopService(Intent(context, AlarmPlaybackService::class.java))
                 if (effectiveHistoryId > 0L) {
@@ -107,6 +129,7 @@ class AlarmReceiver : BroadcastReceiver() {
             }
 
             AlarmExtras.ACTION_ALARM_SNOOZE -> {
+                cancelFallbackAlarmNotification(context, taskId)
                 val effectiveHistoryId = if (historyId > 0L) historyId else AlarmPlaybackService.currentHistoryId
                 context.stopService(Intent(context, AlarmPlaybackService::class.java))
                 if (taskId != 0L && intent.hasExtra(AlarmExtras.EXTRA_TASK_ID)) {
@@ -132,5 +155,112 @@ class AlarmReceiver : BroadcastReceiver() {
                 }
             }
         }
+    }
+
+    private fun postFallbackAlarmNotification(
+        context: Context,
+        taskId: Long,
+        historyId: Long,
+        title: String,
+        notes: String,
+        epochDay: Long,
+        soundUri: String?,
+    ) {
+        AlarmNotificationChannels.createAll(context)
+        val idOffset = (kotlin.math.abs(taskId) % 500L).toInt()
+        val notificationId = FALLBACK_NOTIFICATION_BASE_ID + idOffset
+
+        val contentIntent = PendingIntent.getActivity(
+            context,
+            notificationId,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val dismissIntent = createFallbackActionIntent(
+            context = context,
+            action = AlarmExtras.ACTION_ALARM_DISMISS,
+            requestCode = FALLBACK_DISMISS_BASE_CODE + idOffset,
+            taskId = taskId,
+            historyId = historyId,
+            title = title,
+            notes = notes,
+            epochDay = epochDay,
+            soundUri = soundUri,
+        )
+        val snoozeIntent = createFallbackActionIntent(
+            context = context,
+            action = AlarmExtras.ACTION_ALARM_SNOOZE,
+            requestCode = FALLBACK_SNOOZE_BASE_CODE + idOffset,
+            taskId = taskId,
+            historyId = historyId,
+            title = title,
+            notes = notes,
+            epochDay = epochDay,
+            soundUri = soundUri,
+        )
+
+        val notification = NotificationCompat.Builder(context, AlarmNotificationChannels.MISSED_ALARM_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_alarm_notification)
+            .setContentTitle(title.ifBlank { context.getString(R.string.app_name) })
+            .setContentText(notes.ifBlank { context.getString(R.string.alarm_notification_default_text) })
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setAutoCancel(true)
+            .setContentIntent(contentIntent)
+            .addAction(0, context.getString(R.string.alarm_action_dismiss), dismissIntent)
+            .addAction(0, context.getString(R.string.alarm_action_snooze), snoozeIntent)
+            .build()
+
+        runCatching {
+            context.getSystemService(NotificationManager::class.java)?.notify(notificationId, notification)
+        }
+    }
+
+    private fun cancelFallbackAlarmNotification(context: Context, taskId: Long) {
+        val idOffset = (kotlin.math.abs(taskId) % 500L).toInt()
+        val notificationId = FALLBACK_NOTIFICATION_BASE_ID + idOffset
+        runCatching {
+            context.getSystemService(NotificationManager::class.java)?.cancel(notificationId)
+        }
+    }
+
+    private fun createFallbackActionIntent(
+        context: Context,
+        action: String,
+        requestCode: Int,
+        taskId: Long,
+        historyId: Long,
+        title: String,
+        notes: String,
+        epochDay: Long,
+        soundUri: String?,
+    ): PendingIntent {
+        val intent = Intent(context, AlarmReceiver::class.java).apply {
+            this.action = action
+            putExtra(AlarmExtras.EXTRA_TASK_ID, taskId)
+            putExtra(AlarmExtras.EXTRA_HISTORY_ID, historyId)
+            putExtra(AlarmExtras.EXTRA_TASK_TITLE, title)
+            putExtra(AlarmExtras.EXTRA_TASK_NOTES, notes)
+            putExtra(AlarmExtras.EXTRA_EPOCH_DAY, epochDay)
+            putExtra(AlarmExtras.EXTRA_SOUND_URI, soundUri)
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    companion object {
+        private const val FALLBACK_NOTIFICATION_BASE_ID = 4100
+        private const val FALLBACK_DISMISS_BASE_CODE = 4200
+        private const val FALLBACK_SNOOZE_BASE_CODE = 4700
     }
 }
