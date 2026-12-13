@@ -58,7 +58,11 @@ class AlarmHistoryRepositoryImpl @Inject constructor(
     }
 
     override suspend fun updateStatus(id: Long, status: AlarmHistoryStatus) {
-        alarmHistoryDao.updateStatus(id = id, status = status.name)
+        alarmHistoryDao.updateStatus(
+            id = id,
+            status = status.name,
+            isRead = status != AlarmHistoryStatus.MISSED,
+        )
     }
 
     override suspend fun markAllAsRead() {

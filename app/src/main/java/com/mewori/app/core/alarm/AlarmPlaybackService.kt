@@ -27,9 +27,14 @@ import com.mewori.app.feature.alarm.AlarmAlertActivity
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -39,6 +44,8 @@ class AlarmPlaybackService : Service() {
     lateinit var alarmHistoryRepository: AlarmHistoryRepository
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val activeGeneration = AtomicLong(0L)
+    private var activeRecordJob: Job? = null
     private var mediaPlayer: MediaPlayer? = null
     private var vibrator: Vibrator? = null
     private var wakeLock: PowerManager.WakeLock? = null
@@ -62,6 +69,9 @@ class AlarmPlaybackService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         isDestroyed = false
         isRunning = true
+        val gen = activeGeneration.incrementAndGet()
+        activeRecordJob?.cancel()
+        pendingEarlyStatus.set(null)
         currentHistoryId = -1L
         val taskId = intent?.getLongExtra(AlarmExtras.EXTRA_TASK_ID, -1L) ?: -1L
         val title = intent?.getStringExtra(AlarmExtras.EXTRA_TASK_TITLE)
@@ -89,28 +99,38 @@ class AlarmPlaybackService : Service() {
         }
         ServiceCompat.startForeground(this, FOREGROUND_NOTIFICATION_ID, initialNotification, serviceType)
 
-        serviceScope.launch {
-            val historyId = runCatching {
-                alarmHistoryRepository.recordTriggeredAlarm(
+        activeRecordJob = serviceScope.launch {
+            withContext(NonCancellable) {
+                val historyId = runCatching {
+                    alarmHistoryRepository.recordTriggeredAlarm(
+                        taskId = taskId,
+                        epochDay = epochDay,
+                        title = title,
+                        notes = notes,
+                    )
+                }.getOrDefault(-1L)
+                if (historyId <= 0L) return@withContext
+                val earlyStatus = pendingEarlyStatus.getAndSet(null)
+                if (earlyStatus != null) {
+                    runCatching {
+                        alarmHistoryRepository.updateStatus(historyId, earlyStatus)
+                    }
+                    return@withContext
+                }
+                if (isDestroyed || activeGeneration.get() != gen) return@withContext
+                currentHistoryId = historyId
+                val updatedNotification = buildAlarmNotification(
                     taskId = taskId,
-                    epochDay = epochDay,
+                    historyId = historyId,
                     title = title,
                     notes = notes,
+                    epochDay = epochDay,
+                    soundUri = soundUriString,
                 )
-            }.getOrDefault(-1L)
-            if (isDestroyed || historyId <= 0L) return@launch
-            currentHistoryId = historyId
-            val updatedNotification = buildAlarmNotification(
-                taskId = taskId,
-                historyId = historyId,
-                title = title,
-                notes = notes,
-                epochDay = epochDay,
-                soundUri = soundUriString,
-            )
-            if (!isDestroyed) {
-                getSystemService(NotificationManager::class.java)
-                    ?.notify(FOREGROUND_NOTIFICATION_ID, updatedNotification)
+                if (!isDestroyed && activeGeneration.get() == gen) {
+                    getSystemService(NotificationManager::class.java)
+                        ?.notify(FOREGROUND_NOTIFICATION_ID, updatedNotification)
+                }
             }
         }
 
@@ -433,5 +453,11 @@ class AlarmPlaybackService : Service() {
 
         @Volatile
         var currentHistoryId: Long = -1L
+
+        private val pendingEarlyStatus = AtomicReference<AlarmHistoryStatus?>(null)
+
+        fun recordPendingEarlyStatus(status: AlarmHistoryStatus) {
+            pendingEarlyStatus.set(status)
+        }
     }
 }
