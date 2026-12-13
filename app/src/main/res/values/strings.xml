@@ -345,6 +345,7 @@
     <string name="cycle_length_label">Cycle length: %1$d days</string>
     <string name="cycle_duration_label">Period duration: %1$d days</string>
     <string name="cycle_predicted_title">Estimated Period</string>
+    <string name="cycle_predicted_in_progress">In progress</string>
 
     <string name="onboarding_title">Welcome to Mewori</string>
     <string name="onboarding_cycle_explanation">We only ask this so we can automatically enable or hide the optional period &amp; cycle calendar for you. This stays strictly on your device and can be changed anytime in Settings.</string>

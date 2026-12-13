@@ -345,6 +345,7 @@
     <string name="cycle_length_label">Zykluslänge: %1$d Tage</string>
     <string name="cycle_duration_label">Periodendauer: %1$d Tage</string>
     <string name="cycle_predicted_title">Voraussichtliche Periode</string>
+    <string name="cycle_predicted_in_progress">Läuft</string>
 
     <string name="onboarding_title">Willkommen bei Mewori</string>
     <string name="onboarding_cycle_explanation">Diese Angabe dient ausschließlich dazu, den optionalen Zykluskalender für dich automatisch zu aktivieren oder auszublenden. Sie bleibt nur auf deinem Gerät und lässt sich jederzeit in den Einstellungen ändern.</string>

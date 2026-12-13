@@ -154,7 +154,12 @@ class UpcomingEventsViewModel @Inject constructor(
                     periodDurationDays = prefs.periodDurationDays,
                     fromDate = today,
                     count = 3,
-                ).map { window -> UpcomingTimelineItem.PredictedCycle(window = window) }
+                ).map { window ->
+                    UpcomingTimelineItem.PredictedCycle(
+                        window = window,
+                        sortEpochDay = maxOf(window.startEpochDay, today.toEpochDay()),
+                    )
+                }
             } else {
                 emptyList()
             }

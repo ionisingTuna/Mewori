@@ -345,6 +345,7 @@
     <string name="cycle_length_label">Döngü süresi: %1$d gün</string>
     <string name="cycle_duration_label">Regl süresi: %1$d gün</string>
     <string name="cycle_predicted_title">Tahmini Regl Günü</string>
+    <string name="cycle_predicted_in_progress">Devam ediyor</string>
 
     <string name="onboarding_title">Mewori\'ye Hoş Geldin</string>
     <string name="onboarding_cycle_explanation">Bu seçim yalnızca isteğe bağlı regl takvimi özelliğini senin için otomatik açıp kapatmak amacıyla sorulur. Yalnızca cihazında saklanır, Ayarlar\'dan istediğin zaman değiştirebilirsin.</string>

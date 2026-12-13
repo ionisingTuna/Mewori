@@ -491,13 +491,20 @@ fun UpcomingEventsScreen(
 
                         is UpcomingTimelineItem.PredictedCycle -> {
                             val window = item.window
-                            val daysLeft = window.daysRemainingFrom(uiState.today).coerceAtLeast(0L)
-                            val badge = when (daysLeft) {
-                                0L -> stringResource(id = R.string.special_day_today)
-                                1L -> stringResource(id = R.string.special_day_tomorrow)
-                                else -> stringResource(id = R.string.special_day_days_left, daysLeft)
+                            val rawDaysLeft = window.daysRemainingFrom(uiState.today)
+                            val isOngoing = rawDaysLeft < 0L
+                            val badge = when {
+                                isOngoing -> stringResource(id = R.string.cycle_predicted_in_progress)
+                                rawDaysLeft == 0L -> stringResource(id = R.string.special_day_today)
+                                rawDaysLeft == 1L -> stringResource(id = R.string.special_day_tomorrow)
+                                else -> stringResource(id = R.string.special_day_days_left, rawDaysLeft)
                             }
                             val startLabel = LocalDate.ofEpochDay(window.startEpochDay).format(dateFormatter)
+                            val subtitleText = if (isOngoing) {
+                                "$startLabel – ${LocalDate.ofEpochDay(window.endEpochDay).format(dateFormatter)}"
+                            } else {
+                                startLabel
+                            }
 
                             Surface(
                                 shape = MaterialTheme.shapes.large,
@@ -505,7 +512,9 @@ fun UpcomingEventsScreen(
                                 border = BorderStroke(1.dp, colors.alarmCoral.copy(alpha = 0.45f)),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { onOpenDayClick(window.startEpochDay) },
+                                    .clickable {
+                                        onOpenDayClick(if (isOngoing) uiState.today.toEpochDay() else window.startEpochDay)
+                                    },
                             ) {
                                 Row(
                                     modifier = Modifier.padding(14.dp),
@@ -525,7 +534,7 @@ fun UpcomingEventsScreen(
                                             color = colors.inkPrimary,
                                         )
                                         Text(
-                                            text = startLabel,
+                                            text = subtitleText,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = colors.inkSecondary,
                                         )
