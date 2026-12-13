@@ -10,7 +10,6 @@
     <string name="cd_next_day">Sonraki gün</string>
     <string name="cd_add_task">Görev ekle</string>
     <string name="cd_delete_task">Görevi sil</string>
-    <string name="cd_special_day">Özel gün işaretle</string>
     <string name="cd_page_style">Sayfa süsleme ve yazı tipi</string>
     <string name="cd_stickers">Çıkartmalar</string>
     <string name="cd_delete_sticker">Çıkartmayı sil</string>
@@ -19,10 +18,8 @@
 
     <string name="calendar_today_pill">Bugün</string>
     <string name="calendar_upcoming_special_days">Yaklaşan Özel Günler</string>
-    <string name="calendar_hint_tap_day">Bir güne dokunarak o günün defter sayfasını açabilirsin.</string>
     <string name="calendar_open_today">Bugünün Defterini Aç</string>
 
-    <string name="daily_page_title">Günlük Sayfa</string>
     <string name="todo_header_title">Yapılacaklar</string>
     <string name="daily_page_tasks_empty">Henüz görev yok. Sağ alttaki + düğmesiyle ilk görevini ekle.</string>
     <string name="daily_page_freeform_hint">Deftere serbest not veya günün planını yaz…</string>
@@ -322,7 +319,6 @@
     <string name="cd_sticker_scale_down">Küçült</string>
     <string name="cd_sticker_scale_up">Büyüt</string>
 
-    <string name="cd_upcoming_events">Planlanan olaylar ve hatırlatıcılar</string>
     <string name="upcoming_title">Planlananlar ve Yaklaşanlar</string>
     <string name="upcoming_add_event">Planlı Olay Ekle</string>
     <string name="upcoming_edit_event">Planlı Olayı Düzenle</string>
@@ -447,9 +443,6 @@
     <string name="diary_stat_top_mood">En sık ruh hali</string>
     <string name="diary_word_count">%1$d kelime</string>
     <string name="diary_memories_section">Fotoğraflar &amp; Sesli Notlar</string>
-    <string name="settings_dynamic_color_title">Duvar Kağıdı Renkleri (Dinamik Tema)</string>
-    <string name="settings_dynamic_color_desc">Mewori\'nin arayüz renklerini cihazının duvar kağıdından otomatik alır.</string>
-    <string name="settings_dynamic_color_unsupported">Duvar kağıdı renkleri için Android 12 veya üzeri gerekir.</string>
     <string name="reminder_color_label">Hatırlatma rengi</string>
     <string name="reminder_color_default">Varsayılan renk</string>
     <string name="reminder_color_custom">Özel renk</string>
@@ -460,6 +453,8 @@
     <string name="special_day_cat_meeting">Toplantı</string>
     <string name="special_day_cat_exam">Sınav</string>
     <string name="widget_today_header">Mewori Bugün</string>
+    <string name="widget_bullet_dot">·</string>
+    <string name="widget_bullet_solid">●</string>
     <string name="widget_planned_name">Mewori Planlananlar</string>
     <string name="widget_planned_desc">Yaklaşan planlanmış etkinliklerini özel renkleriyle gösterir.</string>
     <string name="widget_planned_empty">Yaklaşan etkinlik yok. Eklemek için dokun!</string>
@@ -537,7 +532,7 @@
     <string name="repeat_weekdays">Hafta içi</string>
     <string name="repeat_weekends">Hafta sonu</string>
     <string name="special_day_select_weekdays_hint">Tekrar günlerini seç</string>
-    <string name="settings_paper_tone_title">Defter Kağıt Tonu</string>
+    <string name="settings_paper_tone_title">Defter Kâğıt Tonu</string>
     <string name="settings_paper_tone_desc">Hangi temayı seçersen seç klasik defter kağıdı hissini koru ya da kağıdı tema rengine uyarla.</string>
     <string name="settings_paper_tone_classic">Klasik Defter</string>
     <string name="settings_paper_tone_themed">Temaya Uyumlu</string>

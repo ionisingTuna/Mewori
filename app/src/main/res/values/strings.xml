@@ -10,7 +10,6 @@
     <string name="cd_next_day">Next day</string>
     <string name="cd_add_task">Add task</string>
     <string name="cd_delete_task">Delete task</string>
-    <string name="cd_special_day">Mark special day</string>
     <string name="cd_page_style">Page style and font</string>
     <string name="cd_stickers">Stickers</string>
     <string name="cd_delete_sticker">Delete sticker</string>
@@ -19,10 +18,8 @@
 
     <string name="calendar_today_pill">Today</string>
     <string name="calendar_upcoming_special_days">Upcoming Special Days</string>
-    <string name="calendar_hint_tap_day">Tap a day to open its notebook page.</string>
     <string name="calendar_open_today">Open Today\'s Page</string>
 
-    <string name="daily_page_title">Daily Page</string>
     <string name="todo_header_title">To-Do</string>
     <string name="daily_page_tasks_empty">No tasks yet. Tap + below to add your first one.</string>
     <string name="daily_page_freeform_hint">Write a note or plan for the day…</string>
@@ -322,7 +319,6 @@
     <string name="cd_sticker_scale_down">Make smaller</string>
     <string name="cd_sticker_scale_up">Make larger</string>
 
-    <string name="cd_upcoming_events">Planned events &amp; reminders</string>
     <string name="upcoming_title">Planned &amp; Upcoming</string>
     <string name="upcoming_add_event">Add Planned Event</string>
     <string name="upcoming_edit_event">Edit Planned Event</string>
@@ -447,9 +443,6 @@
     <string name="diary_stat_top_mood">Top mood</string>
     <string name="diary_word_count">%1$d words</string>
     <string name="diary_memories_section">Photos &amp; Voice Notes</string>
-    <string name="settings_dynamic_color_title">Wallpaper Colors (Material You)</string>
-    <string name="settings_dynamic_color_desc">Automatically match Mewori\'s theme colors to your device wallpaper.</string>
-    <string name="settings_dynamic_color_unsupported">Requires Android 12 or higher to match wallpaper colors.</string>
     <string name="reminder_color_label">Reminder color</string>
     <string name="reminder_color_default">Default color</string>
     <string name="reminder_color_custom">Custom color</string>
@@ -460,6 +453,8 @@
     <string name="special_day_cat_meeting">Meeting</string>
     <string name="special_day_cat_exam">Exam</string>
     <string name="widget_today_header">Today in Mewori</string>
+    <string name="widget_bullet_dot">·</string>
+    <string name="widget_bullet_solid">●</string>
     <string name="widget_planned_name">Mewori Planned</string>
     <string name="widget_planned_desc">Shows your upcoming planned events with their custom colors.</string>
     <string name="widget_planned_empty">No upcoming events yet. Tap to plan one!</string>

@@ -10,7 +10,6 @@
     <string name="cd_next_day">Nächster Tag</string>
     <string name="cd_add_task">Aufgabe hinzufügen</string>
     <string name="cd_delete_task">Aufgabe löschen</string>
-    <string name="cd_special_day">Besonderen Tag markieren</string>
     <string name="cd_page_style">Seitendesign und Schriftart</string>
     <string name="cd_stickers">Sticker</string>
     <string name="cd_delete_sticker">Sticker löschen</string>
@@ -19,10 +18,8 @@
 
     <string name="calendar_today_pill">Heute</string>
     <string name="calendar_upcoming_special_days">Anstehende besondere Tage</string>
-    <string name="calendar_hint_tap_day">Tippe auf einen Tag, um die Notizseite zu öffnen.</string>
     <string name="calendar_open_today">Heutige Seite öffnen</string>
 
-    <string name="daily_page_title">Tagesseite</string>
     <string name="todo_header_title">Aufgaben</string>
     <string name="daily_page_tasks_empty">Noch keine Aufgaben. Tippe unten auf +, um eine hinzuzufügen.</string>
     <string name="daily_page_freeform_hint">Notiz oder Tagesplan schreiben…</string>
@@ -322,7 +319,6 @@
     <string name="cd_sticker_scale_down">Verkleinern</string>
     <string name="cd_sticker_scale_up">Vergrößern</string>
 
-    <string name="cd_upcoming_events">Geplante Ereignisse &amp; Erinnerungen</string>
     <string name="upcoming_title">Geplant &amp; Anstehend</string>
     <string name="upcoming_add_event">Ereignis hinzufügen</string>
     <string name="upcoming_edit_event">Ereignis bearbeiten</string>
@@ -447,9 +443,6 @@
     <string name="diary_stat_top_mood">Häufigste Stimmung</string>
     <string name="diary_word_count">%1$d Wörter</string>
     <string name="diary_memories_section">Fotos &amp; Sprachnotizen</string>
-    <string name="settings_dynamic_color_title">Hintergrundfarben (Material You)</string>
-    <string name="settings_dynamic_color_desc">Passt die Mewori-Farben automatisch an dein Hintergrundbild an.</string>
-    <string name="settings_dynamic_color_unsupported">Erfordert Android 12 oder höher für dynamische Farben.</string>
     <string name="reminder_color_label">Farbe der Erinnerung</string>
     <string name="reminder_color_default">Standardfarbe</string>
     <string name="reminder_color_custom">Eigene Farbe</string>
@@ -460,6 +453,8 @@
     <string name="special_day_cat_meeting">Termin</string>
     <string name="special_day_cat_exam">Prüfung</string>
     <string name="widget_today_header">Mewori Heute</string>
+    <string name="widget_bullet_dot">·</string>
+    <string name="widget_bullet_solid">●</string>
     <string name="widget_planned_name">Mewori Geplant</string>
     <string name="widget_planned_desc">Zeigt anstehende geplante Ereignisse mit ihren eigenen Farben.</string>
     <string name="widget_planned_empty">Noch keine anstehenden Termine. Zum Planen tippen!</string>
