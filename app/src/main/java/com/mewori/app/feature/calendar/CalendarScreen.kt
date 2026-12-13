@@ -584,8 +584,11 @@ private fun WelcomeProfileDialog(
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
-    ) {
+    ) { granted ->
         alarmStatus = AlarmPermissionHelper.checkStatus(context)
+        if (!granted && !AlarmPermissionHelper.shouldShowNotificationRationale(context)) {
+            AlarmPermissionHelper.openAppNotificationSettings(context)
+        }
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -673,14 +676,20 @@ private fun WelcomeProfileDialog(
                         color = colors.inkSecondary,
                     )
 
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    if (!alarmStatus.hasNotificationPermission || Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         OnboardingPermissionRow(
                             title = stringResource(id = R.string.permission_notifications_title),
                             reason = stringResource(id = R.string.permission_notifications_reason),
                             granted = alarmStatus.hasNotificationPermission,
                             actionLabel = stringResource(id = R.string.permission_action_allow),
                             onAction = {
-                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    !AlarmPermissionHelper.hasRuntimeNotificationPermission(context)
+                                ) {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    AlarmPermissionHelper.openAppNotificationSettings(context)
+                                }
                             },
                         )
                     }

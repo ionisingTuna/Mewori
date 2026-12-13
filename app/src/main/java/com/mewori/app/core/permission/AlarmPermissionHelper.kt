@@ -5,11 +5,14 @@ import android.app.Activity
 import android.app.AlarmManager
 import android.app.NotificationManager
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 
 data class AlarmPermissionStatus(
@@ -24,14 +27,9 @@ data class AlarmPermissionStatus(
 object AlarmPermissionHelper {
 
     fun checkStatus(context: Context): AlarmPermissionStatus {
-        val hasNotifications = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS,
-            ) == PackageManager.PERMISSION_GRANTED
-        } else {
-            true
-        }
+        val runtimeGranted = hasRuntimeNotificationPermission(context)
+        val notificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
+        val hasNotifications = runtimeGranted && notificationsEnabled
 
         val alarmManager = context.getSystemService(AlarmManager::class.java)
         val canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -52,6 +50,32 @@ object AlarmPermissionHelper {
             canScheduleExactAlarms = canExact,
             canUseFullScreenIntent = canFullScreen,
         )
+    }
+
+    fun hasRuntimeNotificationPermission(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+    }
+
+    fun shouldShowNotificationRationale(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+        val activity = context.findActivity() ?: return false
+        return ActivityCompat.shouldShowRequestPermissionRationale(
+            activity,
+            Manifest.permission.POST_NOTIFICATIONS,
+        )
+    }
+
+    private tailrec fun Context.findActivity(): Activity? = when (this) {
+        is Activity -> this
+        is ContextWrapper -> baseContext.findActivity()
+        else -> null
     }
 
     fun exactAlarmSettingsIntent(context: Context): Intent {

@@ -115,8 +115,11 @@ fun SettingsScreen(
 
     val notificationLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
-    ) {
+    ) { granted ->
         alarmStatus = AlarmPermissionHelper.checkStatus(context)
+        if (!granted && !AlarmPermissionHelper.shouldShowNotificationRationale(context)) {
+            AlarmPermissionHelper.openAppNotificationSettings(context)
+        }
     }
 
     val exportBackupLauncher = rememberLauncherForActivityResult(
@@ -708,8 +711,12 @@ fun SettingsScreen(
                     isOk = alarmStatus.hasNotificationPermission,
                     actionLabel = stringResource(id = R.string.permission_action_allow),
                     onAction = {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                            !AlarmPermissionHelper.hasRuntimeNotificationPermission(context)
+                        ) {
                             notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            AlarmPermissionHelper.openAppNotificationSettings(context)
                         }
                     },
                 )
