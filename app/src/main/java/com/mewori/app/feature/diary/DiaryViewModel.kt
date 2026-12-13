@@ -21,6 +21,7 @@ data class DiaryFeedUiState(
     val totalEntries: Int = 0,
     val thisMonthEntries: Int = 0,
     val topMood: DailyMood? = null,
+    val onThisDayEntries: List<DiaryEntry> = emptyList(),
     val entries: List<DiaryEntry> = emptyList(),
     val moodCounts: Map<DailyMood, Int> = emptyMap(),
 )
@@ -52,6 +53,7 @@ class DiaryViewModel @Inject constructor(
             YearMonth.from(LocalDate.ofEpochDay(it.epochDay)) == currentMonth
         }
         val topMood = counts.maxByOrNull { it.value }?.key
+        val onThisDayEntries = findOnThisDayEntries(allEntries, today)
 
         DiaryFeedUiState(
             todayEpochDay = today.toEpochDay(),
@@ -59,6 +61,7 @@ class DiaryViewModel @Inject constructor(
             totalEntries = allEntries.size,
             thisMonthEntries = thisMonthCount,
             topMood = topMood,
+            onThisDayEntries = onThisDayEntries,
             entries = filtered,
             moodCounts = counts,
         )
@@ -74,5 +77,24 @@ class DiaryViewModel @Inject constructor(
 
     fun onToggleMoodFilter(mood: DailyMood?) {
         moodFilterFlow.value = if (moodFilterFlow.value == mood) null else mood
+    }
+
+    companion object {
+        /**
+         * Returns diary entries written on the same calendar month and day in earlier years only.
+         */
+        internal fun findOnThisDayEntries(
+            entries: List<DiaryEntry>,
+            today: LocalDate,
+        ): List<DiaryEntry> {
+            return entries
+                .filter { entry ->
+                    val entryDate = LocalDate.ofEpochDay(entry.epochDay)
+                    entryDate.year < today.year &&
+                        entryDate.monthValue == today.monthValue &&
+                        entryDate.dayOfMonth == today.dayOfMonth
+                }
+                .sortedByDescending { it.epochDay }
+        }
     }
 }

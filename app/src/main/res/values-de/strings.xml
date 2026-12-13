@@ -594,4 +594,9 @@
     <string name="cd_stop_voice_note">Sprachnotiz stoppen</string>
     <string name="cd_decrease">Verringern</string>
     <string name="cd_increase">Erhöhen</string>
+    <string name="diary_on_this_day_title">An diesem Tag</string>
+    <plurals name="diary_years_ago">
+        <item quantity="one">Vor %1$d Jahr</item>
+        <item quantity="other">Vor %1$d Jahren</item>
+    </plurals>
 </resources>

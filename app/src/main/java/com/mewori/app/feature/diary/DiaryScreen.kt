@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -38,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -236,6 +238,17 @@ fun DiaryScreen(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    if (uiState.onThisDayEntries.isNotEmpty() && uiState.selectedMoodFilter == null) {
+                        item(key = "on_this_day_memories") {
+                            OnThisDayMemoriesCard(
+                                entries = uiState.onThisDayEntries,
+                                todayEpochDay = uiState.todayEpochDay,
+                                dateFormatter = dateFormatter,
+                                onOpenEntry = onOpenEntry,
+                            )
+                        }
+                    }
+
                     items(
                         items = uiState.entries,
                         key = { it.epochDay },
@@ -344,6 +357,89 @@ private fun DiaryFeedCard(
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnThisDayMemoriesCard(
+    entries: List<DiaryEntry>,
+    todayEpochDay: Long,
+    dateFormatter: DateTimeFormatter,
+    onOpenEntry: (Long) -> Unit,
+) {
+    val colors = MeworiThemeTokens.colors
+    val today = remember(todayEpochDay) { LocalDate.ofEpochDay(todayEpochDay) }
+
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = colors.sakuraSoft.copy(alpha = 0.34f),
+        border = BorderStroke(1.dp, colors.sakuraPink.copy(alpha = 0.7f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(text = "✨", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = stringResource(id = R.string.diary_on_this_day_title),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.sakuraDeep,
+                )
+            }
+
+            entries.forEach { entry ->
+                val entryDate = LocalDate.ofEpochDay(entry.epochDay)
+                val yearsAgo = (today.year - entryDate.year).coerceAtLeast(1)
+                val yearLabel = pluralStringResource(R.plurals.diary_years_ago, yearsAgo, yearsAgo)
+                val dateLabel = entryDate.format(dateFormatter)
+                val snippet = entry.title.trim().ifBlank { entry.content.trim() }
+
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = colors.paperSurface,
+                    border = BorderStroke(1.dp, colors.paperLine),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onOpenEntry(entry.epochDay) },
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "$yearLabel • $dateLabel",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.sakuraDeep,
+                            )
+                            entry.mood?.let { mood ->
+                                Text(text = mood.emoji, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                        if (snippet.isNotBlank()) {
+                            Text(
+                                text = snippet,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.inkPrimary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
             }
         }
     }
