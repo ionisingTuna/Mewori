@@ -77,7 +77,7 @@ Run unit tests:
 Build an unsigned, F-Droid-friendly release APK (with `dependenciesInfo` and `vcsInfo` disabled for reproducible builds):
 
 ```bash
-./gradlew assembleRelease -PmeworiVersionName=0.6.0 -PmeworiVersionCode=30
+./gradlew assembleRelease -PmeworiVersionName=0.6.1 -PmeworiVersionCode=31
 ```
 
 > **Note on Reproducible Builds & SHA-256:** Local files such as `local.properties` or signing keystores are never part of the source build inputs (`local.properties` only tells Gradle where the Android SDK lives). Official GitHub Release APKs are signed with the project's private release key, so raw file hashes differ from unsigned local builds; to verify bit-for-bit reproducibility against an official Release APK, compare unsigned builds or copy the release signature onto your freshly built unsigned APK with `apksigcopier` (the same method F-Droid Reproducible Builds uses).

@@ -1,0 +1,4 @@
+- Takvim İçi Gün Ajandası: Takvimin altında görev, hatırlatıcı, etkinlik, not ve günlük özetini görün; hızlıca görev ekleyip tamamlayın
+- Tema Uyumlu Uygulama İkonları: Seçili renk paletine otomatik uyan Kedili Logo ve Kedisiz Logo stilleri
+- Takvim iyileştirmeleri: Aynı ay içinde başka güne bakarken "Bugün" kısayolu, akıcı geçişler ve 48dp dokunma alanları
+- Kararlılık: Güvenli yedek geri yükleme, sıfır gereksiz IPC ve AAB'de tam çoklu dil desteği

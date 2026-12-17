@@ -1,0 +1,4 @@
+- Inline Calendar Day Agenda: preview tasks, reminders, events, notes, and diary entries below the calendar, check off tasks, and quick-add tasks
+- Theme-matched App Icons: choose Cat Logo or No Cat styles that automatically follow your selected palette
+- Calendar polish: "Today" jump pill for other days in the current month, smoother transitions, and 48dp touch targets
+- Reliability: safer backup restore restart, reduced background IPCs, and full multi-language AAB builds

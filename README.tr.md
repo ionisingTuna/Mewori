@@ -77,7 +77,7 @@ Birim testlerini çalıştırmak için:
 F-Droid ve tekrarlanabilir derleme uyumlu imzasız Release APK üretmek için (`dependenciesInfo` ve `vcsInfo` kapalıdır):
 
 ```bash
-./gradlew assembleRelease -PmeworiVersionName=0.6.0 -PmeworiVersionCode=30
+./gradlew assembleRelease -PmeworiVersionName=0.6.1 -PmeworiVersionCode=31
 ```
 
 > **Tekrarlanabilir Derleme (Reproducible Builds) & SHA-256 Notu:** Yereldeki `local.properties` gibi dosyalar APK çıktısına girmez. Resmî GitHub Release APK'sı projenin özel release anahtarıyla imzalandığı için imzasız APK ile ham SHA-256 değeri farklı olur; bit-bit doğrulama için imzasız çıktıları karşılaştırabilir veya F-Droid'in kullandığı `apksigcopier` aracıyla resmî APK'nın imzasını kendi derlediğiniz imzasız APK'ya kopyalayıp SHA-256 eşleşmesini doğrulayabilirsiniz.

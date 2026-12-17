@@ -77,7 +77,7 @@ Unit-Tests ausführen:
 Unsignierte, F-Droid-kompatible Release-APK erstellen (`dependenciesInfo` und `vcsInfo` sind für reproduzierbare Builds deaktiviert):
 
 ```bash
-./gradlew assembleRelease -PmeworiVersionName=0.6.0 -PmeworiVersionCode=30
+./gradlew assembleRelease -PmeworiVersionName=0.6.1 -PmeworiVersionCode=31
 ```
 
 > **Hinweis zu Reproducible Builds & SHA-256:** Lokale Dateien wie `local.properties` fließen nicht in die APK ein. Da offizielle GitHub-Release-APKs mit dem privaten Release-Schlüssel signiert sind, unterscheidet sich deren Roh-SHA-256 von unsignierten lokalen Builds; zur Bit-für-Bit-Prüfung können unsignierte Builds direkt verglichen oder die Release-Signatur mittels `apksigcopier` (wie bei F-Droid Reproducible Builds) auf den eigenen Build übertragen werden.
