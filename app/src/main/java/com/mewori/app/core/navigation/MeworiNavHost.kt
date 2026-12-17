@@ -172,22 +172,37 @@ fun MeworiNavHost(
             composable<CalendarRoute> {
                 CalendarScreen(
                     onDayClick = { epochDay ->
-                        navController.navigate(DailyPageRoute(epochDay = epochDay))
+                        navController.navigate(DailyPageRoute(epochDay = epochDay)) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onOpenDiaryDay = { epochDay ->
+                        navController.navigate(DiaryEntryRoute(epochDay = epochDay)) {
+                            launchSingleTop = true
+                        }
                     },
                     onSearchClick = {
-                        navController.navigate(SearchRoute)
+                        navController.navigate(SearchRoute) {
+                            launchSingleTop = true
+                        }
                     },
                     onGalleryClick = {
-                        navController.navigate(MediaGalleryRoute)
+                        navController.navigate(MediaGalleryRoute) {
+                            launchSingleTop = true
+                        }
                     },
                     onUpcomingClick = {
                         navigateTopTab(UpcomingRoute)
                     },
                     onNotificationsClick = {
-                        navController.navigate(NotificationsRoute)
+                        navController.navigate(NotificationsRoute) {
+                            launchSingleTop = true
+                        }
                     },
                     onSettingsClick = {
-                        navController.navigate(SettingsRoute)
+                        navController.navigate(SettingsRoute) {
+                            launchSingleTop = true
+                        }
                     },
                 )
             }

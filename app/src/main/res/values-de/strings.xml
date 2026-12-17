@@ -18,7 +18,18 @@
 
     <string name="calendar_today_pill">Heute</string>
     <string name="calendar_upcoming_special_days">Anstehend</string>
-    <string name="calendar_open_today">Heutige Seite öffnen</string>
+    <string name="calendar_agenda_open_daily_page">Tagesseite</string>
+    <string name="calendar_agenda_add_task">Aufgabe</string>
+    <string name="calendar_agenda_tasks_section">Aufgaben &amp; To-Do</string>
+    <string name="calendar_agenda_reminders_events_section">Erinnerungen &amp; Ereignisse</string>
+    <string name="calendar_agenda_note_label">Notiz</string>
+    <string name="calendar_agenda_diary_label">Tagebuch</string>
+    <string name="calendar_agenda_empty">Noch keine Aufgaben, Notizen oder Tagebucheinträge für diesen Tag.</string>
+    <string name="calendar_agenda_has_other_content">Für diesen Tag sind Zeichnungen, Medien oder Sticker gespeichert. Öffne die Seite zum Ansehen.</string>
+    <string name="calendar_quick_add_task_title">Aufgabe hinzufügen</string>
+    <string name="calendar_quick_add_task_placeholder">Was steht an?</string>
+    <string name="calendar_quick_add_task_confirm">Hinzufügen</string>
+    <string name="cd_toggle_task_done">Aufgabenstatus umschalten</string>
 
     <string name="todo_header_title">Aufgaben</string>
     <string name="daily_page_tasks_empty">Noch keine Aufgaben. Tippe unten auf +, um eine hinzuzufügen.</string>

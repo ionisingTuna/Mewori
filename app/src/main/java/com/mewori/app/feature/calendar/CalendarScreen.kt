@@ -31,7 +31,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckBox
-import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsActive
@@ -86,6 +85,7 @@ import com.mewori.app.core.media.PageTurnSoundPlayer
 import com.mewori.app.core.permission.AlarmPermissionHelper
 import com.mewori.app.core.permission.BatteryOptimizationHelper
 import com.mewori.app.domain.model.PlanItemType
+import com.mewori.app.feature.calendar.components.CalendarDayAgendaCard
 import com.mewori.app.feature.calendar.components.CalendarDayCell
 import com.mewori.app.feature.calendar.components.CalendarMonthHeader
 import com.mewori.app.ui.theme.MeworiThemeTokens
@@ -100,6 +100,7 @@ fun CalendarScreen(
     onNotificationsClick: () -> Unit,
     onSettingsClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenDiaryDay: (Long) -> Unit = onDayClick,
     viewModel: CalendarViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -312,9 +313,21 @@ fun CalendarScreen(
                             weeks.forEach { week ->
                                 Row(modifier = Modifier.fillMaxWidth()) {
                                     week.forEach { day ->
+                                        val epochDay = day.date.toEpochDay()
+                                        val isSelected = epochDay == uiState.selectedEpochDay
                                         CalendarDayCell(
                                             day = day,
-                                            onClick = { onDayClick(day.date.toEpochDay()) },
+                                            isSelected = isSelected,
+                                            onClick = {
+                                                if (isSelected) {
+                                                    onDayClick(epochDay)
+                                                } else {
+                                                    if (uiState.pageTurnSoundEnabled) {
+                                                        pageTurnSoundPlayer.playSoftPop()
+                                                    }
+                                                    viewModel.onSelectDay(epochDay)
+                                                }
+                                            },
                                             cycleColor = cycleColor,
                                             fertileColor = fertileColor,
                                             modifier = Modifier.weight(1f),
@@ -377,6 +390,30 @@ fun CalendarScreen(
                     }
                 }
             }
+
+            CalendarDayAgendaCard(
+                selectedEpochDay = uiState.selectedEpochDay,
+                agenda = uiState.selectedDayAgenda,
+                todayEpochDay = uiState.today.toEpochDay(),
+                onToggleTask = { epochDay, task ->
+                    if (uiState.pageTurnSoundEnabled) {
+                        if (!task.isCompleted) {
+                            pageTurnSoundPlayer.playCheckComplete()
+                        } else {
+                            pageTurnSoundPlayer.playSoftPop()
+                        }
+                    }
+                    viewModel.onToggleTaskCompleted(epochDay, task)
+                },
+                onQuickAddTask = { epochDay, title ->
+                    if (uiState.pageTurnSoundEnabled) {
+                        pageTurnSoundPlayer.playSoftPop()
+                    }
+                    viewModel.onQuickAddTask(epochDay, title)
+                },
+                onOpenDailyPage = onDayClick,
+                onOpenDiaryDay = onOpenDiaryDay,
+            )
 
             if (uiState.upcomingItems.isNotEmpty() || uiState.nextPredictedCycle != null) {
                 Surface(
@@ -556,28 +593,6 @@ fun CalendarScreen(
                         }
                     }
                 }
-            }
-
-            Button(
-                onClick = { onDayClick(uiState.today.toEpochDay()) },
-                shape = MaterialTheme.shapes.large,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.sakuraDeep,
-                    contentColor = colors.paperElevated,
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.EditNote,
-                    contentDescription = null,
-                    modifier = Modifier.padding(end = 8.dp),
-                )
-                Text(
-                    text = stringResource(id = R.string.calendar_open_today),
-                    style = MaterialTheme.typography.labelLarge,
-                )
             }
 
             Spacer(modifier = Modifier.height(12.dp))

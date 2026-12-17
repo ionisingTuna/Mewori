@@ -3,6 +3,7 @@ package com.mewori.app.feature.calendar
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mewori.app.core.alarm.AlarmScheduler
 import com.mewori.app.core.util.CalendarGridBuilder
 import com.mewori.app.core.util.CycleCalculator
 import com.mewori.app.core.util.CyclePeriodWindow
@@ -12,12 +13,15 @@ import com.mewori.app.data.local.datastore.UserPreferencesDataStore
 import com.mewori.app.domain.model.CalendarDay
 import com.mewori.app.domain.model.CycleLog
 import com.mewori.app.domain.model.DailyMood
+import com.mewori.app.domain.model.DiaryEntry
+import com.mewori.app.domain.model.PlanItemType
 import com.mewori.app.domain.model.SpecialDay
 import com.mewori.app.domain.model.TaskItem
 import com.mewori.app.domain.repository.AlarmHistoryRepository
 import com.mewori.app.domain.repository.CalendarRepository
 import com.mewori.app.domain.repository.CycleLogRepository
 import com.mewori.app.domain.repository.DailyPageRepository
+import com.mewori.app.domain.repository.DiaryRepository
 import com.mewori.app.domain.repository.SpecialDayRepository
 import com.mewori.app.domain.repository.TaskRepository
 import com.mewori.app.feature.widget.MeworiWidgetProvider
@@ -49,9 +53,28 @@ sealed interface CalendarUpcomingItem {
     ) : CalendarUpcomingItem
 }
 
+data class SelectedDayAgenda(
+    val epochDay: Long,
+    val tasks: List<TaskItem> = emptyList(),
+    val reminders: List<TaskItem> = emptyList(),
+    val events: List<SpecialDay> = emptyList(),
+    val noteSnippet: String? = null,
+    val diaryEntry: DiaryEntry? = null,
+    val hasOtherPageContent: Boolean = false,
+) {
+    val isEmpty: Boolean
+        get() = tasks.isEmpty() &&
+            reminders.isEmpty() &&
+            events.isEmpty() &&
+            noteSnippet == null &&
+            diaryEntry == null
+}
+
 data class CalendarUiState(
     val displayedMonth: YearMonth = YearMonth.now(),
     val today: LocalDate = LocalDate.now(),
+    val selectedEpochDay: Long = LocalDate.now().toEpochDay(),
+    val selectedDayAgenda: SelectedDayAgenda = SelectedDayAgenda(epochDay = Long.MIN_VALUE),
     val weekStartsOnMonday: Boolean = true,
     val pageTurnSoundEnabled: Boolean = true,
     val days: List<CalendarDay> = emptyList(),
@@ -82,17 +105,39 @@ class CalendarViewModel @Inject constructor(
     @ApplicationContext private val appContext: Context,
     private val calendarRepository: CalendarRepository,
     private val dailyPageRepository: DailyPageRepository,
+    private val diaryRepository: DiaryRepository,
     private val specialDayRepository: SpecialDayRepository,
     private val taskRepository: TaskRepository,
     private val cycleLogRepository: CycleLogRepository,
     private val alarmHistoryRepository: AlarmHistoryRepository,
+    private val alarmScheduler: AlarmScheduler,
     private val userPreferencesDataStore: UserPreferencesDataStore,
 ) : ViewModel() {
 
     private val displayedMonthFlow = MutableStateFlow(YearMonth.now())
     private val todayFlow = MutableStateFlow(LocalDate.now())
+    private val selectedEpochDayFlow = MutableStateFlow(LocalDate.now().toEpochDay())
 
-    val uiState: StateFlow<CalendarUiState> = combine(
+    private val selectedDayAgendaFlow = selectedEpochDayFlow.flatMapLatest { epochDay ->
+        combine(
+            taskRepository.observeTasksForDay(epochDay),
+            specialDayRepository.observeForDay(epochDay),
+            dailyPageRepository.observePage(epochDay),
+            diaryRepository.observeEntry(epochDay),
+            calendarRepository.observeActiveEpochDays(epochDay, epochDay),
+        ) { dayTasks, dayEvents, dailyPage, diaryEntry, activeDays ->
+            buildSelectedDayAgenda(
+                epochDay = epochDay,
+                dayTasks = dayTasks,
+                dayEvents = dayEvents,
+                noteText = dailyPage.noteText,
+                diaryEntry = diaryEntry,
+                hasActiveDayContent = epochDay in activeDays,
+            )
+        }
+    }
+
+    private val monthCalendarFlow = combine(
         displayedMonthFlow,
         todayFlow,
         userPreferencesDataStore.preferencesFlow,
@@ -234,6 +279,17 @@ class CalendarViewModel @Inject constructor(
                 unreadNotificationCount = unreadCount,
             )
         }
+    }
+
+    val uiState: StateFlow<CalendarUiState> = combine(
+        monthCalendarFlow,
+        selectedEpochDayFlow,
+        selectedDayAgendaFlow,
+    ) { calendarState, selectedEpochDay, agenda ->
+        calendarState.copy(
+            selectedEpochDay = selectedEpochDay,
+            selectedDayAgenda = agenda,
+        )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -263,16 +319,106 @@ class CalendarViewModel @Inject constructor(
     }
 
     fun onRefreshToday() {
-        todayFlow.value = LocalDate.now()
+        val previousToday = todayFlow.value
+        val previousTodayEpoch = previousToday.toEpochDay()
+        val now = LocalDate.now()
+        todayFlow.value = now
+        if (selectedEpochDayFlow.value == previousTodayEpoch && now.toEpochDay() != previousTodayEpoch) {
+            selectedEpochDayFlow.value = now.toEpochDay()
+            if (displayedMonthFlow.value == YearMonth.from(previousToday)) {
+                displayedMonthFlow.value = YearMonth.from(now)
+            }
+        }
     }
 
     fun onJumpToToday() {
         val now = LocalDate.now()
         todayFlow.value = now
         displayedMonthFlow.value = YearMonth.from(now)
+        selectedEpochDayFlow.value = now.toEpochDay()
+    }
+
+    fun onSelectDay(epochDay: Long) {
+        selectedEpochDayFlow.value = epochDay
+        val targetMonth = YearMonth.from(LocalDate.ofEpochDay(epochDay))
+        if (targetMonth != displayedMonthFlow.value) {
+            displayedMonthFlow.value = targetMonth
+        }
+    }
+
+    fun onToggleTaskCompleted(epochDay: Long, task: TaskItem) {
+        if (!task.effectiveCheckable) return
+        val newCompleted = !task.isCompleted
+        viewModelScope.launch {
+            taskRepository.setTaskCompletedForDay(
+                taskId = task.id,
+                epochDay = epochDay,
+                completed = newCompleted,
+            )
+            if (!task.isRepeating) {
+                if (newCompleted) {
+                    alarmScheduler.cancelTaskAlarm(task.id)
+                } else if (task.alarmEnabled) {
+                    alarmScheduler.scheduleTaskAlarm(task.copy(isCompleted = false))
+                }
+            } else if (task.alarmEnabled && epochDay >= LocalDate.now().toEpochDay()) {
+                val todayEpoch = LocalDate.now().toEpochDay()
+                val completedDays = taskRepository.getCompletedEpochDaysFrom(task.id, todayEpoch)
+                alarmScheduler.scheduleTaskAlarm(
+                    task = task,
+                    completedEpochDays = completedDays,
+                    cancelExistingSnooze = newCompleted && epochDay == todayEpoch,
+                )
+            }
+            MeworiWidgetProvider.requestUpdate(appContext)
+        }
+    }
+
+    fun onQuickAddTask(epochDay: Long, title: String) {
+        val trimmed = title.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            taskRepository.saveTask(
+                TaskItem(
+                    epochDay = epochDay,
+                    title = trimmed,
+                    itemType = PlanItemType.TASK,
+                    isCheckable = true,
+                ),
+            )
+            MeworiWidgetProvider.requestUpdate(appContext)
+        }
     }
 
     companion object {
+        private val WHITESPACE_REGEX = Regex("\\s+")
+
+        internal fun buildSelectedDayAgenda(
+            epochDay: Long,
+            dayTasks: List<TaskItem>,
+            dayEvents: List<SpecialDay>,
+            noteText: String = "",
+            diaryEntry: DiaryEntry? = null,
+            hasActiveDayContent: Boolean = false,
+        ): SelectedDayAgenda {
+            val (reminders, tasks) = dayTasks.partition { it.itemType == PlanItemType.REMINDER }
+            val normalizedNote = noteText.trim().replace(WHITESPACE_REGEX, " ").ifEmpty { null }
+            val visibleDiary = diaryEntry?.takeUnless { it.isBlank }
+            val hasVisibleItems = tasks.isNotEmpty() ||
+                reminders.isNotEmpty() ||
+                dayEvents.isNotEmpty() ||
+                normalizedNote != null ||
+                visibleDiary != null
+            return SelectedDayAgenda(
+                epochDay = epochDay,
+                tasks = tasks,
+                reminders = reminders,
+                events = dayEvents,
+                noteSnippet = normalizedNote,
+                diaryEntry = visibleDiary,
+                hasOtherPageContent = !hasVisibleItems && hasActiveDayContent,
+            )
+        }
         internal fun buildUpcomingItems(
             tasks: List<Pair<TaskItem, Long>>,
             specialDays: List<SpecialDay>,

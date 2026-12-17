@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mewori.app.R
 import com.mewori.app.ui.theme.MeworiThemeTokens
@@ -66,19 +67,27 @@ fun CalendarMonthHeader(
         }
 
         Row(
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         ) {
             Text(
                 text = monthTitle,
                 style = MaterialTheme.typography.titleLarge,
                 color = colors.inkPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
             )
             if (showJumpToToday) {
                 Text(
                     text = stringResource(id = R.string.calendar_today_pill),
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.sakuraDeep,
+                    maxLines = 1,
+                    softWrap = false,
                     modifier = Modifier
                         .clip(MaterialTheme.shapes.small)
                         .background(colors.sakuraSoft)

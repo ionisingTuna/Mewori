@@ -18,6 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -31,18 +33,20 @@ fun CalendarDayCell(
     day: CalendarDay,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    isSelected: Boolean = false,
     showMoodColors: Boolean = true,
     cycleColor: Color? = null,
     fertileColor: Color? = null,
 ) {
     val colors = MeworiThemeTokens.colors
+    val onSelectedColor = MaterialTheme.colorScheme.onPrimary
     val shape = MaterialTheme.shapes.small
     val moodTint = day.mood?.let { Color(it.colorArgb).copy(alpha = 0.28f) }
     val activeCycleColor = cycleColor ?: colors.alarmCoral
     val activeFertileColor = fertileColor ?: colors.templateLavenderMargin
 
     val backgroundColor = when {
-        day.isToday -> colors.sakuraSoft
+        isSelected -> colors.sakuraDeep
         showMoodColors && moodTint != null -> moodTint
         day.isPeriodDay -> activeCycleColor.copy(alpha = 0.22f)
         day.isPredictedPeriodDay -> activeCycleColor.copy(alpha = 0.11f)
@@ -51,6 +55,7 @@ fun CalendarDayCell(
     }
 
     val textColor = when {
+        isSelected -> onSelectedColor
         day.isToday -> colors.sakuraDeep
         day.isPeriodDay -> activeCycleColor
         day.isCurrentMonth -> colors.inkPrimary
@@ -58,7 +63,12 @@ fun CalendarDayCell(
     }
 
     val borderModifier = when {
-        day.isToday -> Modifier.border(width = 1.5.dp, color = colors.sakuraPink, shape = shape)
+        isSelected -> Modifier
+        day.isToday -> Modifier.border(
+            width = 1.25.dp,
+            color = colors.sakuraDeep.copy(alpha = 0.7f),
+            shape = shape,
+        )
         day.isPredictedPeriodDay && !day.isPeriodDay -> Modifier.border(
             width = 1.dp,
             color = activeCycleColor.copy(alpha = 0.6f),
@@ -80,6 +90,7 @@ fun CalendarDayCell(
             .clip(shape)
             .background(backgroundColor)
             .then(borderModifier)
+            .semantics { selected = isSelected }
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -90,7 +101,7 @@ fun CalendarDayCell(
             text = day.date.dayOfMonth.toString(),
             style = MaterialTheme.typography.bodyMedium.copy(
                 fontSize = (14f * clampedScale / fontScale).sp,
-                fontWeight = if (day.isToday || day.isPeriodDay) FontWeight.Bold else FontWeight.Medium,
+                fontWeight = if (day.isToday || isSelected || day.isPeriodDay) FontWeight.Bold else FontWeight.Medium,
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
             ),
             maxLines = 1,
@@ -113,7 +124,11 @@ fun CalendarDayCell(
                             .size(4.5.dp)
                             .clip(CircleShape)
                             .background(
-                                if (day.isCurrentMonth) colors.sakuraDeep else colors.sakuraPink.copy(alpha = 0.5f),
+                                when {
+                                    isSelected -> onSelectedColor
+                                    day.isCurrentMonth -> colors.sakuraDeep
+                                    else -> colors.sakuraPink.copy(alpha = 0.5f)
+                                },
                             ),
                     )
                 }
@@ -122,7 +137,7 @@ fun CalendarDayCell(
                         modifier = Modifier
                             .size(4.5.dp)
                             .clip(CircleShape)
-                            .background(colors.sparkleGold),
+                            .background(if (isSelected) onSelectedColor.copy(alpha = 0.9f) else colors.sparkleGold),
                     )
                 }
                 if (day.isPeriodDay || day.isPredictedPeriodDay) {
@@ -131,7 +146,11 @@ fun CalendarDayCell(
                             .size(4.5.dp)
                             .clip(CircleShape)
                             .background(
-                                if (day.isPeriodDay) activeCycleColor else activeCycleColor.copy(alpha = 0.55f),
+                                when {
+                                    isSelected -> onSelectedColor.copy(alpha = 0.85f)
+                                    day.isPeriodDay -> activeCycleColor
+                                    else -> activeCycleColor.copy(alpha = 0.55f)
+                                },
                             ),
                     )
                 } else if (day.isFertileDay) {
@@ -139,7 +158,7 @@ fun CalendarDayCell(
                         modifier = Modifier
                             .size(4.5.dp)
                             .clip(CircleShape)
-                            .background(activeFertileColor),
+                            .background(if (isSelected) onSelectedColor.copy(alpha = 0.85f) else activeFertileColor),
                     )
                 }
             }

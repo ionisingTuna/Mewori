@@ -18,7 +18,18 @@
 
     <string name="calendar_today_pill">Today</string>
     <string name="calendar_upcoming_special_days">Upcoming</string>
-    <string name="calendar_open_today">Open Today\'s Page</string>
+    <string name="calendar_agenda_open_daily_page">Daily Page</string>
+    <string name="calendar_agenda_add_task">Add Task</string>
+    <string name="calendar_agenda_tasks_section">Tasks &amp; To-Do</string>
+    <string name="calendar_agenda_reminders_events_section">Reminders &amp; Events</string>
+    <string name="calendar_agenda_note_label">Note</string>
+    <string name="calendar_agenda_diary_label">Diary</string>
+    <string name="calendar_agenda_empty">No tasks, notes, or diary entries for this day yet.</string>
+    <string name="calendar_agenda_has_other_content">This day has saved drawings, media, or stickers. Open the page to view.</string>
+    <string name="calendar_quick_add_task_title">Add Task</string>
+    <string name="calendar_quick_add_task_placeholder">What needs to be done?</string>
+    <string name="calendar_quick_add_task_confirm">Add</string>
+    <string name="cd_toggle_task_done">Toggle task completion</string>
 
     <string name="todo_header_title">To-Do</string>
     <string name="daily_page_tasks_empty">No tasks yet. Tap + below to add your first one.</string>

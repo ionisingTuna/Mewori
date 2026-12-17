@@ -18,7 +18,18 @@
 
     <string name="calendar_today_pill">Bugün</string>
     <string name="calendar_upcoming_special_days">Yaklaşanlar</string>
-    <string name="calendar_open_today">Bugünün Defterini Aç</string>
+    <string name="calendar_agenda_open_daily_page">Defteri Aç</string>
+    <string name="calendar_agenda_add_task">Görev Ekle</string>
+    <string name="calendar_agenda_tasks_section">Görevler ve Yapılacaklar</string>
+    <string name="calendar_agenda_reminders_events_section">Hatırlatıcılar ve Etkinlikler</string>
+    <string name="calendar_agenda_note_label">Not</string>
+    <string name="calendar_agenda_diary_label">Günlük</string>
+    <string name="calendar_agenda_empty">Bu gün için henüz görev, not veya günlük yok.</string>
+    <string name="calendar_agenda_has_other_content">Bu günde kayıtlı çizim, medya veya çıkartma var. Görmek için defteri aç.</string>
+    <string name="calendar_quick_add_task_title">Görev Ekle</string>
+    <string name="calendar_quick_add_task_placeholder">Ne yapılması gerekiyor?</string>
+    <string name="calendar_quick_add_task_confirm">Ekle</string>
+    <string name="cd_toggle_task_done">Görev tamamlandı durumunu değiştir</string>
 
     <string name="todo_header_title">Yapılacaklar</string>
     <string name="daily_page_tasks_empty">Henüz görev yok. Sağ alttaki + düğmesiyle ilk görevini ekle.</string>
