@@ -48,14 +48,17 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mewori.app.core.navigation.MeworiNavHost
+import com.mewori.app.core.util.AppIconManager
 import com.mewori.app.core.util.AppLocaleManager
 import com.mewori.app.core.util.AppLockHelper
 import com.mewori.app.core.util.ThemePrefsCache
+import com.mewori.app.data.local.datastore.AppIconVariant
 import com.mewori.app.data.local.datastore.ThemeMode
 import com.mewori.app.data.local.datastore.UserPreferences
 import com.mewori.app.data.local.datastore.UserPreferencesDataStore
 import com.mewori.app.feature.dailypage.components.BlackCatCornerSticker
 import com.mewori.app.feature.widget.MeworiWidgetRouter
+import com.mewori.app.ui.components.AppIconPreview
 import com.mewori.app.ui.theme.MeworiTheme
 import com.mewori.app.ui.theme.MeworiThemeTokens
 import dagger.hilt.android.AndroidEntryPoint
@@ -100,6 +103,7 @@ class MainActivity : ComponentActivity() {
         authCancellationSignal = null
         if (!isChangingConfigurations) {
             isUnlocked = false
+            AppIconManager.applyIcon(this, ThemePrefsCache.read(this).resolvedAppIconVariant)
             MeworiWidgetRouter.requestUpdateAll(this)
         }
     }
@@ -151,11 +155,14 @@ class MainActivity : ComponentActivity() {
         }
         val cachedTheme = ThemePrefsCache.read(this)
         updateWindowPrivacyFlag(cachedTheme.appLockEnabled)
+        AppIconManager.applyTaskDescription(this, cachedTheme.resolvedAppIconVariant)
         val initialPrefs = UserPreferences(
             themeMode = cachedTheme.themeMode,
             colorTheme = cachedTheme.colorTheme,
             paperToneMode = cachedTheme.paperToneMode,
             appLockEnabled = cachedTheme.appLockEnabled,
+            showCornerCat = cachedTheme.showCornerCat,
+            appIconShowCat = cachedTheme.appIconShowCat,
         )
         val systemDarkNow = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
@@ -204,6 +211,11 @@ class MainActivity : ComponentActivity() {
                 updateWindowPrivacyFlag(prefs.appLockEnabled)
             }
 
+            val resolvedIconVariant = prefs.resolvedAppIconVariant
+            LaunchedEffect(resolvedIconVariant) {
+                AppIconManager.applyTaskDescription(this@MainActivity, resolvedIconVariant)
+            }
+
             val needsLock = prefs.appLockEnabled && !isUnlocked && AppLockHelper.isDeviceSecure(this)
 
             LaunchedEffect(needsLock) {
@@ -231,6 +243,8 @@ class MainActivity : ComponentActivity() {
                     )
                     if (needsLock) {
                         AppLockOverlay(
+                            showCornerCat = prefs.showCornerCat,
+                            appIconVariant = resolvedIconVariant,
                             onUnlockClick = { triggerAppLockAuth() },
                             onBackPressed = { moveTaskToBack(true) },
                         )
@@ -252,6 +266,8 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun AppLockOverlay(
+    showCornerCat: Boolean,
+    appIconVariant: AppIconVariant,
     onUnlockClick: () -> Unit,
     onBackPressed: () -> Unit,
 ) {
@@ -285,7 +301,15 @@ private fun AppLockOverlay(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                BlackCatCornerSticker()
+                if (showCornerCat) {
+                    BlackCatCornerSticker()
+                } else {
+                    AppIconPreview(
+                        variant = appIconVariant,
+                        size = 88.dp,
+                        cornerRadius = 22.dp,
+                    )
+                }
                 Text(
                     text = stringResource(id = R.string.app_lock_screen_title),
                     style = MaterialTheme.typography.headlineSmall,

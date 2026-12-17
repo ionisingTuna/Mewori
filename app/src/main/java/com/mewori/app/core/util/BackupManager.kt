@@ -377,7 +377,10 @@ object BackupManager {
                         paperToneMode = parsedRestoredPrefs.paperToneMode,
                         appLockEnabled = parsedRestoredPrefs.appLockEnabled,
                         alarmSnoozeMinutes = parsedRestoredPrefs.alarmSnoozeMinutes,
+                        showCornerCat = parsedRestoredPrefs.showCornerCat,
+                        appIconShowCat = parsedRestoredPrefs.appIconShowCat,
                     )
+                    AppIconManager.applyIcon(context, parsedRestoredPrefs.resolvedAppIconVariant)
                     AppLocaleManager.syncRestoredLanguage(context, parsedRestoredPrefs.appLanguage.tag)
                 }
                 LocalBitmapCache.evictAll()

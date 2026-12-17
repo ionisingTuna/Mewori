@@ -10,6 +10,7 @@ import com.mewori.app.core.util.BackupImportError
 import com.mewori.app.core.util.BackupManager
 import com.mewori.app.core.util.LocalPhotoStorage
 import com.mewori.app.core.util.LocalStorageSummary
+import com.mewori.app.core.util.ThemePrefsCache
 import com.mewori.app.data.local.datastore.AppColorTheme
 import com.mewori.app.data.local.datastore.AppLanguage
 import com.mewori.app.data.local.datastore.PageTurnStyle
@@ -61,7 +62,17 @@ class SettingsViewModel @Inject constructor(
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = UserPreferences(),
+            initialValue = ThemePrefsCache.read(appContext).let { cached ->
+                UserPreferences(
+                    themeMode = cached.themeMode,
+                    colorTheme = cached.colorTheme,
+                    paperToneMode = cached.paperToneMode,
+                    appLockEnabled = cached.appLockEnabled,
+                    showCornerCat = cached.showCornerCat,
+                    appIconShowCat = cached.appIconShowCat,
+                    alarmSnoozeMinutes = ThemePrefsCache.readSnoozeMinutes(appContext),
+                )
+            },
         )
 
     private val _backupStatus = MutableStateFlow(BackupUiStatus.IDLE)
@@ -122,6 +133,12 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             userPreferencesDataStore.setColorTheme(colorTheme)
             MeworiWidgetProvider.requestUpdate(appContext)
+        }
+    }
+
+    fun onAppIconShowCatChange(showCat: Boolean) {
+        viewModelScope.launch {
+            userPreferencesDataStore.setAppIconShowCat(showCat)
         }
     }
 

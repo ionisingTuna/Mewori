@@ -307,7 +307,11 @@
     <string name="settings_default_font_desc">Wird automatisch für neue Tagesseiten verwendet.</string>
     <string name="settings_default_template_title">Standard-Seitenvorlage</string>
     <string name="settings_corner_cat_title">Katzen-Maskottchen</string>
-    <string name="settings_corner_cat_desc">Zeigt die kleine Katze in der Ecke der Tagesseiten.</string>
+    <string name="settings_corner_cat_desc">Zeigt die kleine Katze auf Tagesseiten, dem Sperrbildschirm und bei Alarmen.</string>
+    <string name="settings_app_icon_title">App-Symbol</string>
+    <string name="settings_app_icon_desc">Passt sich automatisch deiner gewählten Farbpalette an und wird beim Verlassen der App übernommen.</string>
+    <string name="settings_app_icon_style_cat">Mit Katze</string>
+    <string name="settings_app_icon_style_minimal">Ohne Katze</string>
     <string name="settings_calendar_section">Kalender</string>
     <string name="settings_about_section">Über</string>
     <string name="settings_version_label">Mewori v%1$s</string>

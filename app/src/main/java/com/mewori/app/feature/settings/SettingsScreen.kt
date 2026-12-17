@@ -12,8 +12,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -90,6 +95,7 @@ import com.mewori.app.core.util.AppLocaleManager
 import com.mewori.app.core.util.AppLockHelper
 import com.mewori.app.core.util.AssetFontLoader
 import com.mewori.app.data.local.datastore.AppColorTheme
+import com.mewori.app.data.local.datastore.AppIconVariant
 import com.mewori.app.data.local.datastore.AppLanguage
 import com.mewori.app.data.local.datastore.PageTurnStyle
 import com.mewori.app.data.local.datastore.PaperToneMode
@@ -97,6 +103,7 @@ import com.mewori.app.data.local.datastore.ThemeMode
 import com.mewori.app.data.local.datastore.UserPreferences
 import com.mewori.app.domain.model.PageTemplate
 import com.mewori.app.feature.settings.components.ColorSpectrumDialog
+import com.mewori.app.ui.components.AppIconPreview
 import com.mewori.app.ui.theme.MeworiThemeTokens
 import java.time.Instant
 import java.time.LocalDate
@@ -364,6 +371,81 @@ fun SettingsScreen(
 
                 HorizontalDivider(color = colors.paperLine)
 
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = stringResource(id = R.string.settings_app_icon_title),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = colors.inkPrimary,
+                    )
+                    Text(
+                        text = stringResource(id = R.string.settings_app_icon_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.inkSecondary,
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        listOf(
+                            true to R.string.settings_app_icon_style_cat,
+                            false to R.string.settings_app_icon_style_minimal,
+                        ).forEach { (showCat, labelRes) ->
+                            val previewVariant = AppIconVariant.resolve(prefs.colorTheme, showCat)
+                            val isSelected = prefs.appIconShowCat == showCat
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (isSelected) colors.sakuraSoft.copy(alpha = 0.45f) else colors.paperElevated,
+                                border = BorderStroke(
+                                    width = if (isSelected) 2.dp else 1.dp,
+                                    color = if (isSelected) colors.sakuraDeep else colors.paperLine,
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .selectable(
+                                        selected = isSelected,
+                                        role = Role.RadioButton,
+                                        onClick = { viewModel.onAppIconShowCatChange(showCat) },
+                                    ),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    AppIconPreview(
+                                        variant = previewVariant,
+                                        size = 48.dp,
+                                        cornerRadius = 12.dp,
+                                        borderColor = colors.paperLine,
+                                    )
+                                    Text(
+                                        text = stringResource(id = labelRes),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = if (isSelected) colors.sakuraDeep else colors.inkPrimary,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = colors.paperLine)
+
+                ToggleSettingRow(
+                    title = stringResource(id = R.string.settings_corner_cat_title),
+                    description = stringResource(id = R.string.settings_corner_cat_desc),
+                    checked = prefs.showCornerCat,
+                    onCheckedChange = viewModel::onShowCornerCatChange,
+                )
+
+                HorizontalDivider(color = colors.paperLine)
+
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         text = stringResource(id = R.string.settings_paper_tone_title),
@@ -533,15 +615,6 @@ fun SettingsScreen(
                     description = stringResource(id = R.string.settings_page_turn_sound_desc),
                     checked = prefs.pageTurnSoundEnabled,
                     onCheckedChange = viewModel::onPageTurnSoundChange,
-                )
-
-                HorizontalDivider(color = colors.paperLine)
-
-                ToggleSettingRow(
-                    title = stringResource(id = R.string.settings_corner_cat_title),
-                    description = stringResource(id = R.string.settings_corner_cat_desc),
-                    checked = prefs.showCornerCat,
-                    onCheckedChange = viewModel::onShowCornerCatChange,
                 )
 
                 HorizontalDivider(color = colors.paperLine)

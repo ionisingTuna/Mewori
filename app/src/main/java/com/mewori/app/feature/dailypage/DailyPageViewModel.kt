@@ -8,6 +8,7 @@ import androidx.navigation.toRoute
 import com.mewori.app.R
 import com.mewori.app.core.alarm.AlarmScheduler
 import com.mewori.app.core.navigation.DailyPageRoute
+import com.mewori.app.core.util.ThemePrefsCache
 import com.mewori.app.data.local.datastore.PageTurnStyle
 import com.mewori.app.data.local.datastore.UserPreferencesDataStore
 import com.mewori.app.domain.model.DailyPage
@@ -111,7 +112,7 @@ data class DailyPageUiState(
     val pendingPageScrollSlot: Int? = null,
     val pageTurnStyle: PageTurnStyle = PageTurnStyle.HORIZONTAL_FLIP,
     val pageTurnSoundEnabled: Boolean = true,
-    val showCornerCat: Boolean = true,
+    val showCornerCat: Boolean = false,
     val linkPreviewsEnabled: Boolean = true,
     val tasks: List<TaskItem> = emptyList(),
     val specialDays: List<SpecialDay> = emptyList(),
@@ -274,6 +275,7 @@ class DailyPageViewModel @Inject constructor(
                 epochDay = initialEpochDay,
                 date = LocalDate.ofEpochDay(initialEpochDay),
                 page = DailyPage(epochDay = initialEpochDay),
+                showCornerCat = ThemePrefsCache.read(appContext).showCornerCat,
                 isLoading = true,
             ),
         )

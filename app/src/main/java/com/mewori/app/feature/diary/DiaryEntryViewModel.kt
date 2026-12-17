@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import com.mewori.app.core.navigation.DiaryEntryRoute
+import com.mewori.app.core.util.ThemePrefsCache
 import com.mewori.app.data.local.datastore.DiaryPaperStyle
 import com.mewori.app.data.local.datastore.UserPreferencesDataStore
 import com.mewori.app.domain.model.DailyMood
@@ -70,7 +71,7 @@ data class DiaryEntryUiState(
     val hasPersistedEntry: Boolean = false,
     val defaultFontAssetName: String? = null,
     val diaryPaperStyle: DiaryPaperStyle = DiaryPaperStyle.LINED,
-    val showCornerCat: Boolean = true,
+    val showCornerCat: Boolean = false,
     val pageTurnSoundEnabled: Boolean = true,
     val linkPreviewsEnabled: Boolean = true,
     val recentStickerIds: List<String> = emptyList(),
@@ -246,6 +247,7 @@ class DiaryEntryViewModel @Inject constructor(
                     createdAtMillis = 0L,
                     updatedAtMillis = 0L,
                 ),
+                showCornerCat = ThemePrefsCache.read(appContext).showCornerCat,
                 isLoading = true,
             ),
         )

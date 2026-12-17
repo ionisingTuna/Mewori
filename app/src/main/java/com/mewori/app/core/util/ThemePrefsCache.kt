@@ -2,6 +2,7 @@ package com.mewori.app.core.util
 
 import android.content.Context
 import com.mewori.app.data.local.datastore.AppColorTheme
+import com.mewori.app.data.local.datastore.AppIconVariant
 import com.mewori.app.data.local.datastore.PaperToneMode
 import com.mewori.app.data.local.datastore.ThemeMode
 import com.mewori.app.data.local.datastore.UserPreferences
@@ -11,7 +12,12 @@ data class CachedThemePrefs(
     val colorTheme: AppColorTheme = AppColorTheme.SAKURA,
     val paperToneMode: PaperToneMode = PaperToneMode.CLASSIC_NOTEBOOK,
     val appLockEnabled: Boolean = false,
-)
+    val showCornerCat: Boolean = true,
+    val appIconShowCat: Boolean = true,
+) {
+    val resolvedAppIconVariant: AppIconVariant
+        get() = AppIconVariant.resolve(colorTheme, appIconShowCat)
+}
 
 object ThemePrefsCache {
 
@@ -21,6 +27,8 @@ object ThemePrefsCache {
     private const val KEY_PAPER_TONE_MODE = "paper_tone_mode"
     private const val KEY_APP_LOCK_ENABLED = "app_lock_enabled"
     private const val KEY_ALARM_SNOOZE_MINUTES = "alarm_snooze_minutes"
+    private const val KEY_SHOW_CORNER_CAT = "show_corner_cat"
+    private const val KEY_APP_ICON_SHOW_CAT = "app_icon_show_cat"
 
     fun read(context: Context): CachedThemePrefs {
         val sp = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -31,11 +39,15 @@ object ThemePrefsCache {
             ?: AppColorTheme.SAKURA
         val paperTone = PaperToneMode.fromName(sp.getString(KEY_PAPER_TONE_MODE, null))
         val appLockEnabled = sp.getBoolean(KEY_APP_LOCK_ENABLED, false)
+        val showCornerCat = sp.getBoolean(KEY_SHOW_CORNER_CAT, true)
+        val appIconShowCat = sp.getBoolean(KEY_APP_ICON_SHOW_CAT, true)
         return CachedThemePrefs(
             themeMode = mode,
             colorTheme = palette,
             paperToneMode = paperTone,
             appLockEnabled = appLockEnabled,
+            showCornerCat = showCornerCat,
+            appIconShowCat = appIconShowCat,
         )
     }
 
@@ -71,6 +83,22 @@ object ThemePrefsCache {
             .apply()
     }
 
+    fun saveShowCornerCat(context: Context, show: Boolean) {
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_SHOW_CORNER_CAT, show)
+            .apply()
+    }
+
+    fun saveAppIconShowCat(context: Context, showCat: Boolean) {
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_APP_ICON_SHOW_CAT, showCat)
+            .apply()
+    }
+
     fun readSnoozeMinutes(context: Context): Int {
         val raw = context.applicationContext
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -101,16 +129,20 @@ object ThemePrefsCache {
         colorTheme: AppColorTheme,
         paperToneMode: PaperToneMode = PaperToneMode.CLASSIC_NOTEBOOK,
         appLockEnabled: Boolean = false,
+        showCornerCat: Boolean = true,
+        appIconShowCat: Boolean = true,
     ) {
         val current = read(context)
         if (current.themeMode == mode &&
             current.colorTheme == colorTheme &&
             current.paperToneMode == paperToneMode &&
-            current.appLockEnabled == appLockEnabled
+            current.appLockEnabled == appLockEnabled &&
+            current.showCornerCat == showCornerCat &&
+            current.appIconShowCat == appIconShowCat
         ) {
             return
         }
-        save(context, mode, colorTheme, paperToneMode, appLockEnabled)
+        save(context, mode, colorTheme, paperToneMode, appLockEnabled, showCornerCat, appIconShowCat)
     }
 
     fun save(
@@ -119,6 +151,8 @@ object ThemePrefsCache {
         colorTheme: AppColorTheme,
         paperToneMode: PaperToneMode = PaperToneMode.CLASSIC_NOTEBOOK,
         appLockEnabled: Boolean = false,
+        showCornerCat: Boolean = true,
+        appIconShowCat: Boolean = true,
     ) {
         context.applicationContext
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -127,6 +161,8 @@ object ThemePrefsCache {
             .putString(KEY_COLOR_THEME, colorTheme.name)
             .putString(KEY_PAPER_TONE_MODE, paperToneMode.name)
             .putBoolean(KEY_APP_LOCK_ENABLED, appLockEnabled)
+            .putBoolean(KEY_SHOW_CORNER_CAT, showCornerCat)
+            .putBoolean(KEY_APP_ICON_SHOW_CAT, appIconShowCat)
             .apply()
     }
 
@@ -137,6 +173,8 @@ object ThemePrefsCache {
         paperToneMode: PaperToneMode = PaperToneMode.CLASSIC_NOTEBOOK,
         appLockEnabled: Boolean = false,
         alarmSnoozeMinutes: Int = UserPreferences.DEFAULT_SNOOZE_MINUTES,
+        showCornerCat: Boolean = true,
+        appIconShowCat: Boolean = true,
     ) {
         val sanitizedSnooze = if (alarmSnoozeMinutes in UserPreferences.ALLOWED_SNOOZE_MINUTES) {
             alarmSnoozeMinutes
@@ -151,6 +189,8 @@ object ThemePrefsCache {
             .putString(KEY_PAPER_TONE_MODE, paperToneMode.name)
             .putBoolean(KEY_APP_LOCK_ENABLED, appLockEnabled)
             .putInt(KEY_ALARM_SNOOZE_MINUTES, sanitizedSnooze)
+            .putBoolean(KEY_SHOW_CORNER_CAT, showCornerCat)
+            .putBoolean(KEY_APP_ICON_SHOW_CAT, appIconShowCat)
             .commit()
     }
 

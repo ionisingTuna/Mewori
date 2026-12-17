@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Minimal notebook sheet outline comfortably inside the 66% safe zone -->
+    <path
+        android:pathData="M38,32 L70,32 Q74,32 74,36 L74,64 Q74,76 62,76 L38,76 Q34,76 34,72 L34,36 Q34,32 38,32 Z"
+        android:strokeWidth="3"
+        android:strokeColor="#FF000000"
+        android:strokeLineJoin="round" />
+
+    <!-- Curled bottom-right corner fold -->
+    <path
+        android:pathData="M62,76 Q64,66 74,64"
+        android:strokeWidth="2.6"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round" />
+
+    <!-- Top-left bookmark ribbon -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M40,32 L50,32 L50,50 L45,46.5 L40,50 Z" />
+
+    <!-- Subtle horizontal ruled lines -->
+    <path
+        android:pathData="M54,44 L67,44 M41,56 L67,56 M41,65 L61,65"
+        android:strokeWidth="2.3"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round" />
+</vector>

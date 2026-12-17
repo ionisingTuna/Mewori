@@ -58,12 +58,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mewori.app.R
 import com.mewori.app.core.alarm.AlarmExtras
 import com.mewori.app.core.alarm.AlarmReceiver
+import com.mewori.app.core.util.AppIconManager
 import com.mewori.app.core.util.AppLocaleManager
 import com.mewori.app.core.util.ThemePrefsCache
+import com.mewori.app.data.local.datastore.AppIconVariant
 import com.mewori.app.data.local.datastore.ThemeMode
 import com.mewori.app.data.local.datastore.UserPreferences
 import com.mewori.app.data.local.datastore.UserPreferencesDataStore
 import com.mewori.app.feature.dailypage.components.BlackCatCornerSticker
+import com.mewori.app.ui.components.AppIconPreview
 import com.mewori.app.ui.theme.MeworiTheme
 import com.mewori.app.ui.theme.MeworiThemeTokens
 import dagger.hilt.android.AndroidEntryPoint
@@ -125,10 +128,14 @@ class AlarmAlertActivity : ComponentActivity() {
         configureLockScreenDisplay()
         val cachedTheme = ThemePrefsCache.read(this)
         val cachedSnoozeMinutes = ThemePrefsCache.readSnoozeMinutes(this)
+        AppIconManager.applyTaskDescription(this, cachedTheme.resolvedAppIconVariant)
         val initialPrefs = UserPreferences(
             themeMode = cachedTheme.themeMode,
             colorTheme = cachedTheme.colorTheme,
+            paperToneMode = cachedTheme.paperToneMode,
             alarmSnoozeMinutes = cachedSnoozeMinutes,
+            showCornerCat = cachedTheme.showCornerCat,
+            appIconShowCat = cachedTheme.appIconShowCat,
         )
         val systemDarkNow = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
@@ -189,15 +196,23 @@ class AlarmAlertActivity : ComponentActivity() {
                 )
             }
 
+            val resolvedIconVariant = prefs.resolvedAppIconVariant
+            LaunchedEffect(resolvedIconVariant) {
+                AppIconManager.applyTaskDescription(this@AlarmAlertActivity, resolvedIconVariant)
+            }
+
             MeworiTheme(
                 darkTheme = darkTheme,
                 amoledBlack = amoledBlack,
                 colorTheme = prefs.colorTheme,
+                paperToneMode = prefs.paperToneMode,
             ) {
                 AlarmAlertScreen(
                     title = alarmTitle,
                     notes = alarmNotes,
                     snoozeMinutes = prefs.alarmSnoozeMinutes,
+                    showCornerCat = prefs.showCornerCat,
+                    appIconVariant = resolvedIconVariant,
                     onDismiss = {
                         val effectiveHistoryId = if (alarmHistoryId > 0L) {
                             alarmHistoryId
@@ -289,6 +304,8 @@ private fun AlarmAlertScreen(
     title: String,
     notes: String,
     snoozeMinutes: Int,
+    showCornerCat: Boolean,
+    appIconVariant: AppIconVariant,
     onDismiss: () -> Unit,
     onSnooze: () -> Unit,
 ) {
@@ -369,7 +386,15 @@ private fun AlarmAlertScreen(
                 }
             }
 
-            BlackCatCornerSticker()
+            if (showCornerCat) {
+                BlackCatCornerSticker()
+            } else {
+                AppIconPreview(
+                    variant = appIconVariant,
+                    size = 76.dp,
+                    cornerRadius = 20.dp,
+                )
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),

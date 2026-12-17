@@ -307,7 +307,11 @@
     <string name="settings_default_font_desc">Yeni oluşturulan günlük sayfalarda otomatik kullanılır.</string>
     <string name="settings_default_template_title">Varsayılan Sayfa Şablonu</string>
     <string name="settings_corner_cat_title">Sayfa Köşesi Kedi Süsü</string>
-    <string name="settings_corner_cat_desc">Günlük sayfaların köşesinde küçük kedi çizimini gösterir.</string>
+    <string name="settings_corner_cat_desc">Günlük sayfalarda, kilit ekranında ve alarmlarda küçük kedi çizimini gösterir.</string>
+    <string name="settings_app_icon_title">Uygulama İkonu</string>
+    <string name="settings_app_icon_desc">Seçtiğin tema rengine otomatik uyar ve uygulamadan çıktığında ana ekranda güncellenir.</string>
+    <string name="settings_app_icon_style_cat">Kedili Logo</string>
+    <string name="settings_app_icon_style_minimal">Kedisiz Logo</string>
     <string name="settings_calendar_section">Takvim</string>
     <string name="settings_about_section">Hakkında</string>
     <string name="settings_version_label">Mewori v%1$s</string>

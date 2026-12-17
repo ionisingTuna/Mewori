@@ -307,7 +307,11 @@
     <string name="settings_default_font_desc">Used automatically on new daily pages.</string>
     <string name="settings_default_template_title">Default Page Template</string>
     <string name="settings_corner_cat_title">Corner Cat Mascot</string>
-    <string name="settings_corner_cat_desc">Show the little cat illustration in the corner of daily pages.</string>
+    <string name="settings_corner_cat_desc">Show the little cat illustration on daily pages, app lock, and alarms.</string>
+    <string name="settings_app_icon_title">App Icon</string>
+    <string name="settings_app_icon_desc">Matches your selected color palette automatically and applies when you leave the app.</string>
+    <string name="settings_app_icon_style_cat">Cat Logo</string>
+    <string name="settings_app_icon_style_minimal">No Cat</string>
     <string name="settings_calendar_section">Calendar</string>
     <string name="settings_about_section">About</string>
     <string name="settings_version_label">Mewori v%1$s</string>

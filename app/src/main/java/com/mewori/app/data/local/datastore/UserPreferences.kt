@@ -1,5 +1,6 @@
 package com.mewori.app.data.local.datastore
 
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import com.mewori.app.R
 import com.mewori.app.data.local.db.entity.DailyPageEntity
@@ -62,6 +63,131 @@ enum class AppColorTheme(
     }
 }
 
+enum class AppIconVariant(
+    val colorTheme: AppColorTheme,
+    val showCat: Boolean,
+    val aliasClassName: String,
+    @DrawableRes val foregroundRes: Int,
+    @DrawableRes val mipmapRes: Int,
+) {
+    CAT_SAKURA(
+        colorTheme = AppColorTheme.SAKURA,
+        showCat = true,
+        aliasClassName = "com.mewori.app.LauncherCatSakura",
+        foregroundRes = R.drawable.ic_launcher_foreground,
+        mipmapRes = R.mipmap.ic_launcher,
+    ),
+    CAT_CRIMSON(
+        colorTheme = AppColorTheme.CRIMSON,
+        showCat = true,
+        aliasClassName = "com.mewori.app.LauncherCatCrimson",
+        foregroundRes = R.drawable.ic_launcher_cat_crimson_foreground,
+        mipmapRes = R.mipmap.ic_launcher_cat_crimson,
+    ),
+    CAT_CORAL(
+        colorTheme = AppColorTheme.CORAL,
+        showCat = true,
+        aliasClassName = "com.mewori.app.LauncherCatCoral",
+        foregroundRes = R.drawable.ic_launcher_cat_coral_foreground,
+        mipmapRes = R.mipmap.ic_launcher_cat_coral,
+    ),
+    CAT_AMBER(
+        colorTheme = AppColorTheme.AMBER,
+        showCat = true,
+        aliasClassName = "com.mewori.app.LauncherCatAmber",
+        foregroundRes = R.drawable.ic_launcher_cat_amber_foreground,
+        mipmapRes = R.mipmap.ic_launcher_cat_amber,
+    ),
+    CAT_SAGE(
+        colorTheme = AppColorTheme.SAGE,
+        showCat = true,
+        aliasClassName = "com.mewori.app.LauncherCatSage",
+        foregroundRes = R.drawable.ic_launcher_cat_sage_foreground,
+        mipmapRes = R.mipmap.ic_launcher_cat_sage,
+    ),
+    CAT_OCEAN(
+        colorTheme = AppColorTheme.OCEAN,
+        showCat = true,
+        aliasClassName = "com.mewori.app.LauncherCatOcean",
+        foregroundRes = R.drawable.ic_launcher_cat_ocean_foreground,
+        mipmapRes = R.mipmap.ic_launcher_cat_ocean,
+    ),
+    CAT_LAVENDER(
+        colorTheme = AppColorTheme.LAVENDER,
+        showCat = true,
+        aliasClassName = "com.mewori.app.LauncherCatLavender",
+        foregroundRes = R.drawable.ic_launcher_cat_lavender_foreground,
+        mipmapRes = R.mipmap.ic_launcher_cat_lavender,
+    ),
+    NOCAT_SAKURA(
+        colorTheme = AppColorTheme.SAKURA,
+        showCat = false,
+        aliasClassName = "com.mewori.app.LauncherNoCatSakura",
+        foregroundRes = R.drawable.ic_launcher_nocat_sakura_foreground,
+        mipmapRes = R.mipmap.ic_launcher_nocat_sakura,
+    ),
+    NOCAT_CRIMSON(
+        colorTheme = AppColorTheme.CRIMSON,
+        showCat = false,
+        aliasClassName = "com.mewori.app.LauncherNoCatCrimson",
+        foregroundRes = R.drawable.ic_launcher_nocat_crimson_foreground,
+        mipmapRes = R.mipmap.ic_launcher_nocat_crimson,
+    ),
+    NOCAT_CORAL(
+        colorTheme = AppColorTheme.CORAL,
+        showCat = false,
+        aliasClassName = "com.mewori.app.LauncherNoCatCoral",
+        foregroundRes = R.drawable.ic_launcher_nocat_coral_foreground,
+        mipmapRes = R.mipmap.ic_launcher_nocat_coral,
+    ),
+    NOCAT_AMBER(
+        colorTheme = AppColorTheme.AMBER,
+        showCat = false,
+        aliasClassName = "com.mewori.app.LauncherNoCatAmber",
+        foregroundRes = R.drawable.ic_launcher_nocat_amber_foreground,
+        mipmapRes = R.mipmap.ic_launcher_nocat_amber,
+    ),
+    NOCAT_SAGE(
+        colorTheme = AppColorTheme.SAGE,
+        showCat = false,
+        aliasClassName = "com.mewori.app.LauncherNoCatSage",
+        foregroundRes = R.drawable.ic_launcher_nocat_sage_foreground,
+        mipmapRes = R.mipmap.ic_launcher_nocat_sage,
+    ),
+    NOCAT_OCEAN(
+        colorTheme = AppColorTheme.OCEAN,
+        showCat = false,
+        aliasClassName = "com.mewori.app.LauncherNoCatOcean",
+        foregroundRes = R.drawable.ic_launcher_nocat_ocean_foreground,
+        mipmapRes = R.mipmap.ic_launcher_nocat_ocean,
+    ),
+    NOCAT_LAVENDER(
+        colorTheme = AppColorTheme.LAVENDER,
+        showCat = false,
+        aliasClassName = "com.mewori.app.LauncherNoCatLavender",
+        foregroundRes = R.drawable.ic_launcher_nocat_lavender_foreground,
+        mipmapRes = R.mipmap.ic_launcher_nocat_lavender,
+    );
+
+    companion object {
+        fun fromName(raw: String?): AppIconVariant {
+            if (raw.isNullOrBlank()) return CAT_SAKURA
+            return entries.firstOrNull { it.name == raw } ?: CAT_SAKURA
+        }
+
+        fun resolve(colorTheme: AppColorTheme, showCat: Boolean): AppIconVariant {
+            val targetPalette = if (colorTheme == AppColorTheme.WALLPAPER) {
+                AppColorTheme.SAKURA
+            } else {
+                colorTheme
+            }
+            return entries.firstOrNull {
+                it.colorTheme == targetPalette && it.showCat == showCat
+            } ?: if (showCat) CAT_SAKURA else NOCAT_SAKURA
+        }
+    }
+}
+
 enum class AppLanguage(val tag: String?) {
     SYSTEM(null),
     TURKISH("tr"),
@@ -91,6 +217,7 @@ data class UserPreferences(
     val dynamicColorEnabled: Boolean = false,
     val appLanguage: AppLanguage = AppLanguage.SYSTEM,
     val showCornerCat: Boolean = true,
+    val appIconShowCat: Boolean = true,
     val linkPreviewsEnabled: Boolean = true,
     val appLockEnabled: Boolean = false,
     val onboardingCompleted: Boolean = false,
@@ -104,6 +231,9 @@ data class UserPreferences(
     val alarmSnoozeMinutes: Int = DEFAULT_SNOOZE_MINUTES,
     val lastBackupAtMillis: Long? = null,
 ) {
+    val resolvedAppIconVariant: AppIconVariant
+        get() = AppIconVariant.resolve(colorTheme, appIconShowCat)
+
     companion object {
         const val DEFAULT_CYCLE_COLOR_ARGB: Long = 0xFFD63864L
         const val DEFAULT_FERTILE_COLOR_ARGB: Long = 0xFF7E57C2L

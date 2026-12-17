@@ -41,6 +41,8 @@ class UserPreferencesDataStore @Inject constructor(
                 parsed.colorTheme,
                 parsed.paperToneMode,
                 parsed.appLockEnabled,
+                parsed.showCornerCat,
+                parsed.appIconShowCat,
             )
             if (ThemePrefsCache.readSnoozeMinutes(appContext) != parsed.alarmSnoozeMinutes) {
                 ThemePrefsCache.saveSnoozeMinutes(appContext, parsed.alarmSnoozeMinutes)
@@ -79,21 +81,21 @@ class UserPreferencesDataStore @Inject constructor(
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {
-        dataStore.edit { prefs -> prefs[Keys.THEME_MODE] = mode.name }
         ThemePrefsCache.saveThemeMode(appContext, mode)
+        dataStore.edit { prefs -> prefs[Keys.THEME_MODE] = mode.name }
     }
 
     suspend fun setColorTheme(colorTheme: AppColorTheme) {
+        ThemePrefsCache.saveColorTheme(appContext, colorTheme)
         dataStore.edit { prefs ->
             prefs[Keys.APP_COLOR_THEME] = colorTheme.name
             prefs[Keys.DYNAMIC_COLOR_ENABLED] = (colorTheme == AppColorTheme.WALLPAPER)
         }
-        ThemePrefsCache.saveColorTheme(appContext, colorTheme)
     }
 
     suspend fun setPaperToneMode(paperToneMode: PaperToneMode) {
-        dataStore.edit { prefs -> prefs[Keys.PAPER_TONE_MODE] = paperToneMode.name }
         ThemePrefsCache.savePaperToneMode(appContext, paperToneMode)
+        dataStore.edit { prefs -> prefs[Keys.PAPER_TONE_MODE] = paperToneMode.name }
     }
 
     suspend fun setDiaryPaperStyle(style: DiaryPaperStyle) {
@@ -116,7 +118,13 @@ class UserPreferencesDataStore @Inject constructor(
     }
 
     suspend fun setShowCornerCat(show: Boolean) {
+        ThemePrefsCache.saveShowCornerCat(appContext, show)
         dataStore.edit { prefs -> prefs[Keys.SHOW_CORNER_CAT] = show }
+    }
+
+    suspend fun setAppIconShowCat(showCat: Boolean) {
+        ThemePrefsCache.saveAppIconShowCat(appContext, showCat)
+        dataStore.edit { prefs -> prefs[Keys.APP_ICON_SHOW_CAT] = showCat }
     }
 
     suspend fun setLinkPreviewsEnabled(enabled: Boolean) {
@@ -124,8 +132,8 @@ class UserPreferencesDataStore @Inject constructor(
     }
 
     suspend fun setAppLockEnabled(enabled: Boolean) {
-        dataStore.edit { prefs -> prefs[Keys.APP_LOCK_ENABLED] = enabled }
         ThemePrefsCache.saveAppLockEnabled(appContext, enabled)
+        dataStore.edit { prefs -> prefs[Keys.APP_LOCK_ENABLED] = enabled }
     }
 
     suspend fun completeOnboarding(enableCycleTracking: Boolean) {
@@ -167,8 +175,8 @@ class UserPreferencesDataStore @Inject constructor(
 
     suspend fun setAlarmSnoozeMinutes(minutes: Int) {
         val sanitized = sanitizeSnoozeMinutes(minutes)
-        dataStore.edit { prefs -> prefs[Keys.ALARM_SNOOZE_MINUTES] = sanitized }
         ThemePrefsCache.saveSnoozeMinutes(appContext, sanitized)
+        dataStore.edit { prefs -> prefs[Keys.ALARM_SNOOZE_MINUTES] = sanitized }
     }
 
     suspend fun setLastBackupAtMillis(millis: Long?) {
@@ -250,6 +258,7 @@ class UserPreferencesDataStore @Inject constructor(
             val DYNAMIC_COLOR_ENABLED = booleanPreferencesKey("dynamic_color_enabled")
             val APP_LANGUAGE = stringPreferencesKey("app_language")
             val SHOW_CORNER_CAT = booleanPreferencesKey("show_corner_cat")
+            val APP_ICON_SHOW_CAT = booleanPreferencesKey("app_icon_show_cat")
             val LINK_PREVIEWS_ENABLED = booleanPreferencesKey("link_previews_enabled")
             val APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
             val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
@@ -296,6 +305,7 @@ class UserPreferencesDataStore @Inject constructor(
                 dynamicColorEnabled = colorTheme == AppColorTheme.WALLPAPER,
                 appLanguage = appLanguage,
                 showCornerCat = prefs[Keys.SHOW_CORNER_CAT] ?: true,
+                appIconShowCat = prefs[Keys.APP_ICON_SHOW_CAT] ?: true,
                 linkPreviewsEnabled = prefs[Keys.LINK_PREVIEWS_ENABLED] ?: true,
                 appLockEnabled = appLockEnabled,
                 onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
