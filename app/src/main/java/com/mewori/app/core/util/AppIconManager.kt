@@ -14,6 +14,9 @@ import com.mewori.app.data.local.datastore.AppIconVariant
  */
 object AppIconManager {
 
+    @Volatile
+    private var lastAppliedVariant: AppIconVariant? = null
+
     internal fun isEffectivelyEnabled(componentState: Int, defaultEnabled: Boolean): Boolean {
         return when (componentState) {
             PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
@@ -28,6 +31,7 @@ object AppIconManager {
      * so the launcher never momentarily sees zero enabled entry points.
      */
     fun applyIcon(context: Context, variant: AppIconVariant) {
+        if (lastAppliedVariant == variant) return
         runCatching {
             val appContext = context.applicationContext
             val pm = appContext.packageManager
@@ -56,6 +60,7 @@ object AppIconManager {
                     }
                 }
             }
+            lastAppliedVariant = variant
         }
     }
 

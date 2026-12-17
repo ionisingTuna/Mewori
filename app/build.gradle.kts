@@ -69,6 +69,13 @@ android {
         includeInBundle = false
     }
 
+    // Keep all localized string resources (EN/TR/DE) in Google Play AAB installs for in-app language switching
+    bundle {
+        language {
+            enableSplit = false
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

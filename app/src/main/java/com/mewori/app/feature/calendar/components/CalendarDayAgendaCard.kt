@@ -33,7 +33,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -56,9 +55,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -95,6 +91,7 @@ fun CalendarDayAgendaCard(
         selectedDate.format(formatter)
     }
     var showQuickAddDialog by rememberSaveable { mutableStateOf(false) }
+    val isInitialAgendaLoad = agenda.epochDay == Long.MIN_VALUE
     val isAgendaSynced = agenda.epochDay == selectedEpochDay
 
     Surface(
@@ -139,7 +136,7 @@ fun CalendarDayAgendaCard(
                 }
             }
 
-            if (!isAgendaSynced) {
+            if (isInitialAgendaLoad) {
                 Spacer(modifier = Modifier.height(20.dp))
             } else if (agenda.isEmpty) {
                 Text(
@@ -165,8 +162,8 @@ fun CalendarDayAgendaCard(
                         agenda.tasks.forEach { task ->
                             AgendaTaskRow(
                                 task = task,
-                                onToggle = { onToggleTask(agenda.epochDay, task) },
-                                onOpenDay = { onOpenDailyPage(agenda.epochDay) },
+                                onToggle = { if (isAgendaSynced) onToggleTask(agenda.epochDay, task) },
+                                onOpenDay = { if (isAgendaSynced) onOpenDailyPage(agenda.epochDay) },
                             )
                         }
                     }
@@ -186,17 +183,17 @@ fun CalendarDayAgendaCard(
                             AgendaReminderRow(
                                 reminder = reminder,
                                 onToggle = if (reminder.effectiveCheckable) {
-                                    { onToggleTask(agenda.epochDay, reminder) }
+                                    { if (isAgendaSynced) onToggleTask(agenda.epochDay, reminder) }
                                 } else {
                                     null
                                 },
-                                onOpenDay = { onOpenDailyPage(agenda.epochDay) },
+                                onOpenDay = { if (isAgendaSynced) onOpenDailyPage(agenda.epochDay) },
                             )
                         }
                         agenda.events.forEach { event ->
                             AgendaSpecialDayRow(
                                 specialDay = event,
-                                onOpenDay = { onOpenDailyPage(agenda.epochDay) },
+                                onOpenDay = { if (isAgendaSynced) onOpenDailyPage(agenda.epochDay) },
                             )
                         }
                     }
@@ -205,14 +202,14 @@ fun CalendarDayAgendaCard(
                 agenda.noteSnippet?.let { note ->
                     AgendaNoteSnippetCard(
                         snippet = note,
-                        onClick = { onOpenDailyPage(agenda.epochDay) },
+                        onClick = { if (isAgendaSynced) onOpenDailyPage(agenda.epochDay) },
                     )
                 }
 
                 agenda.diaryEntry?.let { entry ->
                     AgendaDiarySnippetCard(
                         entry = entry,
-                        onClick = { onOpenDiaryDay(agenda.epochDay) },
+                        onClick = { if (isAgendaSynced) onOpenDiaryDay(agenda.epochDay) },
                     )
                 }
             }
@@ -301,13 +298,16 @@ private fun AgendaTaskRow(
             .padding(end = 6.dp, top = 2.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(
-            onClick = onToggle,
+        Box(
             modifier = Modifier
-                .size(40.dp)
-                .semantics {
-                    toggleableState = ToggleableState(task.isCompleted)
-                },
+                .size(48.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .toggleable(
+                    value = task.isCompleted,
+                    role = Role.Checkbox,
+                    onValueChange = { onToggle() },
+                ),
+            contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = if (task.isCompleted) {
@@ -372,7 +372,7 @@ private fun AgendaReminderRow(
         if (onToggle != null) {
             Box(
                 modifier = Modifier
-                    .size(38.dp)
+                    .size(48.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .toggleable(
                         value = reminder.isCompleted,

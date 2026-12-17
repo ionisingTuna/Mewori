@@ -72,15 +72,17 @@ jobs:
           MEWORI_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           MEWORI_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           MEWORI_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          INPUT_VERSION_NAME: ${{ inputs.version_name }}
+          INPUT_VERSION_CODE: ${{ inputs.version_code }}
         run: |
           GRADLE_ARGS=(bundleRelease --no-daemon)
           LABEL="default"
-          if [ -n "${{ inputs.version_name }}" ]; then
-            GRADLE_ARGS+=("-PmeworiVersionName=${{ inputs.version_name }}")
-            LABEL="v${{ inputs.version_name }}"
+          if [ -n "$INPUT_VERSION_NAME" ]; then
+            GRADLE_ARGS+=("-PmeworiVersionName=$INPUT_VERSION_NAME")
+            LABEL="v$INPUT_VERSION_NAME"
           fi
-          if [ -n "${{ inputs.version_code }}" ]; then
-            GRADLE_ARGS+=("-PmeworiVersionCode=${{ inputs.version_code }}")
+          if [ -n "$INPUT_VERSION_CODE" ]; then
+            GRADLE_ARGS+=("-PmeworiVersionCode=$INPUT_VERSION_CODE")
           fi
 
           ./gradlew "${GRADLE_ARGS[@]}"

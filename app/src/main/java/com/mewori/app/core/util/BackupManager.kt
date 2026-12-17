@@ -1,11 +1,13 @@
 package com.mewori.app.core.util
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import androidx.datastore.preferences.core.PreferencesFileSerializer
 import com.mewori.app.BuildConfig
+import com.mewori.app.MainActivity
 import com.mewori.app.core.alarm.AlarmScheduler
 import com.mewori.app.data.local.datastore.UserPreferences
 import com.mewori.app.data.local.datastore.UserPreferencesDataStore
@@ -831,9 +833,11 @@ object BackupManager {
     }
 
     fun restartApp(context: Context) {
-        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-            ?: return
-        val restartIntent = Intent.makeRestartActivityTask(launchIntent.component)
+        val targetComponent = context.packageManager
+            .getLaunchIntentForPackage(context.packageName)
+            ?.component
+            ?: ComponentName(context, MainActivity::class.java)
+        val restartIntent = Intent.makeRestartActivityTask(targetComponent)
         context.startActivity(restartIntent)
         Runtime.getRuntime().exit(0)
     }

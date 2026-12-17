@@ -235,7 +235,8 @@ fun CalendarScreen(
         ) {
             CalendarMonthHeader(
                 displayedMonth = uiState.displayedMonth,
-                showJumpToToday = !uiState.isCurrentMonthDisplayed,
+                showJumpToToday = !uiState.isCurrentMonthDisplayed ||
+                    uiState.selectedEpochDay != uiState.today.toEpochDay(),
                 onPreviousMonth = ::switchMonthPrevious,
                 onNextMonth = ::switchMonthNext,
                 onJumpToToday = {
