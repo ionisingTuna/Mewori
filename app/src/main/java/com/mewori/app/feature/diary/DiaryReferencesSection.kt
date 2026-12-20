@@ -52,6 +52,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mewori.app.R
+import com.mewori.app.core.util.LocalCalendarSystem
+import com.mewori.app.core.util.MeworiDateFormatter
+import com.mewori.app.ui.components.MeworiDatePickerDialog
 import com.mewori.app.ui.theme.MeworiThemeTokens
 import java.time.Instant
 import java.time.LocalDate
@@ -70,9 +73,7 @@ internal fun DiaryReferencesSection(
 ) {
     val colors = MeworiThemeTokens.colors
     val currentLocale = androidx.compose.ui.text.intl.Locale.current.platformLocale
-    val dateFormatter = remember(currentLocale) {
-        DateTimeFormatter.ofPattern("d MMM yyyy", currentLocale)
-    }
+    val calendarSystem = LocalCalendarSystem.current
 
     Surface(
         shape = MaterialTheme.shapes.large,
@@ -149,7 +150,11 @@ internal fun DiaryReferencesSection(
                     outgoingReferences.forEach { ref ->
                         DiaryReferenceCard(
                             reference = ref,
-                            dateLabel = LocalDate.ofEpochDay(ref.linkedEpochDay).format(dateFormatter),
+                            dateLabel = MeworiDateFormatter.formatFullDate(
+                                LocalDate.ofEpochDay(ref.linkedEpochDay),
+                                calendarSystem,
+                                currentLocale,
+                            ),
                             canDelete = true,
                             onOpen = { onOpenLinkedDay(ref.linkedEpochDay) },
                             onDelete = { onDeleteReference(ref.id) },
@@ -169,7 +174,11 @@ internal fun DiaryReferencesSection(
                     incomingReferences.forEach { ref ->
                         DiaryReferenceCard(
                             reference = ref,
-                            dateLabel = LocalDate.ofEpochDay(ref.linkedEpochDay).format(dateFormatter),
+                            dateLabel = MeworiDateFormatter.formatFullDate(
+                                LocalDate.ofEpochDay(ref.linkedEpochDay),
+                                calendarSystem,
+                                currentLocale,
+                            ),
                             canDelete = false,
                             onOpen = { onOpenLinkedDay(ref.linkedEpochDay) },
                             onDelete = {},
@@ -288,6 +297,7 @@ internal fun DiaryReferencePickerDialog(
 ) {
     val colors = MeworiThemeTokens.colors
     val currentLocale = androidx.compose.ui.text.intl.Locale.current.platformLocale
+    val calendarSystem = LocalCalendarSystem.current
     val dateFormatter = remember(currentLocale) {
         DateTimeFormatter.ofPattern("d MMM yyyy, EEE", currentLocale)
     }
@@ -317,6 +327,8 @@ internal fun DiaryReferencePickerDialog(
             if (needle.isEmpty()) return@filter true
             val localDate = LocalDate.ofEpochDay(item.epochDay)
             val dateCandidates = listOf(
+                MeworiDateFormatter.formatFullDateWithWeekday(localDate, calendarSystem, currentLocale),
+                MeworiDateFormatter.formatFullDate(localDate, calendarSystem, currentLocale),
                 localDate.format(dateFormatter),
                 localDate.format(fullDateFormatter),
                 localDate.format(dotDateFormatter),
@@ -378,7 +390,13 @@ internal fun DiaryReferencePickerDialog(
                     Text(
                         text = selectedEpochDay
                             ?.takeIf { picked -> availableDays.none { it.epochDay == picked } }
-                            ?.let { LocalDate.ofEpochDay(it).format(dateFormatter) }
+                            ?.let {
+                                MeworiDateFormatter.formatFullDateWithWeekday(
+                                    LocalDate.ofEpochDay(it),
+                                    calendarSystem,
+                                    currentLocale,
+                                )
+                            }
                             ?: stringResource(id = R.string.diary_references_pick_date),
                         style = MaterialTheme.typography.labelMedium,
                         color = colors.sakuraDeep,
@@ -404,7 +422,11 @@ internal fun DiaryReferencePickerDialog(
                             key = { it.epochDay },
                         ) { item ->
                             val isSelected = selectedEpochDay == item.epochDay
-                            val dateLabel = LocalDate.ofEpochDay(item.epochDay).format(dateFormatter)
+                            val dateLabel = MeworiDateFormatter.formatFullDateWithWeekday(
+                                LocalDate.ofEpochDay(item.epochDay),
+                                calendarSystem,
+                                currentLocale,
+                            )
                             val fallbackTitle = stringResource(id = R.string.diary_untitled)
                             val previewTitle = item.title.ifBlank {
                                 item.snippet.lineSequence().firstOrNull { it.isNotBlank() }?.take(50)
@@ -502,39 +524,15 @@ internal fun DiaryReferencePickerDialog(
     )
 
     if (showDatePicker) {
-        val initialMillis = LocalDate.ofEpochDay(selectedEpochDay ?: currentEpochDay)
-            .atStartOfDay(ZoneOffset.UTC)
-            .toInstant()
-            .toEpochMilli()
-        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val pickedMillis = datePickerState.selectedDateMillis
-                        if (pickedMillis != null) {
-                            val pickedDay = Instant.ofEpochMilli(pickedMillis)
-                                .atZone(ZoneOffset.UTC)
-                                .toLocalDate()
-                                .toEpochDay()
-                            if (pickedDay != currentEpochDay && pickedDay !in alreadyLinkedEpochDays) {
-                                selectedEpochDay = pickedDay
-                            }
-                        }
-                        showDatePicker = false
-                    },
-                ) {
-                    Text(text = stringResource(id = R.string.action_ok), color = colors.sakuraDeep)
+        MeworiDatePickerDialog(
+            initialEpochDay = selectedEpochDay ?: currentEpochDay,
+            onConfirm = { pickedDay ->
+                if (pickedDay != currentEpochDay && pickedDay !in alreadyLinkedEpochDays) {
+                    selectedEpochDay = pickedDay
                 }
+                showDatePicker = false
             },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) {
-                    Text(text = stringResource(id = R.string.action_cancel), color = colors.inkSecondary)
-                }
-            },
-        ) {
-            DatePicker(state = datePickerState)
-        }
+            onDismiss = { showDatePicker = false },
+        )
     }
 }

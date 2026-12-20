@@ -68,9 +68,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mewori.app.R
+import com.mewori.app.core.util.LocalCalendarSystem
+import com.mewori.app.core.util.MeworiDateFormatter
 import com.mewori.app.domain.model.SpecialDay
 import com.mewori.app.domain.model.SpecialDayRepeat
 import com.mewori.app.feature.dailypage.SpecialDayEditorState
+import com.mewori.app.ui.components.MeworiDatePickerDialog
 import com.mewori.app.ui.theme.MeworiThemeTokens
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -222,9 +225,11 @@ fun SpecialDayCountdownCard(
     }
 
     val currentLocale = androidx.compose.ui.text.intl.Locale.current.platformLocale
+    val calendarSystem = LocalCalendarSystem.current
     val rangeSuffix = if (specialDay.isMultiDay) {
-        val rangeFmt = DateTimeFormatter.ofPattern("d MMM", currentLocale)
-        " • ${specialDay.baseDate.format(rangeFmt)} – ${specialDay.effectiveEndDate.format(rangeFmt)}"
+        val startStr = MeworiDateFormatter.formatShortDayMonth(specialDay.baseDate, calendarSystem, currentLocale)
+        val endStr = MeworiDateFormatter.formatShortDayMonth(specialDay.effectiveEndDate, calendarSystem, currentLocale)
+        " • $startStr – $endStr"
     } else {
         ""
     }
@@ -357,9 +362,7 @@ fun SpecialDayEditorDialog(
     var showTimePicker by remember { mutableStateOf(false) }
     var showEndDatePicker by remember { mutableStateOf(false) }
     val currentLocale = androidx.compose.ui.text.intl.Locale.current.platformLocale
-    val dateFormatter = remember(currentLocale) {
-        DateTimeFormatter.ofPattern("d MMM yyyy", currentLocale)
-    }
+    val calendarSystem = LocalCalendarSystem.current
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -433,7 +436,7 @@ fun SpecialDayEditorDialog(
                             modifier = Modifier.size(16.dp),
                         )
                         val endLabel = state.endEpochDay?.takeIf { it > startEpochDay }?.let {
-                            LocalDate.ofEpochDay(it).format(dateFormatter)
+                            MeworiDateFormatter.formatFullDate(LocalDate.ofEpochDay(it), calendarSystem, currentLocale)
                         } ?: stringResource(id = R.string.special_day_end_date_label)
                         Text(
                             text = endLabel,
@@ -574,40 +577,16 @@ fun SpecialDayEditorDialog(
     )
 
     if (showEndDatePicker) {
-        val minEndMillis = startEpochDay * 86_400_000L
-        val initialMillis = (state.endEpochDay?.coerceAtLeast(startEpochDay) ?: startEpochDay) * 86_400_000L
-        val datePickerState = rememberDatePickerState(
-            initialSelectedDateMillis = initialMillis,
-            selectableDates = object : SelectableDates {
-                override fun isSelectableDate(utcTimeMillis: Long): Boolean = utcTimeMillis >= minEndMillis
+        val initialEpoch = state.endEpochDay?.coerceAtLeast(startEpochDay) ?: startEpochDay
+        MeworiDatePickerDialog(
+            initialEpochDay = initialEpoch,
+            minEpochDay = startEpochDay,
+            onConfirm = { picked ->
+                onEndEpochDayChange(if (picked > startEpochDay) picked else null)
+                showEndDatePicker = false
             },
+            onDismiss = { showEndDatePicker = false },
         )
-        DatePickerDialog(
-            onDismissRequest = { showEndDatePicker = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        datePickerState.selectedDateMillis?.let { millis ->
-                            val picked = Instant.ofEpochMilli(millis)
-                                .atZone(ZoneOffset.UTC)
-                                .toLocalDate()
-                                .toEpochDay()
-                            onEndEpochDayChange(if (picked > startEpochDay) picked else null)
-                        }
-                        showEndDatePicker = false
-                    },
-                ) {
-                    Text(text = stringResource(id = R.string.action_ok))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showEndDatePicker = false }) {
-                    Text(text = stringResource(id = R.string.action_cancel))
-                }
-            },
-        ) {
-            DatePicker(state = datePickerState)
-        }
     }
 
     if (showTimePicker) {

@@ -62,6 +62,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mewori.app.R
 import com.mewori.app.core.util.LocalBitmapCache
+import com.mewori.app.core.util.LocalCalendarSystem
+import com.mewori.app.core.util.MeworiDateFormatter
 import com.mewori.app.ui.theme.MeworiThemeTokens
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -79,9 +81,7 @@ fun SearchScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val colors = MeworiThemeTokens.colors
     val currentLocale = androidx.compose.ui.text.intl.Locale.current.platformLocale
-    val dateFormatter = remember(currentLocale) {
-        DateTimeFormatter.ofPattern("d MMM yyyy, EEE", currentLocale)
-    }
+    val calendarSystem = LocalCalendarSystem.current
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -233,7 +233,11 @@ fun SearchScreen(
                     ) { item ->
                         SearchResultCard(
                             item = item,
-                            dateText = LocalDate.ofEpochDay(item.epochDay).format(dateFormatter),
+                            dateText = MeworiDateFormatter.formatFullDateWithWeekday(
+                                LocalDate.ofEpochDay(item.epochDay),
+                                calendarSystem,
+                                currentLocale,
+                            ),
                             onClick = {
                                 if (item.openInDiary) {
                                     onOpenDiaryClick(item.epochDay)

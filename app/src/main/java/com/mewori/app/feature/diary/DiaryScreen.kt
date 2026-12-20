@@ -51,6 +51,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mewori.app.R
+import com.mewori.app.core.util.LocalCalendarSystem
+import com.mewori.app.core.util.MeworiDateFormatter
+import com.mewori.app.data.local.datastore.CalendarSystem
 import com.mewori.app.domain.model.DailyMood
 import com.mewori.app.domain.model.DiaryEntry
 import com.mewori.app.ui.theme.MeworiThemeTokens
@@ -80,9 +83,7 @@ fun DiaryScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val currentLocale = androidx.compose.ui.text.intl.Locale.current.platformLocale
-    val dateFormatter = remember(currentLocale) {
-        DateTimeFormatter.ofPattern("d MMM yyyy, EEE", currentLocale)
-    }
+    val calendarSystem = LocalCalendarSystem.current
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -260,7 +261,8 @@ fun DiaryScreen(
                             OnThisDayMemoriesCard(
                                 entries = uiState.onThisDayEntries,
                                 todayEpochDay = uiState.todayEpochDay,
-                                dateFormatter = dateFormatter,
+                                calendarSystem = calendarSystem,
+                                locale = currentLocale,
                                 onOpenEntry = onOpenEntry,
                             )
                         }
@@ -272,7 +274,11 @@ fun DiaryScreen(
                     ) { entry ->
                         DiaryFeedCard(
                             entry = entry,
-                            dateLabel = LocalDate.ofEpochDay(entry.epochDay).format(dateFormatter),
+                            dateLabel = MeworiDateFormatter.formatFullDateWithWeekday(
+                                LocalDate.ofEpochDay(entry.epochDay),
+                                calendarSystem,
+                                currentLocale,
+                            ),
                             onClick = { onOpenEntry(entry.epochDay) },
                         )
                     }
@@ -397,7 +403,8 @@ private fun DiaryFeedCard(
 private fun OnThisDayMemoriesCard(
     entries: List<DiaryEntry>,
     todayEpochDay: Long,
-    dateFormatter: DateTimeFormatter,
+    calendarSystem: CalendarSystem,
+    locale: Locale,
     onOpenEntry: (Long) -> Unit,
 ) {
     val colors = MeworiThemeTokens.colors
@@ -429,7 +436,11 @@ private fun OnThisDayMemoriesCard(
                 val entryDate = LocalDate.ofEpochDay(entry.epochDay)
                 val yearsAgo = (today.year - entryDate.year).coerceAtLeast(1)
                 val yearLabel = pluralStringResource(R.plurals.diary_years_ago, yearsAgo, yearsAgo)
-                val dateLabel = entryDate.format(dateFormatter)
+                val dateLabel = MeworiDateFormatter.formatFullDateWithWeekday(
+                    entryDate,
+                    calendarSystem,
+                    locale,
+                )
                 val snippet = entry.title.trim().ifBlank { entry.content.trim() }
 
                 Surface(

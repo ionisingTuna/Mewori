@@ -113,9 +113,12 @@ import com.mewori.app.core.util.AppLocaleManager
 import com.mewori.app.core.util.AppLockHelper
 import com.mewori.app.core.util.AssetFontLoader
 import com.mewori.app.core.util.AutoBackupSyncManager
+import com.mewori.app.core.util.MeworiDateFormatter
 import com.mewori.app.data.local.datastore.AppColorTheme
 import com.mewori.app.data.local.datastore.AppIconVariant
 import com.mewori.app.data.local.datastore.AppLanguage
+import com.mewori.app.data.local.datastore.CalendarSystem
+import com.mewori.app.ui.components.MeworiDatePickerDialog
 import com.mewori.app.data.local.datastore.PageTurnStyle
 import com.mewori.app.data.local.datastore.PaperToneMode
 import com.mewori.app.data.local.datastore.ThemeMode
@@ -761,7 +764,11 @@ fun SettingsScreen(
                     HorizontalDivider(color = colors.paperLine)
 
                     val lastDateText = prefs.lastPeriodStartEpochDay?.let {
-                        LocalDate.ofEpochDay(it).format(dateFormatter)
+                        MeworiDateFormatter.formatFullDate(
+                            LocalDate.ofEpochDay(it),
+                            prefs.calendarSystem,
+                            currentLocale,
+                        )
                     } ?: stringResource(id = R.string.cycle_not_set)
 
                     Row(
@@ -946,6 +953,38 @@ fun SettingsScreen(
                     checked = prefs.weekStartsOnMonday,
                     onCheckedChange = viewModel::onWeekStartsOnMondayChange,
                 )
+
+                HorizontalDivider(color = colors.paperLine)
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = stringResource(id = R.string.settings_calendar_system_title),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = colors.inkPrimary,
+                    )
+                    Text(
+                        text = stringResource(id = R.string.settings_calendar_system_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.inkSecondary,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        FilterChip(
+                            selected = prefs.calendarSystem == CalendarSystem.GREGORIAN,
+                            onClick = { viewModel.onCalendarSystemChange(CalendarSystem.GREGORIAN) },
+                            label = { Text(text = stringResource(id = R.string.calendar_system_gregorian)) },
+                            colors = chipColors,
+                        )
+                        FilterChip(
+                            selected = prefs.calendarSystem == CalendarSystem.SOLAR_HIJRI,
+                            onClick = { viewModel.onCalendarSystemChange(CalendarSystem.SOLAR_HIJRI) },
+                            label = { Text(text = stringResource(id = R.string.calendar_system_solar_hijri)) },
+                            colors = chipColors,
+                        )
+                    }
+                }
             }
 
             SettingsSectionCard(title = stringResource(id = R.string.settings_alarm_reliability_title)) {
@@ -1241,9 +1280,12 @@ fun SettingsScreen(
                     )
                     val backupDateLocale = androidx.compose.ui.text.intl.Locale.current.platformLocale
                     val lastBackupText = prefs.lastBackupAtMillis?.let { millis ->
-                        val formatted = Instant.ofEpochMilli(millis)
-                            .atZone(ZoneId.systemDefault())
-                            .format(DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", backupDateLocale))
+                        val formatted = MeworiDateFormatter.formatDateTime(
+                            instant = Instant.ofEpochMilli(millis),
+                            zoneId = ZoneId.systemDefault(),
+                            calendarSystem = prefs.calendarSystem,
+                            locale = backupDateLocale,
+                        )
                         stringResource(id = R.string.settings_backup_last_date, formatted)
                     } ?: stringResource(id = R.string.settings_backup_never)
                     Text(
@@ -1476,44 +1518,18 @@ fun SettingsScreen(
     }
 
     if (!isAppLocked && showPeriodDatePicker) {
-        val today = LocalDate.now()
-        val todayEpoch = today.toEpochDay()
-        val todayUtcMillis = today.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-        val initialMillis = (prefs.lastPeriodStartEpochDay ?: todayEpoch).coerceAtMost(todayEpoch) * 86_400_000L
-        val pickerState = rememberDatePickerState(
-            initialSelectedDateMillis = initialMillis,
-            selectableDates = object : SelectableDates {
-                override fun isSelectableDate(utcTimeMillis: Long): Boolean = utcTimeMillis <= todayUtcMillis
-                override fun isSelectableYear(year: Int): Boolean = year <= today.year
+        val todayEpoch = LocalDate.now().toEpochDay()
+        val initialEpoch = (prefs.lastPeriodStartEpochDay ?: todayEpoch).coerceAtMost(todayEpoch)
+        MeworiDatePickerDialog(
+            initialEpochDay = initialEpoch,
+            maxEpochDay = todayEpoch,
+            weekStartsOnMonday = prefs.weekStartsOnMonday,
+            onConfirm = { picked ->
+                viewModel.onLastPeriodStartChange(picked.coerceAtMost(todayEpoch))
+                showPeriodDatePicker = false
             },
+            onDismiss = { showPeriodDatePicker = false },
         )
-        DatePickerDialog(
-            onDismissRequest = { showPeriodDatePicker = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        pickerState.selectedDateMillis?.let { millis ->
-                            val picked = Instant.ofEpochMilli(millis)
-                                .atZone(ZoneOffset.UTC)
-                                .toLocalDate()
-                                .toEpochDay()
-                                .coerceAtMost(todayEpoch)
-                            viewModel.onLastPeriodStartChange(picked)
-                        }
-                        showPeriodDatePicker = false
-                    },
-                ) {
-                    Text(text = stringResource(id = R.string.action_ok))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showPeriodDatePicker = false }) {
-                    Text(text = stringResource(id = R.string.action_cancel))
-                }
-            },
-        ) {
-            DatePicker(state = pickerState)
-        }
     }
 
 

@@ -25,6 +25,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mewori.app.core.util.LocalCalendarSystem
+import com.mewori.app.core.util.MeworiDateFormatter
 import com.mewori.app.domain.model.CalendarDay
 import com.mewori.app.ui.theme.MeworiThemeTokens
 
@@ -97,8 +99,10 @@ fun CalendarDayCell(
         val density = LocalDensity.current
         val fontScale = density.fontScale.coerceAtLeast(1f)
         val clampedScale = fontScale.coerceAtMost(1.35f)
+        val calendarSystem = LocalCalendarSystem.current
+        val dayNumber = MeworiDateFormatter.dayOfMonth(day.date, calendarSystem)
         Text(
-            text = day.date.dayOfMonth.toString(),
+            text = dayNumber.toString(),
             style = MaterialTheme.typography.bodyMedium.copy(
                 fontSize = (14f * clampedScale / fontScale).sp,
                 fontWeight = if (day.isToday || isSelected || day.isPeriodDay) FontWeight.Bold else FontWeight.Medium,

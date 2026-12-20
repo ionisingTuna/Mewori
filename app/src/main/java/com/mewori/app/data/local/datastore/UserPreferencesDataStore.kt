@@ -48,6 +48,9 @@ class UserPreferencesDataStore @Inject constructor(
             if (ThemePrefsCache.readSnoozeMinutes(appContext) != parsed.alarmSnoozeMinutes) {
                 ThemePrefsCache.saveSnoozeMinutes(appContext, parsed.alarmSnoozeMinutes)
             }
+            if (ThemePrefsCache.readCalendarSystem(appContext) != parsed.calendarSystem) {
+                ThemePrefsCache.saveCalendarSystem(appContext, parsed.calendarSystem)
+            }
             parsed
         }
 
@@ -67,6 +70,11 @@ class UserPreferencesDataStore @Inject constructor(
 
     suspend fun setWeekStartsOnMonday(startsOnMonday: Boolean) {
         dataStore.edit { prefs -> prefs[Keys.WEEK_STARTS_ON_MONDAY] = startsOnMonday }
+    }
+
+    suspend fun setCalendarSystem(calendarSystem: CalendarSystem) {
+        ThemePrefsCache.saveCalendarSystem(appContext, calendarSystem)
+        dataStore.edit { prefs -> prefs[Keys.CALENDAR_SYSTEM] = calendarSystem.name }
     }
 
     suspend fun setBatteryGuideDismissed(dismissed: Boolean) {
@@ -306,6 +314,7 @@ class UserPreferencesDataStore @Inject constructor(
             val DEFAULT_TEMPLATE_ID = stringPreferencesKey("default_template_id")
             val DEFAULT_FONT_ASSET_NAME = stringPreferencesKey("default_font_asset_name")
             val WEEK_STARTS_ON_MONDAY = booleanPreferencesKey("week_starts_on_monday")
+            val CALENDAR_SYSTEM = stringPreferencesKey("calendar_system")
             val BATTERY_GUIDE_DISMISSED = booleanPreferencesKey("battery_guide_dismissed")
             val PAGE_TURN_STYLE = stringPreferencesKey("page_turn_style")
             val PAGE_TURN_SOUND_ENABLED = booleanPreferencesKey("page_turn_sound_enabled")
@@ -360,6 +369,7 @@ class UserPreferencesDataStore @Inject constructor(
                     ?: DailyPageEntity.DEFAULT_TEMPLATE_ID,
                 defaultFontAssetName = prefs[Keys.DEFAULT_FONT_ASSET_NAME],
                 weekStartsOnMonday = prefs[Keys.WEEK_STARTS_ON_MONDAY] ?: true,
+                calendarSystem = CalendarSystem.fromName(prefs[Keys.CALENDAR_SYSTEM]),
                 batteryGuideDismissed = prefs[Keys.BATTERY_GUIDE_DISMISSED] ?: false,
                 pageTurnStyle = style,
                 pageTurnSoundEnabled = prefs[Keys.PAGE_TURN_SOUND_ENABLED] ?: true,

@@ -743,4 +743,9 @@
     <string name="diary_page_tab">Page %1$d</string>
     <string name="diary_extra_page_hint">Continue your thoughts on this page…</string>
     <string name="cd_delete_diary_page">Delete diary page</string>
+
+    <string name="settings_calendar_system_title">Calendar System</string>
+    <string name="settings_calendar_system_desc">Choose which calendar system is used for dates across Mewori.</string>
+    <string name="calendar_system_gregorian">Gregorian</string>
+    <string name="calendar_system_solar_hijri">Solar Hijri (Jalali)</string>
 </resources>

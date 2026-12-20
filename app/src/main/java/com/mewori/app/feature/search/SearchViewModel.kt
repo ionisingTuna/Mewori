@@ -6,6 +6,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mewori.app.R
 import com.mewori.app.core.util.AppLocaleManager
+import com.mewori.app.core.util.MeworiDateFormatter
+import com.mewori.app.core.util.SolarHijriDate
+import com.mewori.app.data.local.datastore.CalendarSystem
 import com.mewori.app.data.local.db.dao.DailyPageDao
 import com.mewori.app.data.local.db.dao.DiaryEntryDao
 import com.mewori.app.data.local.db.dao.ExtraPageDao
@@ -113,7 +116,9 @@ class SearchViewModel @Inject constructor(
         val dateTokensCache = HashMap<Long, String>()
         fun dateTokensFor(epochDay: Long): String = dateTokensCache.getOrPut(epochDay) {
             val d = LocalDate.ofEpochDay(epochDay)
-            "${d.format(shortDateFmt)} ${d.format(fullDateFmt)} ${d.format(dotDateFmt)} ${d.format(shortDotDateFmt)} $d"
+            val sh = SolarHijriDate.fromLocalDate(d)
+            val shFormatted = MeworiDateFormatter.formatFullDate(d, CalendarSystem.SOLAR_HIJRI, locale)
+            "${d.format(shortDateFmt)} ${d.format(fullDateFmt)} ${d.format(dotDateFmt)} ${d.format(shortDotDateFmt)} $d $shFormatted ${sh.year}/${sh.month}/${sh.day} ${sh.year}-${"%02d".format(sh.month)}-${"%02d".format(sh.day)}"
                 .lowercase(locale)
         }
 

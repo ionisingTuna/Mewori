@@ -3,6 +3,7 @@ package com.mewori.app.core.util
 import android.content.Context
 import com.mewori.app.data.local.datastore.AppColorTheme
 import com.mewori.app.data.local.datastore.AppIconVariant
+import com.mewori.app.data.local.datastore.CalendarSystem
 import com.mewori.app.data.local.datastore.PaperToneMode
 import com.mewori.app.data.local.datastore.ThemeMode
 import com.mewori.app.data.local.datastore.UserPreferences
@@ -31,6 +32,7 @@ object ThemePrefsCache {
     private const val KEY_SHOW_CORNER_CAT = "show_corner_cat"
     private const val KEY_CORNER_CAT_STICKER_ID = "corner_cat_sticker_id"
     private const val KEY_APP_ICON_SHOW_CAT = "app_icon_show_cat"
+    private const val KEY_CALENDAR_SYSTEM = "calendar_system"
 
     fun read(context: Context): CachedThemePrefs {
         val sp = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -133,6 +135,21 @@ object ThemePrefsCache {
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putInt(KEY_ALARM_SNOOZE_MINUTES, sanitized)
+            .apply()
+    }
+
+    fun readCalendarSystem(context: Context): CalendarSystem {
+        val raw = context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_CALENDAR_SYSTEM, null)
+        return CalendarSystem.fromName(raw)
+    }
+
+    fun saveCalendarSystem(context: Context, calendarSystem: CalendarSystem) {
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_CALENDAR_SYSTEM, calendarSystem.name)
             .apply()
     }
 

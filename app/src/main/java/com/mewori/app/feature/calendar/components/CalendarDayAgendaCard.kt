@@ -62,6 +62,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mewori.app.R
+import com.mewori.app.core.util.LocalCalendarSystem
+import com.mewori.app.core.util.MeworiDateFormatter
 import com.mewori.app.domain.model.DiaryEntry
 import com.mewori.app.domain.model.SpecialDay
 import com.mewori.app.domain.model.TaskItem
@@ -84,11 +86,13 @@ fun CalendarDayAgendaCard(
     modifier: Modifier = Modifier,
 ) {
     val colors = MeworiThemeTokens.colors
+    val calendarSystem = LocalCalendarSystem.current
     val currentLocale = androidx.compose.ui.text.intl.Locale.current.platformLocale
     val selectedDate = remember(selectedEpochDay) { LocalDate.ofEpochDay(selectedEpochDay) }
-    val dateHeader = remember(selectedDate, currentLocale) {
-        val formatter = DateTimeFormatter.ofPattern("d MMM yyyy • EEEE", currentLocale)
-        selectedDate.format(formatter)
+    val dateHeader = remember(selectedDate, currentLocale, calendarSystem) {
+        val dateText = MeworiDateFormatter.formatFullDate(selectedDate, calendarSystem, currentLocale)
+        val weekdayText = MeworiDateFormatter.formatWeekdayFull(selectedDate, currentLocale)
+        "$dateText • $weekdayText"
     }
     var showQuickAddDialog by rememberSaveable { mutableStateOf(false) }
     val isInitialAgendaLoad = agenda.epochDay == Long.MIN_VALUE

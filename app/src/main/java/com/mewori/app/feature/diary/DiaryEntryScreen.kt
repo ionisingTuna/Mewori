@@ -97,7 +97,9 @@ import com.mewori.app.core.media.VoiceNotePlayer
 import com.mewori.app.core.media.PageTurnSoundPlayer
 import com.mewori.app.core.media.VoiceNoteRecorder
 import com.mewori.app.core.util.AssetFontLoader
+import com.mewori.app.core.util.LocalCalendarSystem
 import com.mewori.app.core.util.LocalPhotoStorage
+import com.mewori.app.core.util.MeworiDateFormatter
 import com.mewori.app.data.local.datastore.DiaryPaperStyle
 import com.mewori.app.domain.model.DailyMood
 import com.mewori.app.domain.model.MediaAttachment
@@ -213,15 +215,16 @@ fun DiaryEntryScreen(
     }
 
     val currentLocale = androidx.compose.ui.text.intl.Locale.current.platformLocale
+    val calendarSystem = LocalCalendarSystem.current
     val voiceNoteDefaultTitleFormat = stringResource(id = R.string.voice_note_default_title, "%1\$s")
-    val dayNumberText = remember(uiState.date, currentLocale) {
-        String.format(currentLocale, "%02d", uiState.date.dayOfMonth)
+    val dayNumberText = remember(uiState.date, calendarSystem) {
+        MeworiDateFormatter.formatDayNumber(uiState.date, calendarSystem)
     }
-    val monthYearText = remember(uiState.date, currentLocale) {
-        uiState.date.format(DateTimeFormatter.ofPattern("MMMM yyyy", currentLocale))
+    val monthYearText = remember(uiState.date, currentLocale, calendarSystem) {
+        MeworiDateFormatter.formatMonthYear(uiState.date, calendarSystem, currentLocale)
     }
     val weekdayText = remember(uiState.date, currentLocale) {
-        uiState.date.format(DateTimeFormatter.ofPattern("EEEE", currentLocale))
+        MeworiDateFormatter.formatWeekdayFull(uiState.date, currentLocale)
     }
     val activeFontFamily = remember(uiState.defaultFontAssetName) {
         AssetFontLoader.resolveFontFamily(context, uiState.defaultFontAssetName)

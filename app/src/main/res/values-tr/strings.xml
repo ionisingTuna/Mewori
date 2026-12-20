@@ -743,4 +743,9 @@
     <string name="diary_page_tab">Sayfa %1$d</string>
     <string name="diary_extra_page_hint">Bu sayfada yazmaya devam et…</string>
     <string name="cd_delete_diary_page">Günlük sayfasını sil</string>
+
+    <string name="settings_calendar_system_title">Takvim Sistemi</string>
+    <string name="settings_calendar_system_desc">Mewori genelinde tarihlerin hangi takvim sistemiyle gösterileceğini seç.</string>
+    <string name="calendar_system_gregorian">Miladi (Gregorian)</string>
+    <string name="calendar_system_solar_hijri">Hicri Şemsi (Celali)</string>
 </resources>

@@ -35,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +46,8 @@ import androidx.lifecycle.lifecycleScope
 import com.mewori.app.core.alarm.AlarmScheduler
 import com.mewori.app.core.util.AutoBackupSyncManager
 import com.mewori.app.core.util.BackupManager
+import com.mewori.app.core.util.LocalCalendarSystem
+import com.mewori.app.core.util.MeworiDateFormatter
 import com.mewori.app.core.util.RemoteSyncBackupInfo
 import com.mewori.app.data.local.db.MeworiDatabase
 import kotlinx.coroutines.flow.first
@@ -212,6 +215,7 @@ class MainActivity : ComponentActivity() {
             showCornerCat = cachedTheme.showCornerCat,
             cornerCatStickerId = cachedTheme.cornerCatStickerId,
             appIconShowCat = cachedTheme.appIconShowCat,
+            calendarSystem = ThemePrefsCache.readCalendarSystem(this),
         )
         val systemDarkNow = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
@@ -294,6 +298,7 @@ class MainActivity : ComponentActivity() {
 
             val mainScope = rememberCoroutineScope()
 
+            CompositionLocalProvider(LocalCalendarSystem provides prefs.calendarSystem) {
             MeworiTheme(
                 darkTheme = darkTheme,
                 amoledBlack = amoledBlack,
@@ -325,10 +330,13 @@ class MainActivity : ComponentActivity() {
                 pendingAutoImportBackup?.let { remoteBackup ->
                     val dialogColors = MeworiThemeTokens.colors
                     val currentLocale = androidx.compose.ui.text.intl.Locale.current.platformLocale
-                    val formattedTime = remember(remoteBackup.lastModifiedMillis, currentLocale) {
-                        Instant.ofEpochMilli(remoteBackup.lastModifiedMillis)
-                            .atZone(ZoneId.systemDefault())
-                            .format(DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", currentLocale))
+                    val formattedTime = remember(remoteBackup.lastModifiedMillis, currentLocale, prefs.calendarSystem) {
+                        MeworiDateFormatter.formatDateTime(
+                            instant = Instant.ofEpochMilli(remoteBackup.lastModifiedMillis),
+                            zoneId = ZoneId.systemDefault(),
+                            calendarSystem = prefs.calendarSystem,
+                            locale = currentLocale,
+                        )
                     }
                     AlertDialog(
                         onDismissRequest = { pendingAutoImportBackup = null },
@@ -387,6 +395,7 @@ class MainActivity : ComponentActivity() {
                         },
                     )
                 }
+            }
             }
         }
     }

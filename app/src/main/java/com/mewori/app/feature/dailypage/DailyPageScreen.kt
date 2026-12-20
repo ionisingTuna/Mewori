@@ -92,7 +92,9 @@ import com.mewori.app.core.media.VoiceNoteRecorder
 import com.mewori.app.core.permission.AlarmPermissionDialog
 import com.mewori.app.core.permission.AlarmPermissionHelper
 import com.mewori.app.core.util.AssetFontLoader
+import com.mewori.app.core.util.LocalCalendarSystem
 import com.mewori.app.core.util.LocalPhotoStorage
+import com.mewori.app.core.util.MeworiDateFormatter
 import com.mewori.app.data.local.datastore.PageTurnStyle
 import com.mewori.app.domain.model.DailyPageInputMode
 import com.mewori.app.domain.model.ExtraPage
@@ -538,9 +540,9 @@ fun DailyPageScreen(
             )
         }
     }
-    val formattedDate = remember(uiState.date, currentLocale) {
-        val formatter = DateTimeFormatter.ofPattern("d MMM yyyy, EEE", currentLocale)
-        uiState.date.format(formatter)
+    val calendarSystem = LocalCalendarSystem.current
+    val formattedDate = remember(uiState.date, currentLocale, calendarSystem) {
+        MeworiDateFormatter.formatFullDateWithWeekday(uiState.date, calendarSystem, currentLocale)
     }
 
     val isDrawMode = uiState.drawingState.inputMode == DailyPageInputMode.DRAW

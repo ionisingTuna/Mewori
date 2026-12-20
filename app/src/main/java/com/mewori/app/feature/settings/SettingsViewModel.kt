@@ -15,6 +15,7 @@ import com.mewori.app.core.util.LocalStorageSummary
 import com.mewori.app.core.util.ThemePrefsCache
 import com.mewori.app.data.local.datastore.AppColorTheme
 import com.mewori.app.data.local.datastore.AppLanguage
+import com.mewori.app.data.local.datastore.CalendarSystem
 import com.mewori.app.data.local.datastore.PageTurnStyle
 import com.mewori.app.data.local.datastore.PaperToneMode
 import com.mewori.app.data.local.datastore.ThemeMode
@@ -275,6 +276,13 @@ class SettingsViewModel @Inject constructor(
     fun onWeekStartsOnMondayChange(startsOnMonday: Boolean) {
         viewModelScope.launch {
             userPreferencesDataStore.setWeekStartsOnMonday(startsOnMonday)
+        }
+    }
+
+    fun onCalendarSystemChange(calendarSystem: CalendarSystem) {
+        viewModelScope.launch {
+            userPreferencesDataStore.setCalendarSystem(calendarSystem)
+            MeworiWidgetProvider.requestUpdate(appContext)
         }
     }
 

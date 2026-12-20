@@ -66,6 +66,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mewori.app.R
 import com.mewori.app.core.media.VoiceNotePlayer
 import com.mewori.app.core.util.LocalBitmapCache
+import com.mewori.app.core.util.LocalCalendarSystem
+import com.mewori.app.core.util.MeworiDateFormatter
 import com.mewori.app.domain.model.MediaAttachment
 import com.mewori.app.domain.model.MediaType
 import com.mewori.app.domain.model.VoiceNoteItem
@@ -94,9 +96,7 @@ fun MediaGalleryScreen(
     val colors = MeworiThemeTokens.colors
     val haptic = LocalHapticFeedback.current
     val currentLocale = androidx.compose.ui.text.intl.Locale.current.platformLocale
-    val dateFormatter = remember(currentLocale) {
-        DateTimeFormatter.ofPattern("d MMM yyyy", currentLocale)
-    }
+    val calendarSystem = LocalCalendarSystem.current
 
     val voicePlayer = remember { VoiceNotePlayer() }
     var playingVoiceNoteId by remember { mutableStateOf<Long?>(null) }
@@ -254,7 +254,11 @@ fun MediaGalleryScreen(
                                     rowItems.forEach { media ->
                                         GalleryMediaCard(
                                             attachment = media,
-                                            dateLabel = LocalDate.ofEpochDay(media.epochDay).format(dateFormatter),
+                                            dateLabel = MeworiDateFormatter.formatFullDate(
+                                                LocalDate.ofEpochDay(media.epochDay),
+                                                calendarSystem,
+                                                currentLocale,
+                                            ),
                                             onTap = { viewingMedia = media },
                                             onDelete = { pendingDeleteMedia = media },
                                             onPeekStart = {
@@ -287,7 +291,11 @@ fun MediaGalleryScreen(
                             ) { voice ->
                                 GalleryVoiceCard(
                                     voice = voice,
-                                    dateLabel = LocalDate.ofEpochDay(voice.epochDay).format(dateFormatter),
+                                    dateLabel = MeworiDateFormatter.formatFullDate(
+                                        LocalDate.ofEpochDay(voice.epochDay),
+                                        calendarSystem,
+                                        currentLocale,
+                                    ),
                                     isPlaying = playingVoiceNoteId == voice.id,
                                     voicePlayer = voicePlayer,
                                     onTogglePlay = {

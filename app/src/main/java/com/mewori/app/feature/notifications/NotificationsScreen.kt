@@ -41,6 +41,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mewori.app.R
+import com.mewori.app.core.util.LocalCalendarSystem
+import com.mewori.app.core.util.MeworiDateFormatter
+import com.mewori.app.data.local.datastore.CalendarSystem
 import com.mewori.app.domain.model.AlarmHistoryItem
 import com.mewori.app.domain.model.AlarmHistoryStatus
 import com.mewori.app.ui.components.ConfirmDeleteDialog
@@ -117,9 +120,7 @@ fun NotificationsScreen(
             }
         } else {
             val currentLocale = androidx.compose.ui.text.intl.Locale.current.platformLocale
-            val timestampFormatter = remember(currentLocale) {
-                DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", currentLocale)
-            }
+            val calendarSystem = LocalCalendarSystem.current
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -133,7 +134,8 @@ fun NotificationsScreen(
                 ) { entry ->
                     NotificationHistoryCard(
                         item = entry,
-                        timestampFormatter = timestampFormatter,
+                        calendarSystem = calendarSystem,
+                        locale = currentLocale,
                         onOpenDay = { onOpenDayClick(entry.epochDay) },
                         onDelete = { pendingDeleteId = entry.id },
                     )
@@ -169,15 +171,19 @@ fun NotificationsScreen(
 @Composable
 private fun NotificationHistoryCard(
     item: AlarmHistoryItem,
-    timestampFormatter: DateTimeFormatter,
+    calendarSystem: CalendarSystem,
+    locale: java.util.Locale,
     onOpenDay: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val colors = MeworiThemeTokens.colors
-    val formattedTimestamp = remember(item.triggeredAtMillis, timestampFormatter) {
-        Instant.ofEpochMilli(item.triggeredAtMillis)
-            .atZone(ZoneId.systemDefault())
-            .format(timestampFormatter)
+    val formattedTimestamp = remember(item.triggeredAtMillis, calendarSystem, locale) {
+        MeworiDateFormatter.formatDateTime(
+            instant = Instant.ofEpochMilli(item.triggeredAtMillis),
+            zoneId = ZoneId.systemDefault(),
+            calendarSystem = calendarSystem,
+            locale = locale,
+        )
     }
 
     val (statusTextRes, badgeBackground, badgeTextColor) = when (item.status) {

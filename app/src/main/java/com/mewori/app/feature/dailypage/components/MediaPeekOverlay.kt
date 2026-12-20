@@ -63,6 +63,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.mewori.app.R
 import com.mewori.app.core.media.VoiceNotePlayer
 import com.mewori.app.core.util.LocalBitmapCache
+import com.mewori.app.core.util.LocalCalendarSystem
+import com.mewori.app.core.util.MeworiDateFormatter
 import com.mewori.app.domain.model.MediaAttachment
 import com.mewori.app.domain.model.MediaType
 import com.mewori.app.domain.model.VoiceNoteItem
@@ -159,9 +161,7 @@ fun MediaPeekOverlay(
 ) {
     val colors = MeworiThemeTokens.colors
     val currentLocale = androidx.compose.ui.text.intl.Locale.current.platformLocale
-    val dateFormatter = remember(currentLocale) {
-        DateTimeFormatter.ofPattern("d MMM yyyy, EEE", currentLocale)
-    }
+    val calendarSystem = LocalCalendarSystem.current
 
     AnimatedVisibility(
         visible = item != null,
@@ -180,8 +180,12 @@ fun MediaPeekOverlay(
             when (active) {
                 is PeekPreviewItem.Media -> {
                     val media = active.attachment
-                    val dateText = remember(media.epochDay, currentLocale) {
-                        LocalDate.ofEpochDay(media.epochDay).format(dateFormatter)
+                    val dateText = remember(media.epochDay, currentLocale, calendarSystem) {
+                        MeworiDateFormatter.formatFullDateWithWeekday(
+                            LocalDate.ofEpochDay(media.epochDay),
+                            calendarSystem,
+                            currentLocale,
+                        )
                     }
                     Surface(
                         shape = RoundedCornerShape(22.dp),

@@ -294,7 +294,8 @@ fun CalendarScreen(
                     AnimatedContent(
                         targetState = uiState.displayedMonth,
                         transitionSpec = {
-                            val forward = targetState.isAfter(initialState)
+                            val forward = targetState.year > initialState.year ||
+                                (targetState.year == initialState.year && targetState.month > initialState.month)
                             if (forward) {
                                 (slideInHorizontally { it / 4 } + fadeIn()) togetherWith
                                     (slideOutHorizontally { -it / 4 } + fadeOut())

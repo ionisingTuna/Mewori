@@ -188,6 +188,18 @@ enum class AppIconVariant(
     }
 }
 
+enum class CalendarSystem {
+    GREGORIAN,
+    SOLAR_HIJRI;
+
+    companion object {
+        fun fromName(raw: String?): CalendarSystem {
+            if (raw.isNullOrBlank()) return GREGORIAN
+            return entries.firstOrNull { it.name == raw } ?: GREGORIAN
+        }
+    }
+}
+
 enum class AppLanguage(val tag: String?) {
     SYSTEM(null),
     TURKISH("tr"),
@@ -207,6 +219,7 @@ data class UserPreferences(
     val defaultTemplateId: String = DailyPageEntity.DEFAULT_TEMPLATE_ID,
     val defaultFontAssetName: String? = null,
     val weekStartsOnMonday: Boolean = true,
+    val calendarSystem: CalendarSystem = CalendarSystem.GREGORIAN,
     val batteryGuideDismissed: Boolean = false,
     val pageTurnStyle: PageTurnStyle = PageTurnStyle.HORIZONTAL_FLIP,
     val pageTurnSoundEnabled: Boolean = true,

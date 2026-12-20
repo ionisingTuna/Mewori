@@ -105,7 +105,9 @@ import com.mewori.app.core.permission.AlarmPermissionDialog
 import com.mewori.app.core.permission.AlarmPermissionHelper
 import com.mewori.app.core.util.CyclePhase
 import com.mewori.app.core.util.CycleStatus
+import com.mewori.app.core.util.LocalCalendarSystem
 import com.mewori.app.core.util.LocalPhotoStorage
+import com.mewori.app.core.util.MeworiDateFormatter
 import com.mewori.app.domain.model.CycleLog
 import com.mewori.app.domain.model.PlanItemType
 import com.mewori.app.domain.model.SpecialDayRepeat
@@ -116,6 +118,7 @@ import com.mewori.app.feature.dailypage.components.repeatDisplayLabel
 import com.mewori.app.feature.dailypage.components.specialDayRepeatDisplayLabel
 import com.mewori.app.ui.components.ConfirmDeleteDialog
 import com.mewori.app.ui.components.ConfirmDiscardDraftDialog
+import com.mewori.app.ui.components.MeworiDatePickerDialog
 import com.mewori.app.ui.components.RepeatingTaskDeleteDialog
 import com.mewori.app.ui.theme.MeworiThemeTokens
 import kotlinx.coroutines.launch
@@ -197,11 +200,20 @@ fun UpcomingEventsScreen(
     }
 
     val currentLocale = androidx.compose.ui.text.intl.Locale.current.platformLocale
-    val dateFormatter = remember(currentLocale) {
-        DateTimeFormatter.ofPattern("d MMM yyyy, EEE", currentLocale)
+    val calendarSystem = LocalCalendarSystem.current
+    val formatFullDateWithDay: (Long) -> String = { dayEpoch ->
+        MeworiDateFormatter.formatFullDateWithWeekday(
+            LocalDate.ofEpochDay(dayEpoch),
+            calendarSystem,
+            currentLocale,
+        )
     }
-    val shortDateFormatter = remember(currentLocale) {
-        DateTimeFormatter.ofPattern("d MMM", currentLocale)
+    val formatShortDate: (Long) -> String = { dayEpoch ->
+        MeworiDateFormatter.formatShortDayMonth(
+            LocalDate.ofEpochDay(dayEpoch),
+            calendarSystem,
+            currentLocale,
+        )
     }
 
     Scaffold(
@@ -265,8 +277,8 @@ fun UpcomingEventsScreen(
                         cycleLogs = uiState.cycleLogs,
                         cycleIntervalsByLogId = uiState.cycleIntervalsByLogId,
                         averageCycleLengthDays = uiState.averageCycleLengthDays,
-                        dateFormatter = dateFormatter,
-                        shortDateFormatter = shortDateFormatter,
+                        dateFormatter = formatFullDateWithDay,
+                        shortDateFormatter = formatShortDate,
                         onLogToday = { viewModel.onSetLastPeriodStart(uiState.today.toEpochDay()) },
                         onPickDate = { showPeriodDatePicker = true },
                         onCycleLengthChange = viewModel::onSetCycleLength,
@@ -354,7 +366,7 @@ fun UpcomingEventsScreen(
                                     daysLeft,
                                 )
                             }
-                            val nextDateLabel = LocalDate.ofEpochDay(item.sortEpochDay).format(dateFormatter)
+                            val nextDateLabel = formatFullDateWithDay(item.sortEpochDay)
                             val repeatDisplay = repeatDisplayLabel(task.repeatRule, task.selectedWeekdays)
                             val typeLabel = if (task.itemType == PlanItemType.REMINDER) {
                                 stringResource(id = R.string.plan_type_reminder)
@@ -482,9 +494,9 @@ fun UpcomingEventsScreen(
                                 )
                             }
                             val nextDateLabel = if (event.isMultiDay) {
-                                "${event.baseDate.format(dateFormatter)} – ${event.effectiveEndDate.format(dateFormatter)}"
+                                "${formatFullDateWithDay(event.epochDay)} – ${formatFullDateWithDay(event.effectiveEndEpochDay)}"
                             } else {
-                                LocalDate.ofEpochDay(item.sortEpochDay).format(dateFormatter)
+                                formatFullDateWithDay(item.sortEpochDay)
                             }
                             val repeatDisplay = specialDayRepeatDisplayLabel(event)
                             val repeatText = if (repeatDisplay.isNotEmpty()) {
@@ -577,9 +589,9 @@ fun UpcomingEventsScreen(
                                     rawDaysLeft,
                                 )
                             }
-                            val startLabel = LocalDate.ofEpochDay(window.startEpochDay).format(dateFormatter)
+                            val startLabel = formatFullDateWithDay(window.startEpochDay)
                             val subtitleText = if (isOngoing) {
-                                "$startLabel – ${LocalDate.ofEpochDay(window.endEpochDay).format(dateFormatter)}"
+                                "$startLabel – ${formatFullDateWithDay(window.endEpochDay)}"
                             } else {
                                 startLabel
                             }
@@ -636,50 +648,23 @@ fun UpcomingEventsScreen(
     }
 
     if (showPeriodDatePicker) {
-        val today = uiState.today
-        val todayEpoch = today.toEpochDay()
-        val todayUtcMillis = today.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-        val initialMillis = (uiState.lastPeriodStartEpochDay ?: todayEpoch).coerceAtMost(todayEpoch) * 86_400_000L
-        val pickerState = rememberDatePickerState(
-            initialSelectedDateMillis = initialMillis,
-            selectableDates = object : SelectableDates {
-                override fun isSelectableDate(utcTimeMillis: Long): Boolean = utcTimeMillis <= todayUtcMillis
-                override fun isSelectableYear(year: Int): Boolean = year <= today.year
+        val todayEpoch = uiState.today.toEpochDay()
+        val initialEpoch = (uiState.lastPeriodStartEpochDay ?: todayEpoch).coerceAtMost(todayEpoch)
+        MeworiDatePickerDialog(
+            initialEpochDay = initialEpoch,
+            maxEpochDay = todayEpoch,
+            onConfirm = { picked ->
+                viewModel.onSetLastPeriodStart(picked.coerceAtMost(todayEpoch))
+                showPeriodDatePicker = false
             },
+            onDismiss = { showPeriodDatePicker = false },
         )
-        DatePickerDialog(
-            onDismissRequest = { showPeriodDatePicker = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        pickerState.selectedDateMillis?.let { millis ->
-                            val picked = Instant.ofEpochMilli(millis)
-                                .atZone(ZoneOffset.UTC)
-                                .toLocalDate()
-                                .toEpochDay()
-                                .coerceAtMost(todayEpoch)
-                            viewModel.onSetLastPeriodStart(picked)
-                        }
-                        showPeriodDatePicker = false
-                    },
-                ) {
-                    Text(text = stringResource(id = R.string.action_ok))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showPeriodDatePicker = false }) {
-                    Text(text = stringResource(id = R.string.action_cancel))
-                }
-            },
-        ) {
-            DatePicker(state = pickerState)
-        }
     }
 
     PlannedEventEditorDialog(
         state = uiState.editorState,
         epochDay = uiState.editorEpochDay,
-        dateFormatter = dateFormatter,
+        formatDate = formatFullDateWithDay,
         onEpochDayChange = viewModel::onEditorEpochDayChange,
         onEndEpochDayChange = viewModel::onEditorEndEpochDayChange,
         onKindChange = { kind ->
@@ -812,8 +797,8 @@ private fun CycleTrackerCard(
     cycleLogs: List<CycleLog>,
     cycleIntervalsByLogId: Map<Long, Int>,
     averageCycleLengthDays: Int?,
-    dateFormatter: DateTimeFormatter,
-    shortDateFormatter: DateTimeFormatter,
+    dateFormatter: (Long) -> String,
+    shortDateFormatter: (Long) -> String,
     onLogToday: () -> Unit,
     onPickDate: () -> Unit,
     onCycleLengthChange: (Int) -> Unit,
@@ -824,9 +809,8 @@ private fun CycleTrackerCard(
     val colors = MeworiThemeTokens.colors
     var editingLog by remember { mutableStateOf<CycleLog?>(null) }
     var editingDuration by remember { mutableStateOf(5) }
-    val lastDateLabel = lastPeriodStartEpochDay?.let {
-        LocalDate.ofEpochDay(it).format(dateFormatter)
-    } ?: stringResource(id = R.string.cycle_not_set)
+    val lastDateLabel = lastPeriodStartEpochDay?.let(dateFormatter)
+        ?: stringResource(id = R.string.cycle_not_set)
 
     Surface(
         shape = MaterialTheme.shapes.large,
@@ -939,8 +923,7 @@ private fun CycleTrackerCard(
                                 .clip(RoundedCornerShape(6.dp)),
                         )
 
-                        val ovulationLabel = LocalDate.ofEpochDay(cycleStatus.estimatedOvulationEpochDay)
-                            .format(shortDateFormatter)
+                        val ovulationLabel = shortDateFormatter(cycleStatus.estimatedOvulationEpochDay)
                         Text(
                             text = stringResource(id = R.string.cycle_ovulation_estimate, ovulationLabel),
                             style = MaterialTheme.typography.bodySmall,
@@ -1084,7 +1067,7 @@ private fun CycleTrackerCard(
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     cycleLogs.take(6).forEach { log ->
-                        val startLabel = LocalDate.ofEpochDay(log.startEpochDay).format(dateFormatter)
+                        val startLabel = dateFormatter(log.startEpochDay)
                         val durationText = pluralStringResource(
                             R.plurals.cycle_log_duration_days,
                             log.durationDays,
@@ -1166,7 +1149,7 @@ private fun CycleTrackerCard(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = LocalDate.ofEpochDay(targetLog.startEpochDay).format(dateFormatter),
+                        text = dateFormatter(targetLog.startEpochDay),
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.inkSecondary,
                     )
@@ -1238,7 +1221,7 @@ private fun CycleTrackerCard(
 private fun PlannedEventEditorDialog(
     state: UnifiedPlannedEditorState,
     epochDay: Long,
-    dateFormatter: DateTimeFormatter,
+    formatDate: (Long) -> String,
     onEpochDayChange: (Long) -> Unit,
     onEndEpochDayChange: (Long?) -> Unit,
     onKindChange: (PlannedEditorKind) -> Unit,
@@ -1377,7 +1360,7 @@ private fun PlannedEventEditorDialog(
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
-                            text = LocalDate.ofEpochDay(epochDay).format(dateFormatter),
+                            text = formatDate(epochDay),
                             color = colors.inkPrimary,
                             modifier = Modifier.padding(start = 8.dp),
                         )
@@ -1401,9 +1384,8 @@ private fun PlannedEventEditorDialog(
                                     tint = colors.sakuraDeep,
                                     modifier = Modifier.size(16.dp),
                                 )
-                                val endText = state.endEpochDay?.takeIf { it > epochDay }?.let {
-                                    LocalDate.ofEpochDay(it).format(dateFormatter)
-                                } ?: stringResource(id = R.string.special_day_end_date_label)
+                                val endText = state.endEpochDay?.takeIf { it > epochDay }?.let(formatDate)
+                                    ?: stringResource(id = R.string.special_day_end_date_label)
                                 Text(
                                     text = endText,
                                     style = MaterialTheme.typography.labelMedium,
@@ -1756,70 +1738,27 @@ private fun PlannedEventEditorDialog(
     }
 
     if (showDatePicker) {
-        val pickerState = rememberDatePickerState(initialSelectedDateMillis = epochDay * 86_400_000L)
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        pickerState.selectedDateMillis?.let { millis ->
-                            val picked = Instant.ofEpochMilli(millis)
-                                .atZone(ZoneOffset.UTC)
-                                .toLocalDate()
-                                .toEpochDay()
-                            onEpochDayChange(picked)
-                        }
-                        showDatePicker = false
-                    },
-                ) {
-                    Text(text = stringResource(id = R.string.action_ok))
-                }
+        MeworiDatePickerDialog(
+            initialEpochDay = epochDay,
+            onConfirm = { picked ->
+                onEpochDayChange(picked)
+                showDatePicker = false
             },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) {
-                    Text(text = stringResource(id = R.string.action_cancel))
-                }
-            },
-        ) {
-            DatePicker(state = pickerState)
-        }
+            onDismiss = { showDatePicker = false },
+        )
     }
 
     if (showEndDatePicker) {
-        val minEndMillis = epochDay * 86_400_000L
-        val initialMillis = (state.endEpochDay?.coerceAtLeast(epochDay) ?: epochDay) * 86_400_000L
-        val pickerState = rememberDatePickerState(
-            initialSelectedDateMillis = initialMillis,
-            selectableDates = object : SelectableDates {
-                override fun isSelectableDate(utcTimeMillis: Long): Boolean = utcTimeMillis >= minEndMillis
+        val initialEpoch = state.endEpochDay?.coerceAtLeast(epochDay) ?: epochDay
+        MeworiDatePickerDialog(
+            initialEpochDay = initialEpoch,
+            minEpochDay = epochDay,
+            onConfirm = { picked ->
+                onEndEpochDayChange(if (picked > epochDay) picked else null)
+                showEndDatePicker = false
             },
+            onDismiss = { showEndDatePicker = false },
         )
-        DatePickerDialog(
-            onDismissRequest = { showEndDatePicker = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        pickerState.selectedDateMillis?.let { millis ->
-                            val picked = Instant.ofEpochMilli(millis)
-                                .atZone(ZoneOffset.UTC)
-                                .toLocalDate()
-                                .toEpochDay()
-                            onEndEpochDayChange(if (picked > epochDay) picked else null)
-                        }
-                        showEndDatePicker = false
-                    },
-                ) {
-                    Text(text = stringResource(id = R.string.action_ok))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showEndDatePicker = false }) {
-                    Text(text = stringResource(id = R.string.action_cancel))
-                }
-            },
-        ) {
-            DatePicker(state = pickerState)
-        }
     }
 
     if (showTimePicker) {

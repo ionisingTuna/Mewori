@@ -23,14 +23,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mewori.app.R
+import com.mewori.app.core.util.CalendarMonthKey
+import com.mewori.app.core.util.MeworiDateFormatter
 import com.mewori.app.ui.theme.MeworiThemeTokens
-import java.time.YearMonth
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 @Composable
 fun CalendarMonthHeader(
-    displayedMonth: YearMonth,
+    displayedMonth: CalendarMonthKey,
     showJumpToToday: Boolean,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
@@ -40,10 +39,7 @@ fun CalendarMonthHeader(
     val colors = MeworiThemeTokens.colors
     val currentLocale = androidx.compose.ui.text.intl.Locale.current.platformLocale
     val monthTitle = remember(displayedMonth, currentLocale) {
-        val formatter = DateTimeFormatter.ofPattern("MMMM yyyy", currentLocale)
-        displayedMonth.format(formatter).replaceFirstChar { ch ->
-            if (ch.isLowerCase()) ch.titlecase(currentLocale) else ch.toString()
-        }
+        MeworiDateFormatter.formatMonthYear(displayedMonth, currentLocale)
     }
 
     Row(

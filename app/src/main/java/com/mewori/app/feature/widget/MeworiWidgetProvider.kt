@@ -8,6 +8,8 @@ import android.view.View
 import android.widget.RemoteViews
 import com.mewori.app.R
 import com.mewori.app.core.util.AppLocaleManager
+import com.mewori.app.core.util.MeworiDateFormatter
+import com.mewori.app.core.util.ThemePrefsCache
 import com.mewori.app.data.repository.TaskRepositoryImpl.Companion.toDomain
 import com.mewori.app.domain.model.DailyMood
 import com.mewori.app.domain.model.SpecialDay
@@ -87,7 +89,8 @@ open class MeworiWidgetProvider : AppWidgetProvider() {
             val today = LocalDate.now()
             val epochDay = today.toEpochDay()
             val locale = AppLocaleManager.resolveWidgetLocale(localizedContext)
-            val dateText = today.format(DateTimeFormatter.ofPattern("d MMM, EEE", locale))
+            val calendarSystem = ThemePrefsCache.readCalendarSystem(appContext)
+            val dateText = MeworiDateFormatter.formatShortDayMonthWeekday(today, calendarSystem, locale)
 
             return try {
                 val db = MeworiWidgetRouter.entryPoint(appContext).database()

@@ -5,9 +5,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mewori.app.core.alarm.AlarmScheduler
 import com.mewori.app.core.util.CalendarGridBuilder
+import com.mewori.app.core.util.CalendarMonthKey
 import com.mewori.app.core.util.CycleCalculator
 import com.mewori.app.core.util.CyclePeriodWindow
 import com.mewori.app.core.util.CycleStatus
+import com.mewori.app.core.util.ThemePrefsCache
+import com.mewori.app.data.local.datastore.CalendarSystem
 import com.mewori.app.data.local.datastore.UserPreferences
 import com.mewori.app.data.local.datastore.UserPreferencesDataStore
 import com.mewori.app.domain.model.CalendarDay
@@ -71,7 +74,8 @@ data class SelectedDayAgenda(
 }
 
 data class CalendarUiState(
-    val displayedMonth: YearMonth = YearMonth.now(),
+    val displayedMonth: CalendarMonthKey = CalendarMonthKey.fromDate(LocalDate.now(), CalendarSystem.GREGORIAN),
+    val calendarSystem: CalendarSystem = CalendarSystem.GREGORIAN,
     val today: LocalDate = LocalDate.now(),
     val selectedEpochDay: Long = LocalDate.now().toEpochDay(),
     val selectedDayAgenda: SelectedDayAgenda = SelectedDayAgenda(epochDay = Long.MIN_VALUE),
@@ -89,11 +93,11 @@ data class CalendarUiState(
     val unreadNotificationCount: Int = 0,
 ) {
     val isCurrentMonthDisplayed: Boolean
-        get() = displayedMonth == YearMonth.from(today)
+        get() = displayedMonth == CalendarMonthKey.fromDate(today, calendarSystem)
 }
 
 private data class CalendarCycleInputs(
-    val month: YearMonth,
+    val month: CalendarMonthKey,
     val today: LocalDate,
     val prefs: UserPreferences,
     val cycleLogs: List<CycleLog>,
@@ -114,7 +118,11 @@ class CalendarViewModel @Inject constructor(
     private val userPreferencesDataStore: UserPreferencesDataStore,
 ) : ViewModel() {
 
-    private val displayedMonthFlow = MutableStateFlow(YearMonth.now())
+    private val initialCalendarSystem = ThemePrefsCache.readCalendarSystem(appContext)
+    private val displayedMonthFlow = MutableStateFlow(
+        CalendarMonthKey.fromDate(LocalDate.now(), initialCalendarSystem),
+    )
+    private val activeCalendarSystemFlow = MutableStateFlow(initialCalendarSystem)
     private val todayFlow = MutableStateFlow(LocalDate.now())
     private val selectedEpochDayFlow = MutableStateFlow(LocalDate.now().toEpochDay())
 
@@ -143,10 +151,19 @@ class CalendarViewModel @Inject constructor(
         userPreferencesDataStore.preferencesFlow,
         cycleLogRepository.observeAllLogs(),
     ) { month, today, prefs, cycleLogs ->
-        CalendarCycleInputs(month, today, prefs, cycleLogs)
+        activeCalendarSystemFlow.value = prefs.calendarSystem
+        val effectiveMonth = if (month.calendarSystem == prefs.calendarSystem) {
+            month
+        } else {
+            val anchorDate = LocalDate.ofEpochDay(selectedEpochDayFlow.value)
+            CalendarMonthKey.fromDate(anchorDate, prefs.calendarSystem).also { mapped ->
+                displayedMonthFlow.value = mapped
+            }
+        }
+        CalendarCycleInputs(effectiveMonth, today, prefs, cycleLogs)
     }.flatMapLatest { (month, today, prefs, cycleLogs) ->
         val (gridStart, gridEnd) = CalendarGridBuilder.gridDateRange(
-            yearMonth = month,
+            monthKey = month,
             weekStartsOnMonday = prefs.weekStartsOnMonday,
         )
         val effectiveLastStart = CycleCalculator.effectiveLastStartEpochDay(
@@ -243,7 +260,7 @@ class CalendarViewModel @Inject constructor(
             upcomingAndUnreadFlow,
         ) { (activeDays, moodMap, specialDays), (upcomingSpecialDays, upcomingTasks, unreadCount) ->
             val monthDays = CalendarGridBuilder.buildMonthDays(
-                yearMonth = month,
+                monthKey = month,
                 today = today,
                 activeEpochDays = activeDays,
                 specialEpochDays = specialDays,
@@ -260,6 +277,7 @@ class CalendarViewModel @Inject constructor(
 
             CalendarUiState(
                 displayedMonth = month,
+                calendarSystem = prefs.calendarSystem,
                 today = today,
                 weekStartsOnMonday = prefs.weekStartsOnMonday,
                 pageTurnSoundEnabled = prefs.pageTurnSoundEnabled,
@@ -294,8 +312,10 @@ class CalendarViewModel @Inject constructor(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = CalendarUiState(
+            displayedMonth = CalendarMonthKey.fromDate(LocalDate.now(), initialCalendarSystem),
+            calendarSystem = initialCalendarSystem,
             days = CalendarGridBuilder.buildMonthDays(
-                yearMonth = YearMonth.now(),
+                monthKey = CalendarMonthKey.fromDate(LocalDate.now(), initialCalendarSystem),
                 today = LocalDate.now(),
                 activeEpochDays = emptySet(),
                 weekStartsOnMonday = true,
@@ -323,10 +343,11 @@ class CalendarViewModel @Inject constructor(
         val previousTodayEpoch = previousToday.toEpochDay()
         val now = LocalDate.now()
         todayFlow.value = now
+        val system = activeCalendarSystemFlow.value
         if (selectedEpochDayFlow.value == previousTodayEpoch && now.toEpochDay() != previousTodayEpoch) {
             selectedEpochDayFlow.value = now.toEpochDay()
-            if (displayedMonthFlow.value == YearMonth.from(previousToday)) {
-                displayedMonthFlow.value = YearMonth.from(now)
+            if (displayedMonthFlow.value == CalendarMonthKey.fromDate(previousToday, system)) {
+                displayedMonthFlow.value = CalendarMonthKey.fromDate(now, system)
             }
         }
     }
@@ -334,13 +355,16 @@ class CalendarViewModel @Inject constructor(
     fun onJumpToToday() {
         val now = LocalDate.now()
         todayFlow.value = now
-        displayedMonthFlow.value = YearMonth.from(now)
+        displayedMonthFlow.value = CalendarMonthKey.fromDate(now, activeCalendarSystemFlow.value)
         selectedEpochDayFlow.value = now.toEpochDay()
     }
 
     fun onSelectDay(epochDay: Long) {
         selectedEpochDayFlow.value = epochDay
-        val targetMonth = YearMonth.from(LocalDate.ofEpochDay(epochDay))
+        val targetMonth = CalendarMonthKey.fromDate(
+            LocalDate.ofEpochDay(epochDay),
+            activeCalendarSystemFlow.value,
+        )
         if (targetMonth != displayedMonthFlow.value) {
             displayedMonthFlow.value = targetMonth
         }
