@@ -8,14 +8,32 @@ import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Stop
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import com.mewori.app.core.alarm.AlarmSoundPickerHelper
+import com.mewori.app.core.alarm.AlarmSoundPreviewPlayer
+import com.mewori.app.core.util.LocalPhotoStorage
+import com.mewori.app.domain.model.StickerCatalog
+import com.mewori.app.domain.model.StickerPackId
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -166,6 +184,53 @@ fun SettingsScreen(
     ) { uri ->
         if (uri != null) {
             viewModel.onSelectBackupForImport(uri)
+        }
+    }
+
+    val coroutineScope = rememberCoroutineScope()
+    val alarmPreviewPlayer = remember(context) { AlarmSoundPreviewPlayer(context) }
+    var isDefaultAlarmPreviewPlaying by remember { mutableStateOf(false) }
+
+    val defaultRingtoneLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val uri = AlarmSoundPickerHelper.extractRingtoneUri(result.data)
+            if (uri != null) {
+                val title = AlarmSoundPickerHelper.resolveSoundTitle(context, uri)
+                viewModel.onDefaultAlarmSoundSelected(uri.toString(), title)
+            }
+        }
+    }
+
+    val defaultDeviceAudioLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val uri = result.data?.data
+            if (uri != null) {
+                AlarmSoundPickerHelper.takePersistableReadPermission(context, uri)
+                val title = AlarmSoundPickerHelper.resolveSoundTitle(context, uri)
+                coroutineScope.launch {
+                    val importedPath = LocalPhotoStorage.importAlarmSound(context, uri)
+                    val soundSource = importedPath ?: uri.toString()
+                    viewModel.onDefaultAlarmSoundSelected(soundSource, title)
+                }
+            }
+        }
+    }
+
+    DisposableEffect(alarmPreviewPlayer) {
+        onDispose {
+            alarmPreviewPlayer.stop()
+            isDefaultAlarmPreviewPlaying = false
+        }
+    }
+
+    LaunchedEffect(prefs.defaultAlarmSoundUri) {
+        if (isDefaultAlarmPreviewPlaying) {
+            alarmPreviewPlayer.stop()
+            isDefaultAlarmPreviewPlaying = false
         }
     }
 
@@ -443,6 +508,54 @@ fun SettingsScreen(
                     checked = prefs.showCornerCat,
                     onCheckedChange = viewModel::onShowCornerCatChange,
                 )
+
+                if (prefs.showCornerCat) {
+                    val catStickers = remember {
+                        StickerCatalog.allStickers.filter { it.packId == StickerPackId.MEWORI_CATS }
+                    }
+                    val isDarkTheme = MeworiThemeTokens.isDarkTheme
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = stringResource(id = R.string.settings_corner_cat_style_title),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.inkPrimary,
+                        )
+                        Text(
+                            text = stringResource(id = R.string.settings_corner_cat_style_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.inkSecondary,
+                        )
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(vertical = 2.dp),
+                        ) {
+                            items(catStickers, key = { it.id }) { catSticker ->
+                                val selected = prefs.cornerCatStickerId == catSticker.id
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (selected) colors.sakuraSoft.copy(alpha = 0.55f) else colors.paperElevated,
+                                    border = BorderStroke(
+                                        width = if (selected) 2.dp else 1.dp,
+                                        color = if (selected) colors.sakuraDeep else colors.paperLine,
+                                    ),
+                                    modifier = Modifier
+                                        .size(62.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable { viewModel.onCornerCatStickerChange(catSticker.id) },
+                                ) {
+                                    Image(
+                                        painter = painterResource(id = catSticker.resolveDrawableRes(isDarkTheme)),
+                                        contentDescription = stringResource(id = catSticker.labelRes),
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(6.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
 
                 HorizontalDivider(color = colors.paperLine)
 
@@ -904,6 +1017,137 @@ fun SettingsScreen(
                                 selectedLabelColor = colors.sakuraDeep,
                             ),
                         )
+                    }
+                }
+
+                HorizontalDivider(color = colors.paperLine)
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = stringResource(id = R.string.settings_default_alarm_sound_title),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = colors.inkPrimary,
+                    )
+                    Text(
+                        text = stringResource(id = R.string.settings_default_alarm_sound_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.inkSecondary,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = prefs.defaultAlarmSoundTitle
+                                ?: stringResource(id = R.string.task_editor_sound_default),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.inkPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(
+                            onClick = {
+                                if (isDefaultAlarmPreviewPlaying) {
+                                    alarmPreviewPlayer.stop()
+                                    isDefaultAlarmPreviewPlaying = false
+                                } else {
+                                    isDefaultAlarmPreviewPlaying = alarmPreviewPlayer.play(prefs.defaultAlarmSoundUri) {
+                                        isDefaultAlarmPreviewPlaying = false
+                                    }
+                                }
+                            },
+                        ) {
+                            Icon(
+                                imageVector = if (isDefaultAlarmPreviewPlaying) {
+                                    Icons.Outlined.Stop
+                                } else {
+                                    Icons.Outlined.PlayArrow
+                                },
+                                contentDescription = stringResource(
+                                    id = if (isDefaultAlarmPreviewPlaying) {
+                                        R.string.cd_stop_preview_alarm_sound
+                                    } else {
+                                        R.string.cd_preview_alarm_sound
+                                    },
+                                ),
+                                tint = colors.sakuraDeep,
+                            )
+                        }
+                        if (prefs.defaultAlarmSoundUri != null) {
+                            TextButton(
+                                onClick = { viewModel.onDefaultAlarmSoundSelected(null, null) },
+                            ) {
+                                Text(
+                                    text = stringResource(id = R.string.task_editor_sound_reset),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.inkMuted,
+                                )
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                if (isDefaultAlarmPreviewPlaying) {
+                                    alarmPreviewPlayer.stop()
+                                    isDefaultAlarmPreviewPlaying = false
+                                }
+                                defaultRingtoneLauncher.launch(
+                                    AlarmSoundPickerHelper.buildRingtonePickerIntent(
+                                        context = context,
+                                        currentUriString = prefs.defaultAlarmSoundUri,
+                                    ),
+                                )
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = MaterialTheme.shapes.small,
+                            border = BorderStroke(1.dp, colors.paperLine),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.MusicNote,
+                                contentDescription = null,
+                                tint = colors.sakuraDeep,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(id = R.string.task_editor_pick_ringtone),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.inkPrimary,
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                if (isDefaultAlarmPreviewPlaying) {
+                                    alarmPreviewPlayer.stop()
+                                    isDefaultAlarmPreviewPlaying = false
+                                }
+                                defaultDeviceAudioLauncher.launch(
+                                    AlarmSoundPickerHelper.buildSafAudioPickerIntent(),
+                                )
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = MaterialTheme.shapes.small,
+                            border = BorderStroke(1.dp, colors.paperLine),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.LibraryMusic,
+                                contentDescription = null,
+                                tint = colors.sakuraDeep,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(id = R.string.task_editor_pick_song),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.inkPrimary,
+                            )
+                        }
                     }
                 }
 

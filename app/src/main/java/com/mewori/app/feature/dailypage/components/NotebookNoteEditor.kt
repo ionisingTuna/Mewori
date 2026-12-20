@@ -69,6 +69,7 @@ fun NotebookNoteEditor(
     modifier: Modifier = Modifier,
     template: PageTemplate = PageTemplate.CREAM_LINED,
     minPaperHeight: Dp = 360.dp,
+    readOnly: Boolean = false,
 ) {
     val colors = MeworiThemeTokens.colors
     val density = LocalDensity.current
@@ -338,7 +339,7 @@ fun NotebookNoteEditor(
             BasicTextField(
                 value = fieldValue,
                 onValueChange = { updated ->
-                    if (!isLoaded) return@BasicTextField
+                    if (!isLoaded || readOnly) return@BasicTextField
                     val previousText = fieldValue.text
                     val previousSelection = fieldValue.selection
                     val textChanged = updated.text != previousText
@@ -390,6 +391,7 @@ fun NotebookNoteEditor(
                     }
                 },
                 enabled = enabled && isLoaded,
+                readOnly = readOnly,
                 textStyle = alignedTextStyle.copy(color = colors.inkPrimary),
                 cursorBrush = SolidColor(colors.sakuraDeep),
                 modifier = Modifier

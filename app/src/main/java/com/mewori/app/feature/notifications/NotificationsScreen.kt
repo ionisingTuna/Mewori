@@ -30,7 +30,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,6 +43,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mewori.app.R
 import com.mewori.app.domain.model.AlarmHistoryItem
 import com.mewori.app.domain.model.AlarmHistoryStatus
+import com.mewori.app.ui.components.ConfirmDeleteDialog
 import com.mewori.app.ui.theme.MeworiThemeTokens
 import java.time.Instant
 import java.time.ZoneId
@@ -57,6 +60,8 @@ fun NotificationsScreen(
 ) {
     val items by viewModel.historyItems.collectAsStateWithLifecycle()
     val colors = MeworiThemeTokens.colors
+    var pendingDeleteId by remember { mutableStateOf<Long?>(null) }
+    var showClearAllConfirm by remember { mutableStateOf(false) }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -81,7 +86,7 @@ fun NotificationsScreen(
                 },
                 actions = {
                     if (items.isNotEmpty()) {
-                        TextButton(onClick = viewModel::onClearAll) {
+                        TextButton(onClick = { showClearAllConfirm = true }) {
                             Text(
                                 text = stringResource(id = R.string.notifications_clear_all),
                                 color = colors.sakuraDeep,
@@ -130,11 +135,34 @@ fun NotificationsScreen(
                         item = entry,
                         timestampFormatter = timestampFormatter,
                         onOpenDay = { onOpenDayClick(entry.epochDay) },
-                        onDelete = { viewModel.onDeleteItem(entry.id) },
+                        onDelete = { pendingDeleteId = entry.id },
                     )
                 }
             }
         }
+    }
+
+    pendingDeleteId?.let { id ->
+        ConfirmDeleteDialog(
+            message = stringResource(id = R.string.confirm_delete_notification_message),
+            onConfirm = {
+                viewModel.onDeleteItem(id)
+                pendingDeleteId = null
+            },
+            onDismiss = { pendingDeleteId = null },
+        )
+    }
+
+    if (showClearAllConfirm) {
+        ConfirmDeleteDialog(
+            message = stringResource(id = R.string.confirm_delete_notification_message),
+            confirmLabel = stringResource(id = R.string.notifications_clear_all),
+            onConfirm = {
+                viewModel.onClearAll()
+                showClearAllConfirm = false
+            },
+            onDismiss = { showClearAllConfirm = false },
+        )
     }
 }
 

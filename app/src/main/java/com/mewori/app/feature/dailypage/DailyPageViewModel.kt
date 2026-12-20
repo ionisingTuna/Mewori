@@ -10,7 +10,9 @@ import com.mewori.app.core.alarm.AlarmScheduler
 import com.mewori.app.core.navigation.DailyPageRoute
 import com.mewori.app.core.util.ThemePrefsCache
 import com.mewori.app.data.local.datastore.PageTurnStyle
+import com.mewori.app.data.local.datastore.UserPreferences
 import com.mewori.app.data.local.datastore.UserPreferencesDataStore
+import kotlinx.coroutines.flow.first
 import com.mewori.app.domain.model.DailyPage
 import com.mewori.app.domain.model.DailyPageInputMode
 import com.mewori.app.domain.model.DrawingStroke
@@ -113,6 +115,7 @@ data class DailyPageUiState(
     val pageTurnStyle: PageTurnStyle = PageTurnStyle.HORIZONTAL_FLIP,
     val pageTurnSoundEnabled: Boolean = true,
     val showCornerCat: Boolean = false,
+    val cornerCatStickerId: String = UserPreferences.DEFAULT_CORNER_CAT_STICKER_ID,
     val linkPreviewsEnabled: Boolean = true,
     val tasks: List<TaskItem> = emptyList(),
     val specialDays: List<SpecialDay> = emptyList(),
@@ -156,6 +159,7 @@ private data class PageSettingsBundle(
     val pageTurnStyle: PageTurnStyle,
     val pageTurnSoundEnabled: Boolean,
     val showCornerCat: Boolean,
+    val cornerCatStickerId: String,
     val linkPreviewsEnabled: Boolean,
     val recentStickerIds: List<String>,
 )
@@ -220,6 +224,7 @@ class DailyPageViewModel @Inject constructor(
                     pageTurnStyle = prefs.pageTurnStyle,
                     pageTurnSoundEnabled = prefs.pageTurnSoundEnabled,
                     showCornerCat = prefs.showCornerCat,
+                    cornerCatStickerId = prefs.cornerCatStickerId,
                     linkPreviewsEnabled = prefs.linkPreviewsEnabled,
                     recentStickerIds = prefs.recentStickerIds,
                 )
@@ -254,6 +259,7 @@ class DailyPageViewModel @Inject constructor(
                     pageTurnStyle = pageSettings.pageTurnStyle,
                     pageTurnSoundEnabled = pageSettings.pageTurnSoundEnabled,
                     showCornerCat = pageSettings.showCornerCat,
+                    cornerCatStickerId = pageSettings.cornerCatStickerId,
                     linkPreviewsEnabled = pageSettings.linkPreviewsEnabled,
                     tasks = tasks,
                     specialDays = specialDays,
@@ -276,6 +282,7 @@ class DailyPageViewModel @Inject constructor(
                 date = LocalDate.ofEpochDay(initialEpochDay),
                 page = DailyPage(epochDay = initialEpochDay),
                 showCornerCat = ThemePrefsCache.read(appContext).showCornerCat,
+                cornerCatStickerId = ThemePrefsCache.read(appContext).cornerCatStickerId,
                 isLoading = true,
             ),
         )
@@ -668,6 +675,20 @@ class DailyPageViewModel @Inject constructor(
     fun onOpenNewTaskEditor() {
         cleanupPendingImportedSounds(keepSoundUri = null)
         editorStateFlow.value = TaskEditorState(isVisible = true)
+        viewModelScope.launch {
+            val prefs = userPreferencesDataStore.preferencesFlow.first()
+            val defaultUri = prefs.defaultAlarmSoundUri
+            val defaultTitle = prefs.defaultAlarmSoundTitle
+            if (defaultUri != null) {
+                editorStateFlow.update { current ->
+                    if (current.isVisible && current.editingTaskId == null && current.soundUri == null) {
+                        current.copy(soundUri = defaultUri, soundTitle = defaultTitle)
+                    } else {
+                        current
+                    }
+                }
+            }
+        }
     }
 
     fun onOpenEditTaskEditor(task: TaskItem) {

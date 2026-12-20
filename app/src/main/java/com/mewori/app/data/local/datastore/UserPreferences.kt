@@ -217,6 +217,7 @@ data class UserPreferences(
     val dynamicColorEnabled: Boolean = false,
     val appLanguage: AppLanguage = AppLanguage.SYSTEM,
     val showCornerCat: Boolean = true,
+    val cornerCatStickerId: String = DEFAULT_CORNER_CAT_STICKER_ID,
     val appIconShowCat: Boolean = true,
     val linkPreviewsEnabled: Boolean = true,
     val appLockEnabled: Boolean = false,
@@ -229,12 +230,15 @@ data class UserPreferences(
     val fertileColorArgb: Long = DEFAULT_FERTILE_COLOR_ARGB,
     val recentStickerIds: List<String> = emptyList(),
     val alarmSnoozeMinutes: Int = DEFAULT_SNOOZE_MINUTES,
+    val defaultAlarmSoundUri: String? = null,
+    val defaultAlarmSoundTitle: String? = null,
     val lastBackupAtMillis: Long? = null,
 ) {
     val resolvedAppIconVariant: AppIconVariant
         get() = AppIconVariant.resolve(colorTheme, appIconShowCat)
 
     companion object {
+        const val DEFAULT_CORNER_CAT_STICKER_ID: String = "cat_sakura"
         const val DEFAULT_CYCLE_COLOR_ARGB: Long = 0xFFD63864L
         const val DEFAULT_FERTILE_COLOR_ARGB: Long = 0xFF7E57C2L
         const val DEFAULT_SNOOZE_MINUTES: Int = 5

@@ -374,7 +374,10 @@
     <string name="cycle_predicted_in_progress">In progress</string>
 
     <string name="onboarding_title">Welcome to Mewori</string>
-    <string name="onboarding_cycle_explanation">We only ask this so we can automatically enable or hide the optional period &amp; cycle calendar for you. This stays strictly on your device and can be changed anytime in Settings.</string>
+    <string name="onboarding_cycle_explanation">You can optionally enable the period &amp; cycle calendar here. All data stays strictly on your device and you can toggle this anytime in Settings.</string>
+    <string name="onboarding_cycle_toggle_title">Enable Cycle Tracking</string>
+    <string name="onboarding_cycle_toggle_desc">Track periods, fertile windows, and cycle insights in your calendar.</string>
+    <string name="onboarding_option_continue">Continue</string>
     <string name="onboarding_option_female">Female (Enable cycle calendar)</string>
     <string name="onboarding_option_male">Male (Keep cycle calendar off)</string>
     <string name="onboarding_option_skip">Skip for now</string>
@@ -682,4 +685,28 @@
     <string name="settings_backup_wrong_password">Incorrect password. Please try again.</string>
     <string name="settings_backup_continue">Continue</string>
     <string name="settings_backup_unlock">Unlock &amp; Restore</string>
+
+    <string name="confirm_delete_title">Delete Item?</string>
+    <string name="confirm_delete_task_message">Are you sure you want to delete this item?</string>
+    <string name="confirm_delete_special_day_message">Are you sure you want to delete this special day?</string>
+    <string name="confirm_delete_voice_note_message">Are you sure you want to delete this voice note?</string>
+    <string name="confirm_delete_media_message">Are you sure you want to delete this attachment?</string>
+    <string name="confirm_delete_reference_message">Remove this linked memory reference?</string>
+    <string name="confirm_delete_cycle_log_message">Are you sure you want to delete this period record?</string>
+    <string name="confirm_delete_notification_message">Delete this notification entry?</string>
+    <string name="confirm_delete_extra_page_message">Delete this extra page and all notes or stickers on it?</string>
+    <string name="confirm_discard_draft_title">Discard Changes?</string>
+    <string name="confirm_discard_draft_message">You have unsaved text. Are you sure you want to close without saving?</string>
+    <string name="action_discard">Discard</string>
+    <string name="action_keep_editing">Keep Editing</string>
+
+    <string name="cd_lock_editing">Lock editing</string>
+    <string name="cd_unlock_editing">Unlock editing</string>
+    <string name="editing_locked_banner">Editing locked — tap the lock icon to make changes</string>
+
+    <string name="settings_corner_cat_style_title">Corner Cat Sticker</string>
+    <string name="settings_corner_cat_style_desc">Choose which Mewori kitty appears in the corner of your pages.</string>
+
+    <string name="settings_default_alarm_sound_title">Default Alarm Sound</string>
+    <string name="settings_default_alarm_sound_desc">Used automatically for newly created task and reminder alarms.</string>
 </resources>

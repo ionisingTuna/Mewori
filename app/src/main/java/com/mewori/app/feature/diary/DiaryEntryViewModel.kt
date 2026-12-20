@@ -10,6 +10,7 @@ import androidx.navigation.toRoute
 import com.mewori.app.core.navigation.DiaryEntryRoute
 import com.mewori.app.core.util.ThemePrefsCache
 import com.mewori.app.data.local.datastore.DiaryPaperStyle
+import com.mewori.app.data.local.datastore.UserPreferences
 import com.mewori.app.data.local.datastore.UserPreferencesDataStore
 import com.mewori.app.domain.model.DailyMood
 import com.mewori.app.domain.model.DiaryEntry
@@ -72,6 +73,7 @@ data class DiaryEntryUiState(
     val defaultFontAssetName: String? = null,
     val diaryPaperStyle: DiaryPaperStyle = DiaryPaperStyle.LINED,
     val showCornerCat: Boolean = false,
+    val cornerCatStickerId: String = UserPreferences.DEFAULT_CORNER_CAT_STICKER_ID,
     val pageTurnSoundEnabled: Boolean = true,
     val linkPreviewsEnabled: Boolean = true,
     val recentStickerIds: List<String> = emptyList(),
@@ -86,6 +88,7 @@ private data class DiaryCoreBundle(
     val defaultFontAssetName: String?,
     val diaryPaperStyle: DiaryPaperStyle,
     val showCornerCat: Boolean,
+    val cornerCatStickerId: String,
     val pageTurnSoundEnabled: Boolean,
     val linkPreviewsEnabled: Boolean,
     val recentStickerIds: List<String>,
@@ -131,6 +134,7 @@ class DiaryEntryViewModel @Inject constructor(
                     defaultFontAssetName = prefs.defaultFontAssetName,
                     diaryPaperStyle = prefs.diaryPaperStyle,
                     showCornerCat = prefs.showCornerCat,
+                    cornerCatStickerId = prefs.cornerCatStickerId,
                     pageTurnSoundEnabled = prefs.pageTurnSoundEnabled,
                     linkPreviewsEnabled = prefs.linkPreviewsEnabled,
                     recentStickerIds = prefs.recentStickerIds,
@@ -228,6 +232,7 @@ class DiaryEntryViewModel @Inject constructor(
                     defaultFontAssetName = core.defaultFontAssetName,
                     diaryPaperStyle = core.diaryPaperStyle,
                     showCornerCat = core.showCornerCat,
+                    cornerCatStickerId = core.cornerCatStickerId,
                     pageTurnSoundEnabled = core.pageTurnSoundEnabled,
                     linkPreviewsEnabled = core.linkPreviewsEnabled,
                     recentStickerIds = core.recentStickerIds,
@@ -248,6 +253,7 @@ class DiaryEntryViewModel @Inject constructor(
                     updatedAtMillis = 0L,
                 ),
                 showCornerCat = ThemePrefsCache.read(appContext).showCornerCat,
+                cornerCatStickerId = ThemePrefsCache.read(appContext).cornerCatStickerId,
                 isLoading = true,
             ),
         )

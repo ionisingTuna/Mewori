@@ -42,6 +42,8 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -74,6 +76,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -115,6 +118,8 @@ import com.mewori.app.feature.dailypage.components.TaskEditorBottomSheet
 import com.mewori.app.feature.dailypage.components.TaskRowItem
 import com.mewori.app.feature.dailypage.components.TodoNotebookHeader
 import com.mewori.app.feature.dailypage.components.VoiceNotesSection
+import com.mewori.app.domain.model.VoiceNoteItem
+import com.mewori.app.ui.components.ConfirmDeleteDialog
 import com.mewori.app.ui.theme.MeworiThemeTokens
 import kotlinx.coroutines.launch
 import java.io.File
@@ -531,6 +536,26 @@ fun DailyPageScreen(
     }
 
     val isDrawMode = uiState.drawingState.inputMode == DailyPageInputMode.DRAW
+    var isEditingLocked by rememberSaveable { mutableStateOf(false) }
+    var pendingDeleteTaskId by remember { mutableStateOf<Long?>(null) }
+    var pendingDeleteSpecialDayId by remember { mutableStateOf<Long?>(null) }
+    var pendingDeleteVoice by remember { mutableStateOf<VoiceNoteItem?>(null) }
+    var pendingDeleteMedia by remember { mutableStateOf<MediaAttachment?>(null) }
+    val focusManager = LocalFocusManager.current
+    LaunchedEffect(isEditingLocked) {
+        if (isEditingLocked) {
+            selectedStickerId = null
+            focusManager.clearFocus()
+            if (isDrawMode) {
+                viewModel.onInputModeChange(DailyPageInputMode.TEXT)
+            }
+        }
+    }
+    LaunchedEffect(selectedStickerId) {
+        if (selectedStickerId != null) {
+            focusManager.clearFocus()
+        }
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
     Scaffold(
@@ -562,19 +587,30 @@ fun DailyPageScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = viewModel::onOpenNewSpecialDayEditor) {
+                    IconButton(onClick = { isEditingLocked = !isEditingLocked }) {
                         Icon(
-                            imageVector = Icons.Outlined.StarOutline,
-                            contentDescription = stringResource(id = R.string.cd_add_special_day),
-                            tint = colors.sakuraDeep,
+                            imageVector = if (isEditingLocked) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
+                            contentDescription = stringResource(
+                                id = if (isEditingLocked) R.string.cd_unlock_editing else R.string.cd_lock_editing,
+                            ),
+                            tint = if (isEditingLocked) colors.sakuraDeep else colors.inkPrimary,
                         )
                     }
-                    IconButton(onClick = { showStickerSheet = true }) {
-                        Icon(
-                            imageVector = Icons.Outlined.EmojiEmotions,
-                            contentDescription = stringResource(id = R.string.cd_stickers),
-                            tint = colors.inkPrimary,
-                        )
+                    if (!isEditingLocked) {
+                        IconButton(onClick = viewModel::onOpenNewSpecialDayEditor) {
+                            Icon(
+                                imageVector = Icons.Outlined.StarOutline,
+                                contentDescription = stringResource(id = R.string.cd_add_special_day),
+                                tint = colors.sakuraDeep,
+                            )
+                        }
+                        IconButton(onClick = { showStickerSheet = true }) {
+                            Icon(
+                                imageVector = Icons.Outlined.EmojiEmotions,
+                                contentDescription = stringResource(id = R.string.cd_stickers),
+                                tint = colors.inkPrimary,
+                            )
+                        }
                     }
                     IconButton(onClick = { showStyleSheet = true }) {
                         Icon(
@@ -590,7 +626,7 @@ fun DailyPageScreen(
             )
         },
         floatingActionButton = {
-            if (!isDrawMode && uiState.activePageSlot == 0 && !hasSelectedSticker) {
+            if (!isDrawMode && !isEditingLocked && uiState.activePageSlot == 0 && !hasSelectedSticker) {
                 FloatingActionButton(
                     onClick = viewModel::onOpenNewTaskEditor,
                     containerColor = colors.sakuraDeep,
@@ -636,6 +672,7 @@ fun DailyPageScreen(
                 )
                 FilterChip(
                     selected = isDrawMode,
+                    enabled = !isEditingLocked,
                     onClick = { viewModel.onInputModeChange(DailyPageInputMode.DRAW) },
                     label = { Text(text = stringResource(id = R.string.mode_draw)) },
                     leadingIcon = {
@@ -815,6 +852,7 @@ fun DailyPageScreen(
                                 pageStickers = pageStickers,
                                 activeFontFamily = activeFontFamily,
                                 isDrawMode = isDrawMode,
+                                isEditingLocked = isEditingLocked,
                                 isCurrentSlot = isCurrentSlot,
                                 isImeVisible = isImeVisible,
                                 hasSelectedSticker = hasSelectedSticker,
@@ -827,7 +865,7 @@ fun DailyPageScreen(
                                 isRecording = isRecording,
                                 playingVoiceNoteId = playingVoiceNoteId,
                                 onEditSpecialDay = viewModel::onOpenEditSpecialDayEditor,
-                                onDeleteSpecialDay = viewModel::onDeleteSpecialDay,
+                                onDeleteSpecialDay = { id -> pendingDeleteSpecialDayId = id },
                                 onToggleTaskCompleted = { task ->
                                         if (uiState.pageTurnSoundEnabled && !task.isCompleted) {
                                             pageTurnSoundPlayer.playCheckComplete()
@@ -835,7 +873,7 @@ fun DailyPageScreen(
                                         viewModel.onToggleTaskCompleted(task)
                                     },
                                 onEditTask = viewModel::onOpenEditTaskEditor,
-                                onDeleteTask = viewModel::onDeleteTask,
+                                onDeleteTask = { id -> pendingDeleteTaskId = id },
                                 onMoveTaskUp = { taskId -> viewModel.onMoveTaskOrder(taskId, moveUp = true) },
                                 onMoveTaskDown = { taskId -> viewModel.onMoveTaskOrder(taskId, moveUp = false) },
                                 onMoveTaskToTomorrow = viewModel::onMoveTaskToTomorrow,
@@ -877,13 +915,7 @@ fun DailyPageScreen(
                                         playingVoiceNoteId = if (started) item.id else null
                                     }
                                 },
-                                onDeleteVoiceNote = { item ->
-                                    if (playingVoiceNoteId == item.id) {
-                                        voicePlayer.stop()
-                                        playingVoiceNoteId = null
-                                    }
-                                    viewModel.onDeleteVoiceNote(item)
-                                },
+                                onDeleteVoiceNote = { item -> pendingDeleteVoice = item },
                                 onPickNotePhoto = {
                                     notePhotoPickerLauncher.launch(
                                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
@@ -898,7 +930,7 @@ fun DailyPageScreen(
                                 onCaptureNoteVideo = { requestCameraAndLaunch(PendingCameraTarget.NOTE_VIDEO) },
                                 onOpenMedia = { viewingMedia = it },
                                 onUpdateMediaCaption = viewModel::onUpdateMediaCaption,
-                                onDeleteMedia = viewModel::onDeleteMediaAttachment,
+                                onDeleteMedia = { item -> pendingDeleteMedia = item },
                                 onPeekMediaStart = { peekingItem = PeekPreviewItem.Media(it) },
                                 onPeekVoiceStart = { item ->
                                     if (playingVoiceNoteId != null) {
@@ -934,7 +966,7 @@ fun DailyPageScreen(
                                     .align(Alignment.BottomEnd)
                                     .padding(end = 84.dp, bottom = 4.dp),
                             ) {
-                                BlackCatCornerSticker()
+                                BlackCatCornerSticker(stickerId = uiState.cornerCatStickerId)
                             }
                         } else {
                             val extraPage = uiState.extraPages.getOrNull(pageSlot - 1)
@@ -947,6 +979,7 @@ fun DailyPageScreen(
                                     linkPreviewsEnabled = uiState.linkPreviewsEnabled,
                                     activeFontFamily = activeFontFamily,
                                     isDrawMode = isDrawMode,
+                                    isEditingLocked = isEditingLocked,
                                     isCurrentSlot = isCurrentSlot,
                                     isImeVisible = isImeVisible,
                                     hasSelectedSticker = hasSelectedSticker,
@@ -970,7 +1003,7 @@ fun DailyPageScreen(
                                     onCaptureNoteVideo = { requestCameraAndLaunch(PendingCameraTarget.NOTE_VIDEO) },
                                     onOpenMedia = { viewingMedia = it },
                                     onUpdateMediaCaption = viewModel::onUpdateMediaCaption,
-                                    onDeleteMedia = viewModel::onDeleteMediaAttachment,
+                                    onDeleteMedia = { item -> pendingDeleteMedia = item },
                                     onPeekMediaStart = { peekingItem = PeekPreviewItem.Media(it) },
                                     onPeekEnd = { peekingItem = null },
                                     onNoteTextChange = { text ->
@@ -993,7 +1026,7 @@ fun DailyPageScreen(
                             }
                         }
 
-                        val activePageSticker = if (!isDrawMode && isCurrentSlot && !isImeVisible) {
+                        val activePageSticker = if (!isDrawMode && !isEditingLocked && isCurrentSlot && !isImeVisible) {
                             pageStickers.firstOrNull { it.id == selectedStickerId }
                         } else {
                             null
@@ -1179,6 +1212,55 @@ fun DailyPageScreen(
         onDismiss = viewModel::onDismissTaskEditor,
     )
 
+    pendingDeleteTaskId?.let { taskId ->
+        ConfirmDeleteDialog(
+            message = stringResource(id = R.string.confirm_delete_task_message),
+            onConfirm = {
+                viewModel.onDeleteTask(taskId)
+                pendingDeleteTaskId = null
+            },
+            onDismiss = { pendingDeleteTaskId = null },
+        )
+    }
+
+    pendingDeleteSpecialDayId?.let { id ->
+        ConfirmDeleteDialog(
+            message = stringResource(id = R.string.confirm_delete_special_day_message),
+            onConfirm = {
+                viewModel.onDeleteSpecialDay(id)
+                pendingDeleteSpecialDayId = null
+            },
+            onDismiss = { pendingDeleteSpecialDayId = null },
+        )
+    }
+
+    pendingDeleteVoice?.let { voice ->
+        ConfirmDeleteDialog(
+            message = stringResource(id = R.string.confirm_delete_voice_note_message),
+            onConfirm = {
+                if (playingVoiceNoteId == voice.id) {
+                    voicePlayer.stop()
+                    playingVoiceNoteId = null
+                }
+                viewModel.onDeleteVoiceNote(voice)
+                pendingDeleteVoice = null
+            },
+            onDismiss = { pendingDeleteVoice = null },
+        )
+    }
+
+    pendingDeleteMedia?.let { media ->
+        ConfirmDeleteDialog(
+            message = stringResource(id = R.string.confirm_delete_media_message),
+            onConfirm = {
+                if (viewingMedia?.id == media.id) viewingMedia = null
+                viewModel.onDeleteMediaAttachment(media)
+                pendingDeleteMedia = null
+            },
+            onDismiss = { pendingDeleteMedia = null },
+        )
+    }
+
     SpecialDayEditorDialog(
         state = uiState.specialDayEditorState,
         onTitleChange = viewModel::onSpecialDayTitleChange,
@@ -1236,6 +1318,7 @@ private fun MainDailyPageContent(
     pageStickers: List<com.mewori.app.domain.model.PlacedSticker>,
     activeFontFamily: FontFamily,
     isDrawMode: Boolean,
+    isEditingLocked: Boolean,
     isCurrentSlot: Boolean,
     isImeVisible: Boolean,
     hasSelectedSticker: Boolean,
@@ -1387,6 +1470,7 @@ private fun MainDailyPageContent(
                     hintText = stringResource(id = R.string.daily_page_freeform_hint),
                     activeFontFamily = activeFontFamily,
                     enabled = !isDrawMode,
+                    readOnly = isEditingLocked,
                     linkPreviewsEnabled = uiState.linkPreviewsEnabled,
                     template = uiState.pageTemplate,
                     minPaperHeight = 360.dp,
@@ -1402,7 +1486,7 @@ private fun MainDailyPageContent(
             ) {
                 StickerCanvasLayer(
                     stickers = pageStickers,
-                    isEditable = !isDrawMode && isCurrentSlot,
+                    isEditable = !isDrawMode && !isEditingLocked && isCurrentSlot,
                     onStickerTransformed = onStickerTransformed,
                     onDeleteSticker = onDeleteSticker,
                     externalSelectedStickerId = selectedStickerId,
@@ -1438,6 +1522,7 @@ private fun ExtraDailyPageContent(
     linkPreviewsEnabled: Boolean,
     activeFontFamily: FontFamily,
     isDrawMode: Boolean,
+    isEditingLocked: Boolean,
     isCurrentSlot: Boolean,
     isImeVisible: Boolean,
     hasSelectedSticker: Boolean,
@@ -1507,6 +1592,7 @@ private fun ExtraDailyPageContent(
                     hintText = stringResource(id = R.string.daily_page_extra_hint),
                     activeFontFamily = activeFontFamily,
                     enabled = !isDrawMode,
+                    readOnly = isEditingLocked,
                     linkPreviewsEnabled = linkPreviewsEnabled,
                     template = pageTemplate,
                     minPaperHeight = 520.dp,
@@ -1522,7 +1608,7 @@ private fun ExtraDailyPageContent(
             ) {
                 StickerCanvasLayer(
                     stickers = pageStickers,
-                    isEditable = !isDrawMode && isCurrentSlot,
+                    isEditable = !isDrawMode && !isEditingLocked && isCurrentSlot,
                     onStickerTransformed = onStickerTransformed,
                     onDeleteSticker = onDeleteSticker,
                     externalSelectedStickerId = selectedStickerId,

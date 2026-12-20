@@ -39,6 +39,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -47,6 +48,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
+import com.mewori.app.ui.components.ConfirmDeleteDialog
+import com.mewori.app.ui.components.ConfirmDiscardDraftDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -96,10 +99,32 @@ fun TaskEditorBottomSheet(
     val colors = MeworiThemeTokens.colors
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val initialTitle = remember(state.editingTaskId, state.isVisible) { state.title }
+    val initialNotes = remember(state.editingTaskId, state.isVisible) { state.notes }
+    val hasUnsavedText = state.title != initialTitle || state.notes != initialNotes
+    var showDiscardConfirm by remember(state.editingTaskId, state.isVisible) { mutableStateOf(false) }
+    var showDeleteConfirm by remember(state.editingTaskId, state.isVisible) { mutableStateOf(false) }
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { targetValue ->
+            if (targetValue == SheetValue.Hidden && hasUnsavedText) {
+                showDiscardConfirm = true
+                false
+            } else {
+                true
+            }
+        },
+    )
     var showTimePicker by remember { mutableStateOf(false) }
     val soundPreviewPlayer = remember(context) { AlarmSoundPreviewPlayer(context) }
     var isPreviewPlaying by remember { mutableStateOf(false) }
+    val requestDismiss = {
+        if (hasUnsavedText) {
+            showDiscardConfirm = true
+        } else {
+            onDismiss()
+        }
+    }
 
     DisposableEffect(soundPreviewPlayer) {
         onDispose {
@@ -129,7 +154,7 @@ fun TaskEditorBottomSheet(
     }
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = requestDismiss,
         sheetState = sheetState,
         containerColor = colors.paperSurface,
         shape = MaterialTheme.shapes.extraLarge,
@@ -497,7 +522,7 @@ fun TaskEditorBottomSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (onDeleteClick != null) {
-                    TextButton(onClick = onDeleteClick) {
+                    TextButton(onClick = { showDeleteConfirm = true }) {
                         Text(
                             text = stringResource(id = R.string.action_delete),
                             color = colors.alarmCoral,
@@ -506,7 +531,7 @@ fun TaskEditorBottomSheet(
                 }
                 Spacer(modifier = Modifier.weight(1f))
                 OutlinedButton(
-                    onClick = onDismiss,
+                    onClick = requestDismiss,
                     shape = MaterialTheme.shapes.medium,
                     border = BorderStroke(1.dp, colors.paperLine),
                 ) {
@@ -527,6 +552,27 @@ fun TaskEditorBottomSheet(
                 }
             }
         }
+    }
+
+    if (showDiscardConfirm) {
+        ConfirmDiscardDraftDialog(
+            onDiscard = {
+                showDiscardConfirm = false
+                onDismiss()
+            },
+            onKeepEditing = { showDiscardConfirm = false },
+        )
+    }
+
+    if (showDeleteConfirm && onDeleteClick != null) {
+        ConfirmDeleteDialog(
+            message = stringResource(id = R.string.confirm_delete_task_message),
+            onConfirm = {
+                showDeleteConfirm = false
+                onDeleteClick()
+            },
+            onDismiss = { showDeleteConfirm = false },
+        )
     }
 
     if (showTimePicker) {

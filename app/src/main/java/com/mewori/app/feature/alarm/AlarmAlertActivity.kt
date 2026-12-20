@@ -212,6 +212,7 @@ class AlarmAlertActivity : ComponentActivity() {
                     notes = alarmNotes,
                     snoozeMinutes = prefs.alarmSnoozeMinutes,
                     showCornerCat = prefs.showCornerCat,
+                    cornerCatStickerId = prefs.cornerCatStickerId,
                     appIconVariant = resolvedIconVariant,
                     onDismiss = {
                         val effectiveHistoryId = if (alarmHistoryId > 0L) {
@@ -305,6 +306,7 @@ private fun AlarmAlertScreen(
     notes: String,
     snoozeMinutes: Int,
     showCornerCat: Boolean,
+    cornerCatStickerId: String,
     appIconVariant: AppIconVariant,
     onDismiss: () -> Unit,
     onSnooze: () -> Unit,
@@ -387,7 +389,7 @@ private fun AlarmAlertScreen(
             }
 
             if (showCornerCat) {
-                BlackCatCornerSticker()
+                BlackCatCornerSticker(stickerId = cornerCatStickerId)
             } else {
                 AppIconPreview(
                     variant = appIconVariant,

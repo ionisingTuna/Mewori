@@ -374,7 +374,10 @@
     <string name="cycle_predicted_in_progress">Läuft</string>
 
     <string name="onboarding_title">Willkommen bei Mewori</string>
-    <string name="onboarding_cycle_explanation">Diese Angabe dient ausschließlich dazu, den optionalen Zykluskalender für dich automatisch zu aktivieren oder auszublenden. Sie bleibt nur auf deinem Gerät und lässt sich jederzeit in den Einstellungen ändern.</string>
+    <string name="onboarding_cycle_explanation">Hier kannst du den optionalen Zykluskalender aktivieren. Alle Daten bleiben ausschließlich auf deinem Gerät und lassen sich jederzeit in den Einstellungen ändern.</string>
+    <string name="onboarding_cycle_toggle_title">Zyklus-Tracking aktivieren</string>
+    <string name="onboarding_cycle_toggle_desc">Verfolge Perioden, fruchtbare Tage und Zyklusprognosen im Kalender.</string>
+    <string name="onboarding_option_continue">Weiter</string>
     <string name="onboarding_option_female">Weiblich (Zykluskalender aktivieren)</string>
     <string name="onboarding_option_male">Männlich (Zykluskalender ausblenden)</string>
     <string name="onboarding_option_skip">Vorerst überspringen</string>
@@ -682,4 +685,28 @@
     <string name="settings_backup_wrong_password">Falsches Passwort. Bitte erneut versuchen.</string>
     <string name="settings_backup_continue">Weiter</string>
     <string name="settings_backup_unlock">Entsperren &amp; wiederherstellen</string>
+
+    <string name="confirm_delete_title">Eintrag löschen?</string>
+    <string name="confirm_delete_task_message">Möchtest du diesen Eintrag wirklich löschen?</string>
+    <string name="confirm_delete_special_day_message">Möchtest du diesen besonderen Tag wirklich löschen?</string>
+    <string name="confirm_delete_voice_note_message">Möchtest du diese Sprachnotiz wirklich löschen?</string>
+    <string name="confirm_delete_media_message">Möchtest du diesen Anhang wirklich löschen?</string>
+    <string name="confirm_delete_reference_message">Diese Erinnerungsverknüpfung entfernen?</string>
+    <string name="confirm_delete_cycle_log_message">Möchtest du diesen Periodeneintrag wirklich löschen?</string>
+    <string name="confirm_delete_notification_message">Diesen Benachrichtigungseintrag löschen?</string>
+    <string name="confirm_delete_extra_page_message">Diese Zusatzseite samt Notizen und Stickern löschen?</string>
+    <string name="confirm_discard_draft_title">Änderungen verwerfen?</string>
+    <string name="confirm_discard_draft_message">Es gibt ungespeicherten Text. Wirklich ohne Speichern schließen?</string>
+    <string name="action_discard">Verwerfen</string>
+    <string name="action_keep_editing">Weiter bearbeiten</string>
+
+    <string name="cd_lock_editing">Bearbeitung sperren</string>
+    <string name="cd_unlock_editing">Bearbeitung entsperren</string>
+    <string name="editing_locked_banner">Bearbeitung gesperrt — tippe auf das Schloss zum Entsperren</string>
+
+    <string name="settings_corner_cat_style_title">Eckenkatzen-Sticker</string>
+    <string name="settings_corner_cat_style_desc">Wähle, welche Mewori-Katze in der Ecke deiner Seiten erscheint.</string>
+
+    <string name="settings_default_alarm_sound_title">Standard-Alarmton</string>
+    <string name="settings_default_alarm_sound_desc">Wird automatisch für neue Aufgaben- und Erinnerungsalarme verwendet.</string>
 </resources>

@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -60,6 +61,8 @@ data class UnifiedPlannedEditorState(
     val remindDaysBefore: Int = 3,
     val remindHour: Int = 9,
     val remindMinute: Int = 0,
+    val soundUri: String? = null,
+    val soundTitle: String? = null,
     val colorArgb: Long? = null,
     val titleError: Boolean = false,
 )
@@ -122,6 +125,7 @@ class UpcomingEventsViewModel @Inject constructor(
     private val editorEpochDayFlow = MutableStateFlow(LocalDate.now().toEpochDay())
     private val editorStateFlow = MutableStateFlow(UnifiedPlannedEditorState())
     private var isSavingEvent = false
+    private val pendingImportedSoundPaths = mutableSetOf<String>()
 
     val uiState: StateFlow<UpcomingEventsUiState> = todayFlow.flatMapLatest { today ->
         val editorBundleFlow = combine(
@@ -288,6 +292,7 @@ class UpcomingEventsViewModel @Inject constructor(
     }
 
     fun onOpenNewEventEditor() {
+        cleanupPendingImportedSounds(keepSoundUri = null)
         editorEpochDayFlow.value = LocalDate.now().toEpochDay()
         val defaultKind = when (activeFilterFlow.value) {
             UpcomingFilter.REMINDERS -> PlannedEditorKind.REMINDER
@@ -300,9 +305,24 @@ class UpcomingEventsViewModel @Inject constructor(
             isCheckable = defaultKind == PlannedEditorKind.TASK,
             remindMe = defaultKind != PlannedEditorKind.TASK,
         )
+        viewModelScope.launch {
+            val prefs = userPreferencesDataStore.preferencesFlow.first()
+            val defaultUri = prefs.defaultAlarmSoundUri
+            val defaultTitle = prefs.defaultAlarmSoundTitle
+            if (defaultUri != null) {
+                editorStateFlow.update { current ->
+                    if (current.isVisible && current.editingId == null && current.soundUri == null) {
+                        current.copy(soundUri = defaultUri, soundTitle = defaultTitle)
+                    } else {
+                        current
+                    }
+                }
+            }
+        }
     }
 
     fun onOpenEditTaskEditor(task: TaskItem) {
+        cleanupPendingImportedSounds(keepSoundUri = null)
         editorEpochDayFlow.value = task.epochDay
         val kind = if (task.itemType == PlanItemType.REMINDER) {
             PlannedEditorKind.REMINDER
@@ -321,6 +341,8 @@ class UpcomingEventsViewModel @Inject constructor(
             remindMe = task.alarmEnabled,
             remindHour = task.alarmHour ?: 9,
             remindMinute = task.alarmMinute ?: 0,
+            soundUri = task.soundUri,
+            soundTitle = task.soundTitle,
             colorArgb = task.colorArgb,
             titleError = false,
         )
@@ -354,7 +376,29 @@ class UpcomingEventsViewModel @Inject constructor(
     }
 
     fun onDismissEditor() {
+        cleanupPendingImportedSounds(keepSoundUri = null)
         editorStateFlow.value = UnifiedPlannedEditorState()
+    }
+
+    fun onEditorSoundImported(localPath: String, soundTitle: String) {
+        pendingImportedSoundPaths += localPath
+        onEditorSoundSelected(localPath, soundTitle)
+    }
+
+    fun onEditorSoundSelected(soundUri: String?, soundTitle: String?) {
+        cleanupPendingImportedSounds(keepSoundUri = soundUri)
+        editorStateFlow.update {
+            it.copy(soundUri = soundUri, soundTitle = soundTitle)
+        }
+    }
+
+    private fun cleanupPendingImportedSounds(keepSoundUri: String?) {
+        val stale = pendingImportedSoundPaths.filter { it != keepSoundUri }
+        if (stale.isEmpty()) return
+        pendingImportedSoundPaths.removeAll(stale.toSet())
+        viewModelScope.launch {
+            stale.forEach { taskRepository.deleteUnusedSoundFileIfOrphaned(it) }
+        }
     }
 
     fun onEditorEpochDayChange(epochDay: Long) {
@@ -490,6 +534,8 @@ class UpcomingEventsViewModel @Inject constructor(
                                 alarmEnabled = current.remindMe,
                                 alarmHour = if (current.remindMe) current.remindHour else null,
                                 alarmMinute = if (current.remindMe) current.remindMinute else null,
+                                soundUri = if (current.remindMe) current.soundUri else null,
+                                soundTitle = if (current.remindMe) current.soundTitle else null,
                                 colorArgb = current.colorArgb,
                             )
                         } else {
@@ -504,10 +550,14 @@ class UpcomingEventsViewModel @Inject constructor(
                                 alarmEnabled = current.remindMe,
                                 alarmHour = if (current.remindMe) current.remindHour else null,
                                 alarmMinute = if (current.remindMe) current.remindMinute else null,
+                                soundUri = if (current.remindMe) current.soundUri else null,
+                                soundTitle = if (current.remindMe) current.soundTitle else null,
                                 colorArgb = current.colorArgb,
                             )
                         }
                         val savedId = taskRepository.saveTask(toSave)
+                        cleanupPendingImportedSounds(keepSoundUri = toSave.soundUri)
+                        pendingImportedSoundPaths.clear()
                         val effectiveId = if (toSave.id != 0L) toSave.id else savedId
                         val finalTask = toSave.copy(id = effectiveId)
                         if (finalTask.alarmEnabled && (finalTask.isRepeating || !finalTask.effectiveCheckable || !finalTask.isCompleted)) {

@@ -43,6 +43,7 @@ class UserPreferencesDataStore @Inject constructor(
                 parsed.appLockEnabled,
                 parsed.showCornerCat,
                 parsed.appIconShowCat,
+                parsed.cornerCatStickerId,
             )
             if (ThemePrefsCache.readSnoozeMinutes(appContext) != parsed.alarmSnoozeMinutes) {
                 ThemePrefsCache.saveSnoozeMinutes(appContext, parsed.alarmSnoozeMinutes)
@@ -120,6 +121,29 @@ class UserPreferencesDataStore @Inject constructor(
     suspend fun setShowCornerCat(show: Boolean) {
         ThemePrefsCache.saveShowCornerCat(appContext, show)
         dataStore.edit { prefs -> prefs[Keys.SHOW_CORNER_CAT] = show }
+    }
+
+    suspend fun setCornerCatStickerId(stickerId: String) {
+        val canonical = StickerCatalog.findById(stickerId)?.id
+            ?: UserPreferences.DEFAULT_CORNER_CAT_STICKER_ID
+        ThemePrefsCache.saveCornerCatStickerId(appContext, canonical)
+        dataStore.edit { prefs -> prefs[Keys.CORNER_CAT_STICKER_ID] = canonical }
+    }
+
+    suspend fun setDefaultAlarmSound(uri: String?, title: String?) {
+        dataStore.edit { prefs ->
+            if (uri.isNullOrBlank()) {
+                prefs.remove(Keys.DEFAULT_ALARM_SOUND_URI)
+                prefs.remove(Keys.DEFAULT_ALARM_SOUND_TITLE)
+            } else {
+                prefs[Keys.DEFAULT_ALARM_SOUND_URI] = uri
+                if (title.isNullOrBlank()) {
+                    prefs.remove(Keys.DEFAULT_ALARM_SOUND_TITLE)
+                } else {
+                    prefs[Keys.DEFAULT_ALARM_SOUND_TITLE] = title
+                }
+            }
+        }
     }
 
     suspend fun setAppIconShowCat(showCat: Boolean) {
@@ -258,6 +282,7 @@ class UserPreferencesDataStore @Inject constructor(
             val DYNAMIC_COLOR_ENABLED = booleanPreferencesKey("dynamic_color_enabled")
             val APP_LANGUAGE = stringPreferencesKey("app_language")
             val SHOW_CORNER_CAT = booleanPreferencesKey("show_corner_cat")
+            val CORNER_CAT_STICKER_ID = stringPreferencesKey("corner_cat_sticker_id")
             val APP_ICON_SHOW_CAT = booleanPreferencesKey("app_icon_show_cat")
             val LINK_PREVIEWS_ENABLED = booleanPreferencesKey("link_previews_enabled")
             val APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
@@ -270,6 +295,8 @@ class UserPreferencesDataStore @Inject constructor(
             val FERTILE_COLOR_ARGB = longPreferencesKey("fertile_color_argb")
             val RECENT_STICKER_IDS = stringPreferencesKey("recent_sticker_ids")
             val ALARM_SNOOZE_MINUTES = intPreferencesKey("alarm_snooze_minutes")
+            val DEFAULT_ALARM_SOUND_URI = stringPreferencesKey("default_alarm_sound_uri")
+            val DEFAULT_ALARM_SOUND_TITLE = stringPreferencesKey("default_alarm_sound_title")
             val LAST_BACKUP_AT_MILLIS = longPreferencesKey("last_backup_at_millis")
         }
 
@@ -305,6 +332,8 @@ class UserPreferencesDataStore @Inject constructor(
                 dynamicColorEnabled = colorTheme == AppColorTheme.WALLPAPER,
                 appLanguage = appLanguage,
                 showCornerCat = prefs[Keys.SHOW_CORNER_CAT] ?: true,
+                cornerCatStickerId = prefs[Keys.CORNER_CAT_STICKER_ID]?.takeIf { it.isNotBlank() }
+                    ?: UserPreferences.DEFAULT_CORNER_CAT_STICKER_ID,
                 appIconShowCat = prefs[Keys.APP_ICON_SHOW_CAT] ?: true,
                 linkPreviewsEnabled = prefs[Keys.LINK_PREVIEWS_ENABLED] ?: true,
                 appLockEnabled = appLockEnabled,
@@ -317,6 +346,8 @@ class UserPreferencesDataStore @Inject constructor(
                 fertileColorArgb = prefs[Keys.FERTILE_COLOR_ARGB] ?: UserPreferences.DEFAULT_FERTILE_COLOR_ARGB,
                 recentStickerIds = parseRecentStickerIds(prefs[Keys.RECENT_STICKER_IDS]),
                 alarmSnoozeMinutes = sanitizeSnoozeMinutes(prefs[Keys.ALARM_SNOOZE_MINUTES]),
+                defaultAlarmSoundUri = prefs[Keys.DEFAULT_ALARM_SOUND_URI]?.takeIf { it.isNotBlank() },
+                defaultAlarmSoundTitle = prefs[Keys.DEFAULT_ALARM_SOUND_TITLE]?.takeIf { it.isNotBlank() },
                 lastBackupAtMillis = prefs[Keys.LAST_BACKUP_AT_MILLIS],
             )
         }

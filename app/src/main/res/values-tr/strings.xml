@@ -374,7 +374,10 @@
     <string name="cycle_predicted_in_progress">Devam ediyor</string>
 
     <string name="onboarding_title">Mewori\'ye Hoş Geldin</string>
-    <string name="onboarding_cycle_explanation">Bu seçim yalnızca isteğe bağlı regl takvimi özelliğini senin için otomatik açıp kapatmak amacıyla sorulur. Yalnızca cihazında saklanır, Ayarlar\'dan istediğin zaman değiştirebilirsin.</string>
+    <string name="onboarding_cycle_explanation">İsteğe bağlı regl ve döngü takvimini buradan açabilirsin. Tüm verilerin yalnızca cihazında saklanır ve Ayarlar\'dan istediğin zaman değiştirebilirsin.</string>
+    <string name="onboarding_cycle_toggle_title">Döngü Takibini Aç</string>
+    <string name="onboarding_cycle_toggle_desc">Regl günlerini, doğurgan dönemleri ve döngü öngörülerini takvimde takip et.</string>
+    <string name="onboarding_option_continue">Devam Et</string>
     <string name="onboarding_option_female">Kadın (Regl takvimini aç)</string>
     <string name="onboarding_option_male">Erkek (Regl takvimini kapalı tut)</string>
     <string name="onboarding_option_skip">Şimdilik atla</string>
@@ -682,4 +685,28 @@
     <string name="settings_backup_wrong_password">Parola hatalı. Lütfen tekrar dene.</string>
     <string name="settings_backup_continue">Devam Et</string>
     <string name="settings_backup_unlock">Kilidi Aç ve Geri Yükle</string>
+
+    <string name="confirm_delete_title">Öğe Silinsin mi?</string>
+    <string name="confirm_delete_task_message">Bu öğeyi silmek istediğine emin misin?</string>
+    <string name="confirm_delete_special_day_message">Bu özel günü silmek istediğine emin misin?</string>
+    <string name="confirm_delete_voice_note_message">Bu ses notunu silmek istediğine emin misin?</string>
+    <string name="confirm_delete_media_message">Bu medya ekini silmek istediğine emin misin?</string>
+    <string name="confirm_delete_reference_message">Bu anı bağlantısı kaldırılsın mı?</string>
+    <string name="confirm_delete_cycle_log_message">Bu regl kaydını silmek istediğine emin misin?</string>
+    <string name="confirm_delete_notification_message">Bu bildirim kaydı silinsin mi?</string>
+    <string name="confirm_delete_extra_page_message">Bu ek sayfa ve üzerindeki tüm notlar/çıkartmalar silinsin mi?</string>
+    <string name="confirm_discard_draft_title">Değişiklikler Silinsin mi?</string>
+    <string name="confirm_discard_draft_message">Kaydedilmemiş metin var. Kaydetmeden kapatmak istediğine emin misin?</string>
+    <string name="action_discard">Vazgeç</string>
+    <string name="action_keep_editing">Düzenlemeye Devam Et</string>
+
+    <string name="cd_lock_editing">Düzenlemeyi kilitle</string>
+    <string name="cd_unlock_editing">Düzenleme kilidini aç</string>
+    <string name="editing_locked_banner">Düzenleme kilitli — değişiklik yapmak için kilit simgesine dokun</string>
+
+    <string name="settings_corner_cat_style_title">Köşe Kedisi Çıkartması</string>
+    <string name="settings_corner_cat_style_desc">Sayfalarının köşesinde görünecek Mewori kedisini seç.</string>
+
+    <string name="settings_default_alarm_sound_title">Varsayılan Alarm Sesi</string>
+    <string name="settings_default_alarm_sound_desc">Yeni oluşturulan görev ve hatırlatıcı alarmlarında otomatik seçilir.</string>
 </resources>

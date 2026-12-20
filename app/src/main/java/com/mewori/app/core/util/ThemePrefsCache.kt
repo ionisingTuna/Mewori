@@ -14,6 +14,7 @@ data class CachedThemePrefs(
     val appLockEnabled: Boolean = false,
     val showCornerCat: Boolean = true,
     val appIconShowCat: Boolean = true,
+    val cornerCatStickerId: String = UserPreferences.DEFAULT_CORNER_CAT_STICKER_ID,
 ) {
     val resolvedAppIconVariant: AppIconVariant
         get() = AppIconVariant.resolve(colorTheme, appIconShowCat)
@@ -28,6 +29,7 @@ object ThemePrefsCache {
     private const val KEY_APP_LOCK_ENABLED = "app_lock_enabled"
     private const val KEY_ALARM_SNOOZE_MINUTES = "alarm_snooze_minutes"
     private const val KEY_SHOW_CORNER_CAT = "show_corner_cat"
+    private const val KEY_CORNER_CAT_STICKER_ID = "corner_cat_sticker_id"
     private const val KEY_APP_ICON_SHOW_CAT = "app_icon_show_cat"
 
     fun read(context: Context): CachedThemePrefs {
@@ -41,6 +43,8 @@ object ThemePrefsCache {
         val appLockEnabled = sp.getBoolean(KEY_APP_LOCK_ENABLED, false)
         val showCornerCat = sp.getBoolean(KEY_SHOW_CORNER_CAT, true)
         val appIconShowCat = sp.getBoolean(KEY_APP_ICON_SHOW_CAT, true)
+        val cornerCatStickerId = sp.getString(KEY_CORNER_CAT_STICKER_ID, null)?.takeIf { it.isNotBlank() }
+            ?: UserPreferences.DEFAULT_CORNER_CAT_STICKER_ID
         return CachedThemePrefs(
             themeMode = mode,
             colorTheme = palette,
@@ -48,6 +52,7 @@ object ThemePrefsCache {
             appLockEnabled = appLockEnabled,
             showCornerCat = showCornerCat,
             appIconShowCat = appIconShowCat,
+            cornerCatStickerId = cornerCatStickerId,
         )
     }
 
@@ -91,6 +96,14 @@ object ThemePrefsCache {
             .apply()
     }
 
+    fun saveCornerCatStickerId(context: Context, stickerId: String) {
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_CORNER_CAT_STICKER_ID, stickerId)
+            .apply()
+    }
+
     fun saveAppIconShowCat(context: Context, showCat: Boolean) {
         context.applicationContext
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -131,6 +144,7 @@ object ThemePrefsCache {
         appLockEnabled: Boolean = false,
         showCornerCat: Boolean = true,
         appIconShowCat: Boolean = true,
+        cornerCatStickerId: String = UserPreferences.DEFAULT_CORNER_CAT_STICKER_ID,
     ) {
         val current = read(context)
         if (current.themeMode == mode &&
@@ -138,11 +152,12 @@ object ThemePrefsCache {
             current.paperToneMode == paperToneMode &&
             current.appLockEnabled == appLockEnabled &&
             current.showCornerCat == showCornerCat &&
-            current.appIconShowCat == appIconShowCat
+            current.appIconShowCat == appIconShowCat &&
+            current.cornerCatStickerId == cornerCatStickerId
         ) {
             return
         }
-        save(context, mode, colorTheme, paperToneMode, appLockEnabled, showCornerCat, appIconShowCat)
+        save(context, mode, colorTheme, paperToneMode, appLockEnabled, showCornerCat, appIconShowCat, cornerCatStickerId)
     }
 
     fun save(
@@ -153,6 +168,7 @@ object ThemePrefsCache {
         appLockEnabled: Boolean = false,
         showCornerCat: Boolean = true,
         appIconShowCat: Boolean = true,
+        cornerCatStickerId: String = UserPreferences.DEFAULT_CORNER_CAT_STICKER_ID,
     ) {
         context.applicationContext
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -163,6 +179,7 @@ object ThemePrefsCache {
             .putBoolean(KEY_APP_LOCK_ENABLED, appLockEnabled)
             .putBoolean(KEY_SHOW_CORNER_CAT, showCornerCat)
             .putBoolean(KEY_APP_ICON_SHOW_CAT, appIconShowCat)
+            .putString(KEY_CORNER_CAT_STICKER_ID, cornerCatStickerId)
             .apply()
     }
 
@@ -175,6 +192,7 @@ object ThemePrefsCache {
         alarmSnoozeMinutes: Int = UserPreferences.DEFAULT_SNOOZE_MINUTES,
         showCornerCat: Boolean = true,
         appIconShowCat: Boolean = true,
+        cornerCatStickerId: String = UserPreferences.DEFAULT_CORNER_CAT_STICKER_ID,
     ) {
         val sanitizedSnooze = if (alarmSnoozeMinutes in UserPreferences.ALLOWED_SNOOZE_MINUTES) {
             alarmSnoozeMinutes
@@ -191,6 +209,7 @@ object ThemePrefsCache {
             .putInt(KEY_ALARM_SNOOZE_MINUTES, sanitizedSnooze)
             .putBoolean(KEY_SHOW_CORNER_CAT, showCornerCat)
             .putBoolean(KEY_APP_ICON_SHOW_CAT, appIconShowCat)
+            .putString(KEY_CORNER_CAT_STICKER_ID, cornerCatStickerId)
             .commit()
     }
 

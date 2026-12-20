@@ -194,6 +194,27 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun onCornerCatStickerChange(stickerId: String) {
+        viewModelScope.launch {
+            userPreferencesDataStore.setCornerCatStickerId(stickerId)
+        }
+    }
+
+    fun onDefaultAlarmSoundSelected(soundUri: String?, soundTitle: String?) {
+        viewModelScope.launch {
+            val previousUri = preferences.value.defaultAlarmSoundUri
+            userPreferencesDataStore.setDefaultAlarmSound(soundUri, soundTitle)
+            if (previousUri != null &&
+                previousUri != soundUri &&
+                LocalPhotoStorage.isOwnedAlarmSoundPath(appContext, previousUri)
+            ) {
+                if (database.taskDao().countTasksUsingSound(previousUri, excludeTaskId = -1L) == 0) {
+                    LocalPhotoStorage.deleteLocalFiles(appContext, previousUri)
+                }
+            }
+        }
+    }
+
     fun onLinkPreviewsChange(enabled: Boolean) {
         viewModelScope.launch {
             userPreferencesDataStore.setLinkPreviewsEnabled(enabled)

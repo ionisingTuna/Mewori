@@ -73,6 +73,7 @@ import com.mewori.app.feature.dailypage.components.MediaPeekOverlay
 import com.mewori.app.feature.dailypage.components.MediaViewerDialog
 import com.mewori.app.feature.dailypage.components.PeekPreviewItem
 import com.mewori.app.feature.dailypage.components.detectTapOrHoldPeek
+import com.mewori.app.ui.components.ConfirmDeleteDialog
 import com.mewori.app.ui.theme.MeworiThemeTokens
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -100,6 +101,7 @@ fun MediaGalleryScreen(
     var playingVoiceNoteId by remember { mutableStateOf<Long?>(null) }
     var viewingMedia by remember { mutableStateOf<MediaAttachment?>(null) }
     var pendingDeleteMedia by remember { mutableStateOf<MediaAttachment?>(null) }
+    var pendingDeleteVoice by remember { mutableStateOf<VoiceNoteItem?>(null) }
     var peekingItem by remember { mutableStateOf<PeekPreviewItem?>(null) }
 
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) {
@@ -313,13 +315,7 @@ fun MediaGalleryScreen(
                                             onOpenDayClick(voice.epochDay)
                                         }
                                     },
-                                    onDelete = {
-                                        if (playingVoiceNoteId == voice.id) {
-                                            voicePlayer.stop()
-                                            playingVoiceNoteId = null
-                                        }
-                                        viewModel.onDeleteVoiceNote(voice)
-                                    },
+                                    onDelete = { pendingDeleteVoice = voice },
                                 )
                             }
                         }
@@ -345,6 +341,21 @@ fun MediaGalleryScreen(
                 }
             },
             onDelete = { viewModel.onDeleteMedia(latest) },
+        )
+    }
+
+    pendingDeleteVoice?.let { voice ->
+        ConfirmDeleteDialog(
+            message = stringResource(id = R.string.confirm_delete_voice_note_message),
+            onConfirm = {
+                if (playingVoiceNoteId == voice.id) {
+                    voicePlayer.stop()
+                    playingVoiceNoteId = null
+                }
+                viewModel.onDeleteVoiceNote(voice)
+                pendingDeleteVoice = null
+            },
+            onDismiss = { pendingDeleteVoice = null },
         )
     }
 

@@ -72,8 +72,11 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.PlatformTextStyle
@@ -110,6 +113,8 @@ import com.mewori.app.feature.dailypage.components.StickerCanvasLayer
 import com.mewori.app.feature.dailypage.components.StickerControlBar
 import com.mewori.app.feature.dailypage.components.StickerPickerSheet
 import com.mewori.app.feature.dailypage.components.VoiceNotesSection
+import com.mewori.app.domain.model.VoiceNoteItem
+import com.mewori.app.ui.components.ConfirmDeleteDialog
 import com.mewori.app.ui.theme.MeworiThemeTokens
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -147,21 +152,33 @@ fun DiaryEntryScreen(
     var peekingItem by remember { mutableStateOf<PeekPreviewItem?>(null) }
     var showReferencePicker by remember { mutableStateOf(false) }
     var showStickerSheet by remember { mutableStateOf(false) }
-    var isEditingStickers by remember(uiState.epochDay) { mutableStateOf(false) }
+    var isEditingLocked by rememberSaveable { mutableStateOf(false) }
     var selectedDiaryStickerId by remember(uiState.epochDay) { mutableStateOf<Long?>(null) }
+    var pendingDeleteMedia by remember { mutableStateOf<MediaAttachment?>(null) }
+    var pendingDeleteVoice by remember { mutableStateOf<VoiceNoteItem?>(null) }
+    var pendingDeleteReferenceId by remember { mutableStateOf<Long?>(null) }
+    val focusManager = LocalFocusManager.current
     val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-    LaunchedEffect(isEditingStickers) {
-        if (!isEditingStickers) selectedDiaryStickerId = null
+    val hasSelectedDiarySticker = !isEditingLocked && selectedDiaryStickerId != null &&
+        uiState.stickers.any { it.id == selectedDiaryStickerId }
+    LaunchedEffect(isEditingLocked) {
+        if (isEditingLocked) {
+            selectedDiaryStickerId = null
+            focusManager.clearFocus()
+        }
+    }
+    LaunchedEffect(selectedDiaryStickerId) {
+        if (selectedDiaryStickerId != null) {
+            focusManager.clearFocus()
+        }
     }
     LaunchedEffect(isImeVisible) {
         if (isImeVisible) {
             selectedDiaryStickerId = null
-            isEditingStickers = false
         }
     }
     LaunchedEffect(uiState.stickers.isEmpty()) {
         if (uiState.stickers.isEmpty()) {
-            isEditingStickers = false
             selectedDiaryStickerId = null
         }
     }
@@ -524,12 +541,23 @@ fun DiaryEntryScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { showStickerSheet = true }) {
+                    IconButton(onClick = { isEditingLocked = !isEditingLocked }) {
                         Icon(
-                            imageVector = Icons.Outlined.EmojiEmotions,
-                            contentDescription = stringResource(id = R.string.diary_add_sticker),
-                            tint = if (isEditingStickers) colors.sakuraDeep else colors.inkPrimary,
+                            imageVector = if (isEditingLocked) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
+                            contentDescription = stringResource(
+                                id = if (isEditingLocked) R.string.cd_unlock_editing else R.string.cd_lock_editing,
+                            ),
+                            tint = if (isEditingLocked) colors.sakuraDeep else colors.inkPrimary,
                         )
+                    }
+                    if (!isEditingLocked) {
+                        IconButton(onClick = { showStickerSheet = true }) {
+                            Icon(
+                                imageVector = Icons.Outlined.EmojiEmotions,
+                                contentDescription = stringResource(id = R.string.diary_add_sticker),
+                                tint = if (hasSelectedDiarySticker) colors.sakuraDeep else colors.inkPrimary,
+                            )
+                        }
                     }
                     IconButton(onClick = viewModel::onPreviousDay) {
                         Icon(
@@ -563,7 +591,7 @@ fun DiaryEntryScreen(
             )
         },
         bottomBar = {
-            val activeSticker = if (isEditingStickers && !isImeVisible) {
+            val activeSticker = if (!isEditingLocked && !isImeVisible) {
                 uiState.stickers.firstOrNull { it.id == selectedDiaryStickerId }
             } else {
                 null
@@ -591,7 +619,7 @@ fun DiaryEntryScreen(
                 .imePadding()
                 .verticalScroll(
                     state = scrollState,
-                    enabled = !isEditingStickers,
+                    enabled = !hasSelectedDiarySticker,
                 )
                 .padding(bottom = 48.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -674,7 +702,7 @@ fun DiaryEntryScreen(
                 MoodSelectorBar(
                     selectedMoodId = localMood?.id,
                     onSelectMood = { mood ->
-                        if (uiState.isLoading) return@MoodSelectorBar
+                        if (uiState.isLoading || isEditingLocked) return@MoodSelectorBar
                         if (uiState.pageTurnSoundEnabled) soundPlayer.playSoftPop()
                         localMood = mood
                         draftHolder.mood = mood
@@ -794,13 +822,14 @@ fun DiaryEntryScreen(
                                 BasicTextField(
                                     value = localTitle,
                                     onValueChange = {
-                                        if (uiState.isLoading) return@BasicTextField
+                                        if (uiState.isLoading || isEditingLocked) return@BasicTextField
                                         hasLocalEdits = true
                                         localTitle = it
                                         draftHolder.title = it
                                         draftHolder.dirty = true
                                     },
                                     enabled = !uiState.isLoading,
+                                    readOnly = isEditingLocked,
                                     singleLine = true,
                                     textStyle = MaterialTheme.typography.titleMedium.copy(
                                         fontFamily = activeFontFamily,
@@ -935,7 +964,7 @@ fun DiaryEntryScreen(
                             BasicTextField(
                                 value = localContentValue,
                                 onValueChange = { updated ->
-                                    if (uiState.isLoading) return@BasicTextField
+                                    if (uiState.isLoading || isEditingLocked) return@BasicTextField
                                     val previousText = localContentValue.text
                                     val previousSelection = localContentValue.selection
                                     val textChanged = updated.text != previousText
@@ -977,6 +1006,7 @@ fun DiaryEntryScreen(
                                 },
                                 textStyle = diaryAlignedStyle,
                                 enabled = !uiState.isLoading,
+                                readOnly = isEditingLocked,
                                 cursorBrush = SolidColor(colors.sakuraDeep),
                                 onTextLayout = { layout ->
                                     diaryTextLayout = layout
@@ -1010,34 +1040,14 @@ fun DiaryEntryScreen(
                                 color = colors.inkMuted,
                             )
 
-                            if (uiState.stickers.isNotEmpty()) {
-                                Box(
-                                    modifier = Modifier
-                                        .heightIn(min = 48.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .clickable { isEditingStickers = !isEditingStickers },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = if (isEditingStickers) colors.sakuraDeep else colors.sakuraSoft.copy(alpha = 0.72f),
-                                    ) {
-                                        Text(
-                                            text = stringResource(
-                                                id = if (isEditingStickers) {
-                                                    R.string.diary_lock_stickers
-                                                } else {
-                                                    R.string.diary_edit_stickers
-                                                },
-                                            ),
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontWeight = FontWeight.Medium,
-                                            ),
-                                            color = if (isEditingStickers) colors.paperElevated else colors.sakuraDeep,
-                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                                        )
-                                    }
-                                }
+                            if (isEditingLocked) {
+                                Text(
+                                    text = stringResource(id = R.string.editing_locked_banner),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.sakuraDeep,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
                     }
@@ -1053,6 +1063,7 @@ fun DiaryEntryScreen(
                             .padding(end = 6.dp, bottom = 2.dp),
                     ) {
                         BlackCatCornerSticker(
+                            stickerId = uiState.cornerCatStickerId,
                             modifier = Modifier.size(width = 66.dp, height = 74.dp),
                         )
                     }
@@ -1065,7 +1076,7 @@ fun DiaryEntryScreen(
                     ) {
                         StickerCanvasLayer(
                             stickers = uiState.stickers,
-                            isEditable = isEditingStickers,
+                            isEditable = !isEditingLocked,
                             onStickerTransformed = viewModel::onUpdateStickerTransform,
                             onDeleteSticker = viewModel::onDeleteSticker,
                             externalSelectedStickerId = selectedDiaryStickerId,
@@ -1118,7 +1129,7 @@ fun DiaryEntryScreen(
                         onCaptureVideo = { requestCamera(DiaryCameraMode.VIDEO) },
                         onOpenAttachment = { viewingMedia = it },
                         onUpdateCaption = viewModel::onUpdateMediaCaption,
-                        onDeleteAttachment = viewModel::onDeleteMedia,
+                        onDeleteAttachment = { item -> pendingDeleteMedia = item },
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                         onPeekStart = { peekingItem = PeekPreviewItem.Media(it) },
                         onPeekEnd = { peekingItem = null },
@@ -1186,13 +1197,7 @@ fun DiaryEntryScreen(
                                 playingVoiceNoteId = if (started) item.id else null
                             }
                         },
-                        onDeleteVoiceNote = { item ->
-                            if (playingVoiceNoteId == item.id) {
-                                voicePlayer.stop()
-                                playingVoiceNoteId = null
-                            }
-                            viewModel.onDeleteVoiceNote(item)
-                        },
+                        onDeleteVoiceNote = { item -> pendingDeleteVoice = item },
                     )
                 }
             }
@@ -1205,7 +1210,7 @@ fun DiaryEntryScreen(
                     if (uiState.pageTurnSoundEnabled) soundPlayer.playSoftPop()
                     viewModel.onNavigateToDay(targetEpochDay)
                 },
-                onDeleteReference = viewModel::onDeleteReference,
+                onDeleteReference = { id -> pendingDeleteReferenceId = id },
             )
 
             Row(
@@ -1254,9 +1259,47 @@ fun DiaryEntryScreen(
             onSelectSticker = { sticker ->
                 if (uiState.pageTurnSoundEnabled) soundPlayer.playSoftPop()
                 viewModel.onAddSticker(sticker)
-                isEditingStickers = true
+                isEditingLocked = false
             },
             onDismiss = { showStickerSheet = false },
+        )
+    }
+
+    pendingDeleteMedia?.let { media ->
+        ConfirmDeleteDialog(
+            message = stringResource(id = R.string.confirm_delete_media_message),
+            onConfirm = {
+                if (viewingMedia?.id == media.id) viewingMedia = null
+                viewModel.onDeleteMedia(media)
+                pendingDeleteMedia = null
+            },
+            onDismiss = { pendingDeleteMedia = null },
+        )
+    }
+
+    pendingDeleteVoice?.let { voice ->
+        ConfirmDeleteDialog(
+            message = stringResource(id = R.string.confirm_delete_voice_note_message),
+            onConfirm = {
+                if (playingVoiceNoteId == voice.id) {
+                    voicePlayer.stop()
+                    playingVoiceNoteId = null
+                }
+                viewModel.onDeleteVoiceNote(voice)
+                pendingDeleteVoice = null
+            },
+            onDismiss = { pendingDeleteVoice = null },
+        )
+    }
+
+    pendingDeleteReferenceId?.let { refId ->
+        ConfirmDeleteDialog(
+            message = stringResource(id = R.string.confirm_delete_reference_message),
+            onConfirm = {
+                viewModel.onDeleteReference(refId)
+                pendingDeleteReferenceId = null
+            },
+            onDismiss = { pendingDeleteReferenceId = null },
         )
     }
 

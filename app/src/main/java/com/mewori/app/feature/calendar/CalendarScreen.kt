@@ -700,6 +700,7 @@ private fun WelcomeProfileDialog(
         },
         text = {
             if (step == 0) {
+                var enableCycleToggle by remember { mutableStateOf(false) }
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
                         text = stringResource(id = R.string.onboarding_cycle_explanation),
@@ -707,8 +708,49 @@ private fun WelcomeProfileDialog(
                         color = colors.inkSecondary,
                     )
 
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = colors.paperElevated,
+                        border = BorderStroke(1.dp, colors.paperLine),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(id = R.string.onboarding_cycle_toggle_title),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.inkPrimary,
+                                )
+                                Text(
+                                    text = stringResource(id = R.string.onboarding_cycle_toggle_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.inkSecondary,
+                                )
+                            }
+                            androidx.compose.material3.Switch(
+                                checked = enableCycleToggle,
+                                onCheckedChange = { enableCycleToggle = it },
+                                colors = androidx.compose.material3.SwitchDefaults.colors(
+                                    checkedThumbColor = colors.paperElevated,
+                                    checkedTrackColor = colors.sakuraDeep,
+                                ),
+                            )
+                        }
+                    }
+
                     Button(
-                        onClick = { proceedFromProfile(enableCycle = true) },
+                        onClick = { proceedFromProfile(enableCycle = enableCycleToggle) },
                         shape = MaterialTheme.shapes.medium,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = colors.sakuraDeep,
@@ -716,19 +758,7 @@ private fun WelcomeProfileDialog(
                         ),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(text = stringResource(id = R.string.onboarding_option_female))
-                    }
-
-                    OutlinedButton(
-                        onClick = { proceedFromProfile(enableCycle = false) },
-                        shape = MaterialTheme.shapes.medium,
-                        border = BorderStroke(1.dp, colors.paperLine),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            text = stringResource(id = R.string.onboarding_option_male),
-                            color = colors.inkPrimary,
-                        )
+                        Text(text = stringResource(id = R.string.onboarding_option_continue))
                     }
                 }
             } else {

@@ -1,6 +1,7 @@
 package com.mewori.app.feature.upcoming
 
 import android.Manifest
+import android.app.Activity
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -10,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -33,7 +35,11 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Star
@@ -71,9 +77,11 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,6 +91,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -90,10 +99,13 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mewori.app.R
+import com.mewori.app.core.alarm.AlarmSoundPickerHelper
+import com.mewori.app.core.alarm.AlarmSoundPreviewPlayer
 import com.mewori.app.core.permission.AlarmPermissionDialog
 import com.mewori.app.core.permission.AlarmPermissionHelper
 import com.mewori.app.core.util.CyclePhase
 import com.mewori.app.core.util.CycleStatus
+import com.mewori.app.core.util.LocalPhotoStorage
 import com.mewori.app.domain.model.CycleLog
 import com.mewori.app.domain.model.PlanItemType
 import com.mewori.app.domain.model.SpecialDayRepeat
@@ -102,7 +114,10 @@ import com.mewori.app.feature.dailypage.components.ReminderColorPickerRow
 import com.mewori.app.feature.dailypage.components.SpecialDayRepeatSelector
 import com.mewori.app.feature.dailypage.components.repeatDisplayLabel
 import com.mewori.app.feature.dailypage.components.specialDayRepeatDisplayLabel
+import com.mewori.app.ui.components.ConfirmDeleteDialog
+import com.mewori.app.ui.components.ConfirmDiscardDraftDialog
 import com.mewori.app.ui.theme.MeworiThemeTokens
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -136,6 +151,42 @@ fun UpcomingEventsScreen(
     var showPeriodDatePicker by remember { mutableStateOf(false) }
     var showPermissionDialog by remember { mutableStateOf(false) }
     var permissionStatus by remember { mutableStateOf(AlarmPermissionHelper.checkStatus(context)) }
+    var pendingDeleteTaskId by remember { mutableStateOf<Long?>(null) }
+    var pendingDeleteEventId by remember { mutableStateOf<Long?>(null) }
+    var pendingDeleteCycleLogId by remember { mutableStateOf<Long?>(null) }
+    val scope = rememberCoroutineScope()
+
+    val ringtonePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val uri = AlarmSoundPickerHelper.extractRingtoneUri(result.data)
+            if (uri != null) {
+                val title = AlarmSoundPickerHelper.resolveSoundTitle(context, uri)
+                viewModel.onEditorSoundSelected(uri.toString(), title)
+            }
+        }
+    }
+
+    val deviceAudioPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val uri = result.data?.data
+            if (uri != null) {
+                AlarmSoundPickerHelper.takePersistableReadPermission(context, uri)
+                val title = AlarmSoundPickerHelper.resolveSoundTitle(context, uri)
+                scope.launch {
+                    val importedPath = LocalPhotoStorage.importAlarmSound(context, uri)
+                    if (importedPath != null) {
+                        viewModel.onEditorSoundImported(importedPath, title)
+                    } else {
+                        viewModel.onEditorSoundSelected(uri.toString(), title)
+                    }
+                }
+            }
+        }
+    }
 
     val notificationLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -220,7 +271,7 @@ fun UpcomingEventsScreen(
                         onCycleLengthChange = viewModel::onSetCycleLength,
                         onPeriodDurationChange = viewModel::onSetPeriodDuration,
                         onUpdateCycleLogDuration = viewModel::onUpdateCycleLogDuration,
-                        onDeleteCycleLog = viewModel::onDeleteCycleLog,
+                        onDeleteCycleLog = { logId -> pendingDeleteCycleLogId = logId },
                     )
                 }
             }
@@ -402,7 +453,7 @@ fun UpcomingEventsScreen(
                                             .padding(horizontal = 8.dp, vertical = 3.dp),
                                     )
                                     IconButton(
-                                        onClick = { viewModel.onDeleteTask(task.id) },
+                                        onClick = { pendingDeleteTaskId = task.id },
                                     ) {
                                         Icon(
                                             imageVector = Icons.Outlined.DeleteOutline,
@@ -492,7 +543,7 @@ fun UpcomingEventsScreen(
                                             .padding(horizontal = 8.dp, vertical = 3.dp),
                                     )
                                     IconButton(
-                                        onClick = { viewModel.onDeleteEvent(event.id) },
+                                        onClick = { pendingDeleteEventId = event.id },
                                     ) {
                                         Icon(
                                             imageVector = Icons.Outlined.DeleteOutline,
@@ -647,6 +698,20 @@ fun UpcomingEventsScreen(
         },
         onDaysBeforeChange = viewModel::onEditorDaysBeforeChange,
         onRemindTimeChange = viewModel::onEditorRemindTimeChange,
+        onPickSystemRingtone = {
+            ringtonePickerLauncher.launch(
+                AlarmSoundPickerHelper.buildRingtonePickerIntent(
+                    context = context,
+                    currentUriString = uiState.editorState.soundUri,
+                ),
+            )
+        },
+        onPickDeviceAudio = {
+            deviceAudioPickerLauncher.launch(
+                AlarmSoundPickerHelper.buildSafAudioPickerIntent(),
+            )
+        },
+        onResetSound = { viewModel.onEditorSoundSelected(null, null) },
         onColorChange = viewModel::onEditorColorChange,
         onSave = {
             if (uiState.pageTurnSoundEnabled && uiState.editorState.title.isNotBlank()) {
@@ -656,6 +721,39 @@ fun UpcomingEventsScreen(
         },
         onDismiss = viewModel::onDismissEditor,
     )
+
+    pendingDeleteTaskId?.let { taskId ->
+        ConfirmDeleteDialog(
+            message = stringResource(id = R.string.confirm_delete_task_message),
+            onConfirm = {
+                viewModel.onDeleteTask(taskId)
+                pendingDeleteTaskId = null
+            },
+            onDismiss = { pendingDeleteTaskId = null },
+        )
+    }
+
+    pendingDeleteEventId?.let { eventId ->
+        ConfirmDeleteDialog(
+            message = stringResource(id = R.string.confirm_delete_special_day_message),
+            onConfirm = {
+                viewModel.onDeleteEvent(eventId)
+                pendingDeleteEventId = null
+            },
+            onDismiss = { pendingDeleteEventId = null },
+        )
+    }
+
+    pendingDeleteCycleLogId?.let { logId ->
+        ConfirmDeleteDialog(
+            message = stringResource(id = R.string.confirm_delete_cycle_log_message),
+            onConfirm = {
+                viewModel.onDeleteCycleLog(logId)
+                pendingDeleteCycleLogId = null
+            },
+            onDismiss = { pendingDeleteCycleLogId = null },
+        )
+    }
 
     if (showPermissionDialog) {
         AlarmPermissionDialog(
@@ -1126,6 +1224,9 @@ private fun PlannedEventEditorDialog(
     onRemindMeChange: (Boolean) -> Unit,
     onDaysBeforeChange: (Int) -> Unit,
     onRemindTimeChange: (Int, Int) -> Unit,
+    onPickSystemRingtone: () -> Unit,
+    onPickDeviceAudio: () -> Unit,
+    onResetSound: () -> Unit,
     onColorChange: (Long?) -> Unit,
     onSave: () -> Unit,
     onDismiss: () -> Unit,
@@ -1133,12 +1234,53 @@ private fun PlannedEventEditorDialog(
     if (!state.isVisible) return
 
     val colors = MeworiThemeTokens.colors
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
+    val initialTitle = remember(state.editingId, state.isVisible) { state.title }
+    val initialNotes = remember(state.editingId, state.isVisible) { state.notes }
+    val hasUnsavedText = state.title != initialTitle || state.notes != initialNotes
+    var showDiscardConfirm by remember(state.editingId, state.isVisible) { mutableStateOf(false) }
+    val soundPreviewPlayer = remember(context) { AlarmSoundPreviewPlayer(context) }
+    var isPreviewPlaying by remember { mutableStateOf(false) }
     val dayOptions = listOf(0, 1, 3, 5, 7)
 
+    DisposableEffect(soundPreviewPlayer) {
+        onDispose {
+            soundPreviewPlayer.stop()
+            isPreviewPlaying = false
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, soundPreviewPlayer) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && isPreviewPlaying) {
+                soundPreviewPlayer.stop()
+                isPreviewPlaying = false
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(state.isVisible, state.remindMe, state.soundUri) {
+        if (isPreviewPlaying) {
+            soundPreviewPlayer.stop()
+            isPreviewPlaying = false
+        }
+    }
+
+    val requestDismiss = {
+        if (hasUnsavedText) {
+            showDiscardConfirm = true
+        } else {
+            onDismiss()
+        }
+    }
+
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = requestDismiss,
         containerColor = colors.paperSurface,
         shape = MaterialTheme.shapes.large,
         title = {
@@ -1398,6 +1540,122 @@ private fun PlannedEventEditorDialog(
                             color = colors.sakuraDeep,
                         )
                     }
+
+                    if (state.kind != PlannedEditorKind.SPECIAL_DAY) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = state.soundTitle
+                                        ?: stringResource(id = R.string.task_editor_sound_default),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.inkSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                IconButton(
+                                    onClick = {
+                                        if (isPreviewPlaying) {
+                                            soundPreviewPlayer.stop()
+                                            isPreviewPlaying = false
+                                        } else {
+                                            isPreviewPlaying = soundPreviewPlayer.play(state.soundUri) {
+                                                isPreviewPlaying = false
+                                            }
+                                        }
+                                    },
+                                ) {
+                                    Icon(
+                                        imageVector = if (isPreviewPlaying) {
+                                            Icons.Outlined.Stop
+                                        } else {
+                                            Icons.Outlined.PlayArrow
+                                        },
+                                        contentDescription = stringResource(
+                                            id = if (isPreviewPlaying) {
+                                                R.string.cd_stop_preview_alarm_sound
+                                            } else {
+                                                R.string.cd_preview_alarm_sound
+                                            },
+                                        ),
+                                        tint = colors.sakuraDeep,
+                                    )
+                                }
+                                if (state.soundUri != null) {
+                                    TextButton(onClick = onResetSound) {
+                                        Text(
+                                            text = stringResource(id = R.string.task_editor_sound_reset),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colors.inkMuted,
+                                        )
+                                    }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        if (isPreviewPlaying) {
+                                            soundPreviewPlayer.stop()
+                                            isPreviewPlaying = false
+                                        }
+                                        onPickSystemRingtone()
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    shape = MaterialTheme.shapes.small,
+                                    border = BorderStroke(1.dp, colors.paperLine),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.MusicNote,
+                                        contentDescription = null,
+                                        tint = colors.sakuraDeep,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = stringResource(id = R.string.task_editor_pick_ringtone),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.inkPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        if (isPreviewPlaying) {
+                                            soundPreviewPlayer.stop()
+                                            isPreviewPlaying = false
+                                        }
+                                        onPickDeviceAudio()
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    shape = MaterialTheme.shapes.small,
+                                    border = BorderStroke(1.dp, colors.paperLine),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.LibraryMusic,
+                                        contentDescription = null,
+                                        tint = colors.sakuraDeep,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = stringResource(id = R.string.task_editor_pick_song),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.inkPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         },
@@ -1413,11 +1671,21 @@ private fun PlannedEventEditorDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = requestDismiss) {
                 Text(text = stringResource(id = R.string.action_cancel), color = colors.inkSecondary)
             }
         },
     )
+
+    if (showDiscardConfirm) {
+        ConfirmDiscardDraftDialog(
+            onDiscard = {
+                showDiscardConfirm = false
+                onDismiss()
+            },
+            onKeepEditing = { showDiscardConfirm = false },
+        )
+    }
 
     if (showDatePicker) {
         val pickerState = rememberDatePickerState(initialSelectedDateMillis = epochDay * 86_400_000L)
