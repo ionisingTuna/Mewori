@@ -31,6 +31,8 @@ data class TaskItem(
     val colorArgb: Long? = null,
     val repeatRule: SpecialDayRepeat = SpecialDayRepeat.NONE,
     val repeatDaysMask: Int = 0,
+    val repeatEndEpochDay: Long? = null,
+    val excludedEpochDays: Set<Long> = emptySet(),
     val itemType: PlanItemType = PlanItemType.TASK,
     val isCheckable: Boolean = true,
     val createdAtMillis: Long = System.currentTimeMillis(),
@@ -72,6 +74,13 @@ data class TaskItem(
     fun occursOn(date: LocalDate): Boolean {
         val start = baseDate
         if (date.isBefore(start)) return false
+        val targetEpoch = date.toEpochDay()
+        if (repeatEndEpochDay != null && targetEpoch > repeatEndEpochDay) return false
+        if (targetEpoch in excludedEpochDays) return false
+        return matchesRecurrencePattern(date, start)
+    }
+
+    private fun matchesRecurrencePattern(date: LocalDate, start: LocalDate): Boolean {
         return when (repeatRule) {
             SpecialDayRepeat.NONE -> date == start
             SpecialDayRepeat.DAILY -> true
@@ -92,6 +101,25 @@ data class TaskItem(
     }
 
     fun nextOccurrenceOnOrAfter(fromDate: LocalDate): LocalDate? {
+        var cursor = fromDate
+        var attempts = 0
+        while (attempts < MAX_EXCLUSION_SKIPS) {
+            val candidate = nextRawOccurrenceOnOrAfter(cursor) ?: return null
+            val candidateEpoch = candidate.toEpochDay()
+            if (repeatEndEpochDay != null && candidateEpoch > repeatEndEpochDay) {
+                return null
+            }
+            if (candidateEpoch !in excludedEpochDays) {
+                return candidate
+            }
+            if (repeatRule == SpecialDayRepeat.NONE) return null
+            cursor = candidate.plusDays(1)
+            attempts++
+        }
+        return null
+    }
+
+    private fun nextRawOccurrenceOnOrAfter(fromDate: LocalDate): LocalDate? {
         val start = baseDate
         val anchor = if (fromDate.isBefore(start)) start else fromDate
         return when (repeatRule) {
@@ -134,6 +162,10 @@ data class TaskItem(
                 candidate
             }
         }
+    }
+
+    companion object {
+        private const val MAX_EXCLUSION_SKIPS = 366
     }
 
     fun occurrencesInRange(startDate: LocalDate, endDate: LocalDate): List<LocalDate> {

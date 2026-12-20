@@ -54,6 +54,7 @@ data class UnifiedPlannedEditorState(
     val title: String = "",
     val notes: String = "",
     val categoryLabel: String = "",
+    val endEpochDay: Long? = null,
     val isCheckable: Boolean = true,
     val repeatRule: SpecialDayRepeat = SpecialDayRepeat.NONE,
     val repeatDaysMask: Int = 0,
@@ -362,6 +363,7 @@ class UpcomingEventsViewModel @Inject constructor(
                 kind = PlannedEditorKind.SPECIAL_DAY,
                 title = persisted.title,
                 categoryLabel = persisted.categoryLabel,
+                endEpochDay = persisted.endEpochDay,
                 isCheckable = false,
                 repeatRule = persisted.repeatRule,
                 repeatDaysMask = SpecialDay.effectiveRepeatDaysMask(persisted.repeatRule, persisted.repeatDaysMask, persisted.epochDay),
@@ -408,14 +410,21 @@ class UpcomingEventsViewModel @Inject constructor(
         val oldDefaultBit = SpecialDay.bitFor(LocalDate.ofEpochDay(oldEpochDay).dayOfWeek)
         val newDefaultBit = SpecialDay.bitFor(LocalDate.ofEpochDay(epochDay).dayOfWeek)
         editorStateFlow.update { current ->
+            val adjustedEnd = current.endEpochDay?.takeIf { it > epochDay }
             if (current.repeatRule == SpecialDayRepeat.WEEKLY &&
                 (current.repeatDaysMask == 0 || current.repeatDaysMask == oldDefaultBit)
             ) {
-                current.copy(repeatDaysMask = newDefaultBit)
+                current.copy(repeatDaysMask = newDefaultBit, endEpochDay = adjustedEnd)
             } else {
-                current
+                current.copy(endEpochDay = adjustedEnd)
             }
         }
+    }
+
+    fun onEditorEndEpochDayChange(endEpochDay: Long?) {
+        val startEpoch = editorEpochDayFlow.value
+        val sanitized = endEpochDay?.takeIf { it > startEpoch }
+        editorStateFlow.update { it.copy(endEpochDay = sanitized) }
     }
 
     fun onEditorKindChange(kind: PlannedEditorKind) {
@@ -583,6 +592,7 @@ class UpcomingEventsViewModel @Inject constructor(
                         val toSave = if (existing != null) {
                             existing.copy(
                                 epochDay = epochDay,
+                                endEpochDay = current.endEpochDay?.takeIf { it > epochDay },
                                 title = trimmedTitle,
                                 categoryLabel = cleanCategory,
                                 repeatRule = current.repeatRule,
@@ -596,6 +606,7 @@ class UpcomingEventsViewModel @Inject constructor(
                         } else {
                             SpecialDay(
                                 epochDay = epochDay,
+                                endEpochDay = current.endEpochDay?.takeIf { it > epochDay },
                                 title = trimmedTitle,
                                 categoryLabel = cleanCategory,
                                 repeatRule = current.repeatRule,
@@ -626,6 +637,36 @@ class UpcomingEventsViewModel @Inject constructor(
             taskRepository.deleteTask(taskId)
             MeworiWidgetProvider.requestUpdate(appContext)
         }
+    }
+
+    fun onDeleteRepeatingTaskOccurrence(taskId: Long, epochDay: Long) {
+        viewModelScope.launch {
+            taskRepository.deleteRepeatingTaskOccurrence(taskId, epochDay)
+            rescheduleRepeatingTaskAlarm(taskId)
+            MeworiWidgetProvider.requestUpdate(appContext)
+        }
+    }
+
+    fun onDeleteRepeatingTaskFromDay(taskId: Long, fromEpochDay: Long) {
+        viewModelScope.launch {
+            taskRepository.deleteRepeatingTaskFromDay(taskId, fromEpochDay)
+            rescheduleRepeatingTaskAlarm(taskId)
+            MeworiWidgetProvider.requestUpdate(appContext)
+        }
+    }
+
+    private suspend fun rescheduleRepeatingTaskAlarm(taskId: Long) {
+        val updated = taskRepository.getTaskById(taskId)
+        if (updated == null || !updated.alarmEnabled) {
+            alarmScheduler.cancelTaskAlarm(taskId)
+            return
+        }
+        val completedDays = taskRepository.getCompletedEpochDaysFrom(taskId, LocalDate.now().toEpochDay())
+        alarmScheduler.scheduleTaskAlarm(
+            task = updated,
+            completedEpochDays = completedDays,
+            cancelExistingSnooze = true,
+        )
     }
 
     fun onDeleteEvent(id: Long) {

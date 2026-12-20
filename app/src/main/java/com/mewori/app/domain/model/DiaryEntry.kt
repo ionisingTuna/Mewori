@@ -11,3 +11,11 @@ data class DiaryEntry(
     val isBlank: Boolean
         get() = title.isBlank() && content.isBlank() && mood == null
 }
+
+data class DiaryExtraPage(
+    val id: Long = 0L,
+    val epochDay: Long,
+    val pageIndex: Int,
+    val content: String = "",
+    val updatedAtMillis: Long = System.currentTimeMillis(),
+)

@@ -116,6 +116,7 @@ import com.mewori.app.feature.dailypage.components.repeatDisplayLabel
 import com.mewori.app.feature.dailypage.components.specialDayRepeatDisplayLabel
 import com.mewori.app.ui.components.ConfirmDeleteDialog
 import com.mewori.app.ui.components.ConfirmDiscardDraftDialog
+import com.mewori.app.ui.components.RepeatingTaskDeleteDialog
 import com.mewori.app.ui.theme.MeworiThemeTokens
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -151,7 +152,7 @@ fun UpcomingEventsScreen(
     var showPeriodDatePicker by remember { mutableStateOf(false) }
     var showPermissionDialog by remember { mutableStateOf(false) }
     var permissionStatus by remember { mutableStateOf(AlarmPermissionHelper.checkStatus(context)) }
-    var pendingDeleteTaskId by remember { mutableStateOf<Long?>(null) }
+    var pendingDeleteTask by remember { mutableStateOf<Pair<com.mewori.app.domain.model.TaskItem, Long>?>(null) }
     var pendingDeleteEventId by remember { mutableStateOf<Long?>(null) }
     var pendingDeleteCycleLogId by remember { mutableStateOf<Long?>(null) }
     val scope = rememberCoroutineScope()
@@ -453,7 +454,7 @@ fun UpcomingEventsScreen(
                                             .padding(horizontal = 8.dp, vertical = 3.dp),
                                     )
                                     IconButton(
-                                        onClick = { pendingDeleteTaskId = task.id },
+                                        onClick = { pendingDeleteTask = task to item.sortEpochDay },
                                     ) {
                                         Icon(
                                             imageVector = Icons.Outlined.DeleteOutline,
@@ -469,7 +470,9 @@ fun UpcomingEventsScreen(
                         is UpcomingTimelineItem.PlannedEvent -> {
                             val event = item.specialDay
                             val daysLeft = event.daysRemainingFrom(uiState.today)
+                            val isOngoingRange = event.isMultiDay && event.occursOn(uiState.today)
                             val badge = when {
+                                isOngoingRange -> stringResource(id = R.string.special_day_in_progress)
                                 daysLeft == 0L -> stringResource(id = R.string.special_day_today)
                                 daysLeft == 1L -> stringResource(id = R.string.special_day_tomorrow)
                                 else -> pluralStringResource(
@@ -478,7 +481,11 @@ fun UpcomingEventsScreen(
                                     daysLeft,
                                 )
                             }
-                            val nextDateLabel = LocalDate.ofEpochDay(item.sortEpochDay).format(dateFormatter)
+                            val nextDateLabel = if (event.isMultiDay) {
+                                "${event.baseDate.format(dateFormatter)} – ${event.effectiveEndDate.format(dateFormatter)}"
+                            } else {
+                                LocalDate.ofEpochDay(item.sortEpochDay).format(dateFormatter)
+                            }
                             val repeatDisplay = specialDayRepeatDisplayLabel(event)
                             val repeatText = if (repeatDisplay.isNotEmpty()) {
                                 " • $repeatDisplay"
@@ -674,6 +681,7 @@ fun UpcomingEventsScreen(
         epochDay = uiState.editorEpochDay,
         dateFormatter = dateFormatter,
         onEpochDayChange = viewModel::onEditorEpochDayChange,
+        onEndEpochDayChange = viewModel::onEditorEndEpochDayChange,
         onKindChange = { kind ->
             viewModel.onEditorKindChange(kind)
             if (kind != PlannedEditorKind.TASK) {
@@ -722,15 +730,33 @@ fun UpcomingEventsScreen(
         onDismiss = viewModel::onDismissEditor,
     )
 
-    pendingDeleteTaskId?.let { taskId ->
-        ConfirmDeleteDialog(
-            message = stringResource(id = R.string.confirm_delete_task_message),
-            onConfirm = {
-                viewModel.onDeleteTask(taskId)
-                pendingDeleteTaskId = null
-            },
-            onDismiss = { pendingDeleteTaskId = null },
-        )
+    pendingDeleteTask?.let { (task, occurrenceEpochDay) ->
+        if (task.isRepeating) {
+            RepeatingTaskDeleteDialog(
+                onDeleteOnlyThis = {
+                    viewModel.onDeleteRepeatingTaskOccurrence(task.id, occurrenceEpochDay)
+                    pendingDeleteTask = null
+                },
+                onDeleteThisAndFuture = {
+                    viewModel.onDeleteRepeatingTaskFromDay(task.id, occurrenceEpochDay)
+                    pendingDeleteTask = null
+                },
+                onDeleteEntireSeries = {
+                    viewModel.onDeleteTask(task.id)
+                    pendingDeleteTask = null
+                },
+                onDismiss = { pendingDeleteTask = null },
+            )
+        } else {
+            ConfirmDeleteDialog(
+                message = stringResource(id = R.string.confirm_delete_task_message),
+                onConfirm = {
+                    viewModel.onDeleteTask(task.id)
+                    pendingDeleteTask = null
+                },
+                onDismiss = { pendingDeleteTask = null },
+            )
+        }
     }
 
     pendingDeleteEventId?.let { eventId ->
@@ -1214,6 +1240,7 @@ private fun PlannedEventEditorDialog(
     epochDay: Long,
     dateFormatter: DateTimeFormatter,
     onEpochDayChange: (Long) -> Unit,
+    onEndEpochDayChange: (Long?) -> Unit,
     onKindChange: (PlannedEditorKind) -> Unit,
     onTitleChange: (String) -> Unit,
     onNotesChange: (String) -> Unit,
@@ -1237,6 +1264,7 @@ private fun PlannedEventEditorDialog(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var showDatePicker by remember { mutableStateOf(false) }
+    var showEndDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
     val initialTitle = remember(state.editingId, state.isVisible) { state.title }
     val initialNotes = remember(state.editingId, state.isVisible) { state.notes }
@@ -1336,24 +1364,64 @@ private fun PlannedEventEditorDialog(
                     }
                 }
 
-                OutlinedButton(
-                    onClick = { showDatePicker = true },
-                    shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, colors.sakuraPink),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.CalendarMonth,
-                        contentDescription = null,
-                        tint = colors.sakuraDeep,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        text = LocalDate.ofEpochDay(epochDay).format(dateFormatter),
-                        color = colors.inkPrimary,
-                        modifier = Modifier.padding(start = 8.dp),
-                    )
-                }
+                    OutlinedButton(
+                        onClick = { showDatePicker = true },
+                        shape = MaterialTheme.shapes.medium,
+                        border = BorderStroke(1.dp, colors.sakuraPink),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.CalendarMonth,
+                            contentDescription = null,
+                            tint = colors.sakuraDeep,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = LocalDate.ofEpochDay(epochDay).format(dateFormatter),
+                            color = colors.inkPrimary,
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
+                    }
+
+                    if (state.kind == PlannedEditorKind.SPECIAL_DAY) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedButton(
+                                onClick = { showEndDatePicker = true },
+                                shape = MaterialTheme.shapes.medium,
+                                border = BorderStroke(1.dp, colors.paperLine),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.CalendarMonth,
+                                    contentDescription = null,
+                                    tint = colors.sakuraDeep,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                val endText = state.endEpochDay?.takeIf { it > epochDay }?.let {
+                                    LocalDate.ofEpochDay(it).format(dateFormatter)
+                                } ?: stringResource(id = R.string.special_day_end_date_label)
+                                Text(
+                                    text = endText,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.inkPrimary,
+                                    modifier = Modifier.padding(start = 6.dp),
+                                )
+                            }
+                            if (state.endEpochDay != null && state.endEpochDay > epochDay) {
+                                TextButton(onClick = { onEndEpochDayChange(null) }) {
+                                    Text(
+                                        text = stringResource(id = R.string.special_day_clear_end_date),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.inkMuted,
+                                    )
+                                }
+                            }
+                        }
+                    }
 
                 OutlinedTextField(
                     value = state.title,
@@ -1709,6 +1777,43 @@ private fun PlannedEventEditorDialog(
             },
             dismissButton = {
                 TextButton(onClick = { showDatePicker = false }) {
+                    Text(text = stringResource(id = R.string.action_cancel))
+                }
+            },
+        ) {
+            DatePicker(state = pickerState)
+        }
+    }
+
+    if (showEndDatePicker) {
+        val minEndMillis = epochDay * 86_400_000L
+        val initialMillis = (state.endEpochDay?.coerceAtLeast(epochDay) ?: epochDay) * 86_400_000L
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = initialMillis,
+            selectableDates = object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long): Boolean = utcTimeMillis >= minEndMillis
+            },
+        )
+        DatePickerDialog(
+            onDismissRequest = { showEndDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pickerState.selectedDateMillis?.let { millis ->
+                            val picked = Instant.ofEpochMilli(millis)
+                                .atZone(ZoneOffset.UTC)
+                                .toLocalDate()
+                                .toEpochDay()
+                            onEndEpochDayChange(if (picked > epochDay) picked else null)
+                        }
+                        showEndDatePicker = false
+                    },
+                ) {
+                    Text(text = stringResource(id = R.string.action_ok))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEndDatePicker = false }) {
                     Text(text = stringResource(id = R.string.action_cancel))
                 }
             },

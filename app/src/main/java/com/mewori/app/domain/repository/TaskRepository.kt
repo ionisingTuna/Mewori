@@ -22,4 +22,6 @@ interface TaskRepository {
     suspend fun moveTaskToDay(taskId: Long, targetEpochDay: Long): TaskItem?
     suspend fun deleteUnusedSoundFileIfOrphaned(soundUri: String?)
     suspend fun deleteTask(taskId: Long)
+    suspend fun deleteRepeatingTaskOccurrence(taskId: Long, epochDay: Long)
+    suspend fun deleteRepeatingTaskFromDay(taskId: Long, fromEpochDay: Long)
 }

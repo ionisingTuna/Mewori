@@ -6,8 +6,10 @@ import com.mewori.app.core.util.LocalPhotoStorage
 import com.mewori.app.data.local.db.MeworiDatabase
 import com.mewori.app.data.local.db.dao.TaskCompletionDao
 import com.mewori.app.data.local.db.dao.TaskDao
+import com.mewori.app.data.local.db.dao.TaskExclusionDao
 import com.mewori.app.data.local.db.entity.TaskCompletionEntity
 import com.mewori.app.data.local.db.entity.TaskEntity
+import com.mewori.app.data.local.db.entity.TaskExclusionEntity
 import com.mewori.app.domain.model.PlanItemType
 import com.mewori.app.domain.model.SpecialDayRepeat
 import com.mewori.app.domain.model.TaskItem
@@ -27,6 +29,7 @@ class TaskRepositoryImpl @Inject constructor(
     private val database: MeworiDatabase,
     private val taskDao: TaskDao,
     private val taskCompletionDao: TaskCompletionDao,
+    private val taskExclusionDao: TaskExclusionDao,
 ) : TaskRepository {
 
     override fun observeTasksForDay(epochDay: Long): Flow<List<TaskItem>> {
@@ -34,10 +37,15 @@ class TaskRepositoryImpl @Inject constructor(
         return combine(
             taskDao.observeForDay(epochDay),
             taskCompletionDao.observeCompletedTaskIdsForDay(epochDay),
-        ) { entities, completedIds ->
+            taskExclusionDao.observeExcludedTaskIdsForDay(epochDay),
+        ) { entities, completedIds, excludedIds ->
             val completedSet = completedIds.toHashSet()
+            val excludedSet = excludedIds.toHashSet()
             entities
-                .map { it.toDomain() }
+                .map { entity ->
+                    val excluded = if (excludedSet.contains(entity.id)) setOf(epochDay) else emptySet()
+                    entity.toDomain(excluded)
+                }
                 .filter { it.occursOn(targetDate) }
                 .map { item ->
                     if (item.isRepeating) {
@@ -68,10 +76,13 @@ class TaskRepositoryImpl @Inject constructor(
         return combine(
             taskDao.observeFromDayOrRepeating(fromEpochDay),
             taskCompletionDao.observeFromDay(fromEpochDay),
-        ) { entities, completions ->
+            taskExclusionDao.observeFromDay(fromEpochDay),
+        ) { entities, completions, exclusions ->
             val completionKeys = completions.mapTo(HashSet()) { it.taskId to it.epochDay }
+            val exclusionsByTask = exclusions.groupBy({ it.taskId }, { it.epochDay })
+                .mapValues { (_, days) -> days.toSet() }
             resolveUpcomingTasks(
-                tasks = entities.map { it.toDomain() },
+                tasks = entities.map { it.toDomain(exclusionsByTask[it.id].orEmpty()) },
                 completionKeys = completionKeys,
                 fromDate = fromDate,
                 limit = limit,
@@ -86,10 +97,15 @@ class TaskRepositoryImpl @Inject constructor(
     ): Flow<Set<Long>> {
         val startDate = LocalDate.ofEpochDay(startEpochDay)
         val endDate = LocalDate.ofEpochDay(endEpochDay)
-        return taskDao.observeForRange(startEpochDay, endEpochDay).map { entities ->
+        return combine(
+            taskDao.observeForRange(startEpochDay, endEpochDay),
+            taskExclusionDao.observeForRange(startEpochDay, endEpochDay),
+        ) { entities, exclusions ->
+            val exclusionsByTask = exclusions.groupBy({ it.taskId }, { it.epochDay })
+                .mapValues { (_, days) -> days.toSet() }
             val days = HashSet<Long>()
             entities.forEach { entity ->
-                val domain = entity.toDomain()
+                val domain = entity.toDomain(exclusionsByTask[entity.id].orEmpty())
                 domain.occurrencesInRange(startDate, endDate).forEach { date ->
                     days += date.toEpochDay()
                 }
@@ -99,11 +115,16 @@ class TaskRepositoryImpl @Inject constructor(
     }
 
     override suspend fun getTaskById(taskId: Long): TaskItem? {
-        return taskDao.getById(taskId)?.toDomain()
+        val entity = taskDao.getById(taskId) ?: return null
+        val excluded = taskExclusionDao.getExcludedEpochDaysForTask(taskId).toSet()
+        return entity.toDomain(excluded)
     }
 
     override suspend fun getAllActiveAlarmTasks(): List<TaskItem> {
-        return taskDao.getAllActiveAlarmTasks().map { it.toDomain() }
+        val exclusionsByTask = taskExclusionDao.getAll()
+            .groupBy({ it.taskId }, { it.epochDay })
+            .mapValues { (_, days) -> days.toSet() }
+        return taskDao.getAllActiveAlarmTasks().map { it.toDomain(exclusionsByTask[it.id].orEmpty()) }
     }
 
     override suspend fun getCompletedEpochDaysFrom(taskId: Long, fromEpochDay: Long): Set<Long> {
@@ -202,9 +223,28 @@ class TaskRepositoryImpl @Inject constructor(
         val oldSoundUri = taskDao.getById(taskId)?.soundUri
         database.withTransaction {
             taskCompletionDao.deleteForTask(taskId)
+            taskExclusionDao.deleteForTask(taskId)
             taskDao.deleteById(taskId)
         }
         cleanupUnusedSoundFile(oldSoundUri, taskId)
+    }
+
+    override suspend fun deleteRepeatingTaskOccurrence(taskId: Long, epochDay: Long) {
+        database.withTransaction {
+            taskExclusionDao.upsert(TaskExclusionEntity(taskId = taskId, epochDay = epochDay))
+            taskCompletionDao.deleteForDay(taskId = taskId, epochDay = epochDay)
+        }
+    }
+
+    override suspend fun deleteRepeatingTaskFromDay(taskId: Long, fromEpochDay: Long) {
+        val existing = taskDao.getById(taskId) ?: return
+        val newEnd = fromEpochDay - 1L
+        if (newEnd < existing.epochDay) {
+            deleteTask(taskId)
+        } else {
+            val effectiveEnd = existing.repeatEndEpochDay?.let { minOf(it, newEnd) } ?: newEnd
+            taskDao.updateRepeatEndEpochDay(taskId = taskId, endEpochDay = effectiveEnd)
+        }
     }
 
     private suspend fun cleanupUnusedSoundFile(soundUri: String?, excludeTaskId: Long) {
@@ -272,7 +312,7 @@ class TaskRepositoryImpl @Inject constructor(
                 .take(limit)
         }
 
-        fun TaskEntity.toDomain(): TaskItem = TaskItem(
+        fun TaskEntity.toDomain(excludedEpochDays: Set<Long> = emptySet()): TaskItem = TaskItem(
             id = id,
             epochDay = epochDay,
             title = title,
@@ -288,6 +328,8 @@ class TaskRepositoryImpl @Inject constructor(
             repeatRule = runCatching { SpecialDayRepeat.valueOf(repeatRule) }
                 .getOrDefault(SpecialDayRepeat.NONE),
             repeatDaysMask = repeatDaysMask,
+            repeatEndEpochDay = repeatEndEpochDay,
+            excludedEpochDays = excludedEpochDays,
             itemType = PlanItemType.fromName(itemType),
             isCheckable = isCheckable,
             createdAtMillis = createdAtMillis,
@@ -308,6 +350,7 @@ class TaskRepositoryImpl @Inject constructor(
             colorArgb = colorArgb,
             repeatRule = repeatRule.name,
             repeatDaysMask = repeatDaysMask,
+            repeatEndEpochDay = repeatEndEpochDay,
             itemType = itemType.name,
             isCheckable = effectiveCheckable,
             createdAtMillis = createdAtMillis,

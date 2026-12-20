@@ -727,4 +727,20 @@
     <string name="auto_import_prompt_message">Eşitleme klasöründe daha yeni bir Mewori yedeği (%1$s) bulundu. Şimdi geri yüklemek ister misin?</string>
     <string name="auto_import_action_restore">Şimdi Geri Yükle</string>
     <string name="auto_import_action_ignore">Yoksay</string>
+
+    <string name="repeat_delete_dialog_title">Tekrarlayan Görevi Sil</string>
+    <string name="repeat_delete_dialog_message">Hangi tekrarları kaldırmak istediğini seç. Tüm seriyi silmediğin sürece geçmiş tamamlanan kayıtlar korunur.</string>
+    <string name="repeat_delete_only_this">Sadece bu gün</string>
+    <string name="repeat_delete_this_and_future">Bu ve sonraki tüm günler</string>
+    <string name="repeat_delete_entire_series">Tüm seriyi sil</string>
+
+    <string name="special_day_end_date_label">Bitiş tarihi (isteğe bağlı)</string>
+    <string name="special_day_single_day">Tek gün</string>
+    <string name="special_day_clear_end_date">Temizle</string>
+    <string name="special_day_in_progress">Devam ediyor</string>
+
+    <string name="diary_add_page">+ Sayfa</string>
+    <string name="diary_page_tab">Sayfa %1$d</string>
+    <string name="diary_extra_page_hint">Bu sayfada yazmaya devam et…</string>
+    <string name="cd_delete_diary_page">Günlük sayfasını sil</string>
 </resources>

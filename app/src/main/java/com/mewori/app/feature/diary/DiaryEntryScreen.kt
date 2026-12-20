@@ -157,10 +157,12 @@ fun DiaryEntryScreen(
     var pendingDeleteMedia by remember { mutableStateOf<MediaAttachment?>(null) }
     var pendingDeleteVoice by remember { mutableStateOf<VoiceNoteItem?>(null) }
     var pendingDeleteReferenceId by remember { mutableStateOf<Long?>(null) }
+    var showDeleteExtraPageDialog by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val activePageStickers = uiState.activePageStickers
     val hasSelectedDiarySticker = !isEditingLocked && selectedDiaryStickerId != null &&
-        uiState.stickers.any { it.id == selectedDiaryStickerId }
+        activePageStickers.any { it.id == selectedDiaryStickerId }
     LaunchedEffect(isEditingLocked) {
         if (isEditingLocked) {
             selectedDiaryStickerId = null
@@ -177,8 +179,11 @@ fun DiaryEntryScreen(
             selectedDiaryStickerId = null
         }
     }
-    LaunchedEffect(uiState.stickers.isEmpty()) {
-        if (uiState.stickers.isEmpty()) {
+    LaunchedEffect(uiState.activePageSlot) {
+        selectedDiaryStickerId = null
+    }
+    LaunchedEffect(activePageStickers.isEmpty()) {
+        if (activePageStickers.isEmpty()) {
             selectedDiaryStickerId = null
         }
     }
@@ -599,7 +604,7 @@ fun DiaryEntryScreen(
         },
         bottomBar = {
             val activeSticker = if (!isEditingLocked && !isImeVisible) {
-                uiState.stickers.firstOrNull { it.id == selectedDiaryStickerId }
+                activePageStickers.firstOrNull { it.id == selectedDiaryStickerId }
             } else {
                 null
             }
@@ -774,6 +779,101 @@ fun DiaryEntryScreen(
                 DiaryPaperStyle.PLAIN -> stringResource(id = R.string.diary_paper_plain)
             }
 
+            val activeExtraPage = uiState.activeExtraPage()
+            val extraPageKey = activeExtraPage?.let { "${it.epochDay}_${it.pageIndex}" }
+            var extraContentValue by remember(extraPageKey) {
+                val initial = activeExtraPage?.content.orEmpty()
+                mutableStateOf(TextFieldValue(text = initial, selection = TextRange(initial.length)))
+            }
+            var extraHasLocalEdits by remember(extraPageKey) { mutableStateOf(false) }
+            var extraHasHydrated by remember(extraPageKey) { mutableStateOf(true) }
+            var extraAwaitingText by remember(extraPageKey) { mutableStateOf<String?>(null) }
+            val persistedExtraText = activeExtraPage?.content.orEmpty()
+
+            LaunchedEffect(extraPageKey, persistedExtraText) {
+                if (activeExtraPage == null) return@LaunchedEffect
+                val expected = extraAwaitingText
+                if (expected != null) {
+                    if (persistedExtraText == expected) {
+                        extraAwaitingText = null
+                    }
+                    return@LaunchedEffect
+                }
+                if (!extraHasLocalEdits && extraContentValue.text != persistedExtraText) {
+                    extraContentValue = DiaryDraftSync.applyIncomingContent(
+                        current = extraContentValue,
+                        incomingText = persistedExtraText,
+                        isInitialHydration = !extraHasHydrated,
+                    )
+                    extraHasHydrated = true
+                }
+            }
+
+            LaunchedEffect(extraPageKey, extraContentValue.text) {
+                val targetExtra = activeExtraPage ?: return@LaunchedEffect
+                if (!extraHasLocalEdits) return@LaunchedEffect
+                delay(350L)
+                val toSave = extraContentValue.text
+                extraAwaitingText = toSave
+                viewModel.onSaveExtraPageContent(targetExtra.epochDay, targetExtra.pageIndex, toSave)
+                extraHasLocalEdits = false
+            }
+
+            if (uiState.extraPages.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    for (slot in 0 until uiState.totalPages) {
+                        val selected = uiState.activePageSlot == slot
+                        androidx.compose.material3.FilterChip(
+                            selected = selected,
+                            onClick = {
+                                if (uiState.pageTurnSoundEnabled) soundPlayer.playSoftPop()
+                                viewModel.onSelectPageSlot(slot)
+                            },
+                            label = {
+                                Text(
+                                    text = stringResource(id = R.string.diary_page_tab, slot + 1),
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                            },
+                            colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = colors.sakuraSoft,
+                                selectedLabelColor = colors.sakuraDeep,
+                            ),
+                        )
+                    }
+                    if (!isEditingLocked) {
+                        if (uiState.activePageSlot > 0) {
+                            IconButton(onClick = { showDeleteExtraPageDialog = true }) {
+                                Icon(
+                                    imageVector = Icons.Outlined.DeleteOutline,
+                                    contentDescription = stringResource(id = R.string.cd_delete_diary_page),
+                                    tint = colors.alarmCoral,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                        androidx.compose.material3.TextButton(
+                            onClick = {
+                                if (uiState.pageTurnSoundEnabled) soundPlayer.playSoftPop()
+                                viewModel.onAddExtraPage()
+                            },
+                        ) {
+                            Text(
+                                text = stringResource(id = R.string.diary_add_page),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.sakuraDeep,
+                            )
+                        }
+                    }
+                }
+            }
+
             Surface(
                 shape = MaterialTheme.shapes.extraLarge,
                 color = colors.notebookPaper,
@@ -886,7 +986,12 @@ fun DiaryEntryScreen(
                                     val effectiveStepPx = diaryMeasuredStepPx ?: stepPx
                                     val baselineGapPx = 3.dp.toPx()
                                     val strokePx = 1.dp.toPx()
-                                    val layout = if (localContent.isEmpty()) {
+                                    val activeTextForLines = if (activeExtraPage != null) {
+                                        extraContentValue.text
+                                    } else {
+                                        localContent
+                                    }
+                                    val layout = if (activeTextForLines.isEmpty()) {
                                         diaryHintLayout ?: diaryTextLayout
                                     } else {
                                         diaryTextLayout
@@ -961,26 +1066,39 @@ fun DiaryEntryScreen(
                                 }
                             }
 
-                            if (localContent.isEmpty()) {
+                            val currentFieldValue = if (activeExtraPage != null) extraContentValue else localContentValue
+                            val currentHintText = if (activeExtraPage != null) {
+                                stringResource(id = R.string.diary_extra_page_hint)
+                            } else {
+                                stringResource(id = R.string.diary_content_hint)
+                            }
+                            if (currentFieldValue.text.isEmpty()) {
                                 Text(
-                                    text = stringResource(id = R.string.diary_content_hint),
+                                    text = currentHintText,
                                     style = diaryAlignedStyle.copy(color = colors.inkMuted),
                                     onTextLayout = { diaryHintLayout = it },
                                 )
                             }
                             BasicTextField(
-                                value = localContentValue,
+                                value = currentFieldValue,
                                 onValueChange = { updated ->
                                     if (uiState.isLoading || isEditingLocked) return@BasicTextField
-                                    val previousText = localContentValue.text
-                                    val previousSelection = localContentValue.selection
+                                    val previousText = currentFieldValue.text
+                                    val previousSelection = currentFieldValue.selection
                                     val textChanged = updated.text != previousText
-                                    if (textChanged) {
-                                        hasLocalEdits = true
-                                        draftHolder.content = updated.text
-                                        draftHolder.dirty = true
+                                    if (activeExtraPage != null) {
+                                        if (textChanged) {
+                                            extraHasLocalEdits = true
+                                        }
+                                        extraContentValue = updated
+                                    } else {
+                                        if (textChanged) {
+                                            hasLocalEdits = true
+                                            draftHolder.content = updated.text
+                                            draftHolder.dirty = true
+                                        }
+                                        localContentValue = updated
                                     }
-                                    localContentValue = updated
 
                                     if (textChanged && updated.selection.collapsed) {
                                         diaryPendingEditScroll = true
@@ -1017,11 +1135,11 @@ fun DiaryEntryScreen(
                                 cursorBrush = SolidColor(colors.sakuraDeep),
                                 onTextLayout = { layout ->
                                     diaryTextLayout = layout
-                                    if (diaryPendingEditScroll && localContentValue.selection.collapsed) {
+                                    if (diaryPendingEditScroll && currentFieldValue.selection.collapsed) {
                                         diaryPendingEditScroll = false
                                         bringDiaryOffsetIntoView(
                                             layout = layout,
-                                            offset = localContentValue.selection.end,
+                                            offset = currentFieldValue.selection.end,
                                             topMarginPx = 0f,
                                             bottomMarginPx = extraBottomPx,
                                         )
@@ -1041,11 +1159,36 @@ fun DiaryEntryScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
+                            val displayedWordCount = if (activeExtraPage != null) {
+                                extraContentValue.text.trim().split(DIARY_WHITESPACE_REGEX).count { it.isNotBlank() }
+                            } else {
+                                wordCount
+                            }
                             Text(
-                                text = pluralStringResource(R.plurals.diary_word_count, wordCount, wordCount),
+                                text = pluralStringResource(R.plurals.diary_word_count, displayedWordCount, displayedWordCount),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.inkMuted,
                             )
+
+                            if (!isEditingLocked && uiState.extraPages.isEmpty()) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            if (uiState.pageTurnSoundEnabled) soundPlayer.playSoftPop()
+                                            viewModel.onAddExtraPage()
+                                        }
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(id = R.string.diary_add_page),
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.Medium,
+                                        ),
+                                        color = colors.sakuraDeep,
+                                    )
+                                }
+                            }
 
                             if (isEditingLocked) {
                                 Text(
@@ -1076,13 +1219,13 @@ fun DiaryEntryScreen(
                     }
 
                     androidx.compose.animation.AnimatedVisibility(
-                        visible = uiState.stickers.isNotEmpty() && !isImeVisible,
+                        visible = activePageStickers.isNotEmpty() && !isImeVisible,
                         enter = fadeIn(),
                         exit = fadeOut(),
                         modifier = Modifier.matchParentSize(),
                     ) {
                         StickerCanvasLayer(
-                            stickers = uiState.stickers,
+                            stickers = activePageStickers,
                             isEditable = !isEditingLocked,
                             onStickerTransformed = viewModel::onUpdateStickerTransform,
                             onDeleteSticker = viewModel::onDeleteSticker,
@@ -1308,6 +1451,17 @@ fun DiaryEntryScreen(
                 pendingDeleteReferenceId = null
             },
             onDismiss = { pendingDeleteReferenceId = null },
+        )
+    }
+
+    if (showDeleteExtraPageDialog) {
+        ConfirmDeleteDialog(
+            message = stringResource(id = R.string.confirm_delete_extra_page_message),
+            onConfirm = {
+                showDeleteExtraPageDialog = false
+                viewModel.onDeleteActiveExtraPage()
+            },
+            onDismiss = { showDeleteExtraPageDialog = false },
         )
     }
 

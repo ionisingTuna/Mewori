@@ -17,6 +17,7 @@ enum class SpecialDayRepeat(@androidx.annotation.StringRes val labelRes: Int) {
 data class SpecialDay(
     val id: Long = 0L,
     val epochDay: Long,
+    val endEpochDay: Long? = null,
     val title: String,
     val categoryLabel: String = "",
     val repeatRule: SpecialDayRepeat = SpecialDayRepeat.NONE,
@@ -31,6 +32,18 @@ data class SpecialDay(
     val baseDate: LocalDate
         get() = LocalDate.ofEpochDay(epochDay)
 
+    val effectiveEndEpochDay: Long
+        get() = endEpochDay?.takeIf { it >= epochDay } ?: epochDay
+
+    val effectiveEndDate: LocalDate
+        get() = LocalDate.ofEpochDay(effectiveEndEpochDay)
+
+    val spanDays: Long
+        get() = (effectiveEndEpochDay - epochDay).coerceAtLeast(0L)
+
+    val isMultiDay: Boolean
+        get() = spanDays > 0L
+
     val effectiveWeekdayMask: Int
         get() = effectiveRepeatDaysMask(repeatRule, repeatDaysMask, epochDay)
 
@@ -44,6 +57,25 @@ data class SpecialDay(
     fun occursOn(date: LocalDate): Boolean {
         val start = baseDate
         if (date.isBefore(start)) return false
+        val span = spanDays
+        if (repeatRule == SpecialDayRepeat.NONE) {
+            return !date.isBefore(start) && !date.isAfter(effectiveEndDate)
+        }
+        if (span == 0L) {
+            return matchesStartDate(date, start)
+        }
+        // Multi-day repeating event (e.g. yearly holiday range): check if any start within [date - span, date] matches
+        val searchSpan = minOf(span, MAX_MULTI_DAY_SPAN)
+        for (offset in 0L..searchSpan) {
+            val candidateStart = date.minusDays(offset)
+            if (!candidateStart.isBefore(start) && matchesStartDate(candidateStart, start)) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun matchesStartDate(date: LocalDate, start: LocalDate): Boolean {
         return when (repeatRule) {
             SpecialDayRepeat.NONE -> date == start
             SpecialDayRepeat.DAILY -> true
@@ -65,6 +97,17 @@ data class SpecialDay(
 
     fun nextOccurrenceOnOrAfter(fromDate: LocalDate): LocalDate? {
         val start = baseDate
+        if (repeatRule == SpecialDayRepeat.NONE) {
+            val end = effectiveEndDate
+            return when {
+                fromDate.isAfter(end) -> null
+                fromDate.isBefore(start) -> start
+                else -> fromDate
+            }
+        }
+        if (isMultiDay && occursOn(fromDate)) {
+            return fromDate
+        }
         val anchor = if (fromDate.isBefore(start)) start else fromDate
         return when (repeatRule) {
             SpecialDayRepeat.NONE -> if (!start.isBefore(fromDate)) start else null
@@ -110,20 +153,37 @@ data class SpecialDay(
 
     fun occurrencesInRange(startDate: LocalDate, endDate: LocalDate): List<LocalDate> {
         if (endDate.isBefore(startDate)) return emptyList()
+        if (repeatRule == SpecialDayRepeat.NONE) {
+            val rangeStart = maxOf(startDate, baseDate)
+            val rangeEnd = minOf(endDate, effectiveEndDate)
+            if (rangeEnd.isBefore(rangeStart)) return emptyList()
+            val result = mutableListOf<LocalDate>()
+            var cursor = rangeStart
+            while (!cursor.isAfter(rangeEnd)) {
+                result += cursor
+                cursor = cursor.plusDays(1)
+            }
+            return result
+        }
         val result = mutableListOf<LocalDate>()
-        var cursor = nextOccurrenceOnOrAfter(startDate)
-        while (cursor != null && !cursor.isAfter(endDate)) {
-            result += cursor
-            cursor = if (repeatRule == SpecialDayRepeat.NONE) {
-                null
+        var cursor = startDate
+        while (!cursor.isAfter(endDate)) {
+            if (occursOn(cursor)) {
+                result += cursor
+                cursor = cursor.plusDays(1)
             } else {
-                nextOccurrenceOnOrAfter(cursor.plusDays(1))
+                val next = nextOccurrenceOnOrAfter(cursor) ?: break
+                if (next.isAfter(endDate)) break
+                cursor = next
             }
         }
         return result
     }
 
     fun daysRemainingFrom(today: LocalDate = LocalDate.now()): Long {
+        if (isMultiDay && occursOn(today)) {
+            return 0L
+        }
         val next = nextOccurrenceOnOrAfter(today)
         return if (next != null) {
             next.toEpochDay() - today.toEpochDay()
@@ -133,6 +193,7 @@ data class SpecialDay(
     }
 
     companion object {
+        private const val MAX_MULTI_DAY_SPAN: Long = 366L
         const val MASK_WEEKDAYS: Int = 0b0011111
         const val MASK_WEEKENDS: Int = 0b1100000
         const val MASK_ALL_DAYS: Int = 0b1111111

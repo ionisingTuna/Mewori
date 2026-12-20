@@ -14,6 +14,7 @@ import com.mewori.app.data.local.datastore.UserPreferences
 import com.mewori.app.data.local.datastore.UserPreferencesDataStore
 import com.mewori.app.domain.model.DailyMood
 import com.mewori.app.domain.model.DiaryEntry
+import com.mewori.app.domain.model.DiaryExtraPage
 import com.mewori.app.domain.model.MediaAttachment
 import com.mewori.app.domain.model.MediaType
 import com.mewori.app.domain.model.PlacedSticker
@@ -63,6 +64,8 @@ data class DiaryEntryUiState(
     val epochDay: Long = LocalDate.now().toEpochDay(),
     val date: LocalDate = LocalDate.now(),
     val entry: DiaryEntry = DiaryEntry(epochDay = LocalDate.now().toEpochDay()),
+    val extraPages: List<DiaryExtraPage> = emptyList(),
+    val activePageSlot: Int = 0,
     val mediaAttachments: List<MediaAttachment> = emptyList(),
     val voiceNotes: List<VoiceNoteItem> = emptyList(),
     val stickers: List<PlacedSticker> = emptyList(),
@@ -78,10 +81,29 @@ data class DiaryEntryUiState(
     val linkPreviewsEnabled: Boolean = true,
     val recentStickerIds: List<String> = emptyList(),
     val isLoading: Boolean = true,
-)
+) {
+    val totalPages: Int get() = 1 + extraPages.size
+
+    fun activeExtraPage(): DiaryExtraPage? =
+        if (activePageSlot <= 0) null else extraPages.getOrNull(activePageSlot - 1)
+
+    fun stickerPageIndexForSlot(slot: Int): Int {
+        if (slot <= 0) return DiaryEntryViewModel.DIARY_MEDIA_PAGE_INDEX
+        val extra = extraPages.getOrNull(slot - 1) ?: return DiaryEntryViewModel.DIARY_MEDIA_PAGE_INDEX
+        return -(1 + extra.pageIndex)
+    }
+
+    val activePageStickers: List<PlacedSticker>
+        get() {
+            val targetIdx = stickerPageIndexForSlot(activePageSlot)
+            return stickers.filter { it.pageIndex == targetIdx }
+        }
+}
 
 private data class DiaryCoreBundle(
     val persisted: DiaryEntry?,
+    val extraPages: List<DiaryExtraPage>,
+    val activePageSlot: Int,
     val allMedia: List<MediaAttachment>,
     val allVoices: List<VoiceNoteItem>,
     val stickers: List<PlacedSticker>,
@@ -116,18 +138,27 @@ class DiaryEntryViewModel @Inject constructor(
 
     private val initialEpochDay = savedStateHandle.toRoute<DiaryEntryRoute>().epochDay
     private val epochDayFlow = MutableStateFlow(initialEpochDay)
+    private val activePageSlotFlow = MutableStateFlow(0)
 
     val uiState: StateFlow<DiaryEntryUiState> = epochDayFlow
         .flatMapLatest { epochDay ->
-            val coreFlow = combine(
+            val diaryAndPagesFlow = combine(
                 diaryRepository.observeEntry(epochDay),
+                diaryRepository.observeExtraPages(epochDay),
+                activePageSlotFlow,
+                ::Triple,
+            )
+            val coreFlow = combine(
+                diaryAndPagesFlow,
                 mediaAttachmentRepository.observeAttachments(epochDay),
                 voiceNoteRepository.observeVoiceNotes(epochDay),
                 stickerRepository.observeStickers(epochDay, StickerSurfaceType.DIARY),
                 userPreferencesDataStore.preferencesFlow,
-            ) { persisted, allMedia, allVoices, diaryStickers, prefs ->
+            ) { (persisted, extraPages, activeSlot), allMedia, allVoices, diaryStickers, prefs ->
                 DiaryCoreBundle(
                     persisted = persisted,
+                    extraPages = extraPages,
+                    activePageSlot = activeSlot.coerceIn(0, extraPages.size),
                     allMedia = allMedia,
                     allVoices = allVoices,
                     stickers = diaryStickers,
@@ -222,6 +253,8 @@ class DiaryEntryViewModel @Inject constructor(
                         createdAtMillis = 0L,
                         updatedAtMillis = 0L,
                     ),
+                    extraPages = core.extraPages,
+                    activePageSlot = core.activePageSlot,
                     mediaAttachments = core.allMedia.filter { it.pageIndex == DIARY_MEDIA_PAGE_INDEX },
                     voiceNotes = core.allVoices.filter { it.pageIndex == DIARY_MEDIA_PAGE_INDEX },
                     stickers = core.stickers,
@@ -259,15 +292,57 @@ class DiaryEntryViewModel @Inject constructor(
         )
 
     fun onPreviousDay() {
+        activePageSlotFlow.value = 0
         epochDayFlow.value = epochDayFlow.value - 1L
     }
 
     fun onNextDay() {
+        activePageSlotFlow.value = 0
         epochDayFlow.value = epochDayFlow.value + 1L
     }
 
     fun onNavigateToDay(targetEpochDay: Long) {
+        activePageSlotFlow.value = 0
         epochDayFlow.value = targetEpochDay
+    }
+
+    fun onSelectPageSlot(slot: Int) {
+        activePageSlotFlow.value = slot.coerceAtLeast(0)
+    }
+
+    fun onAddExtraPage() {
+        val epochDay = epochDayFlow.value
+        val nextSlot = uiState.value.extraPages.size + 1
+        viewModelScope.launch {
+            diaryRepository.addExtraPage(epochDay)
+            activePageSlotFlow.value = nextSlot
+        }
+    }
+
+    fun onSaveExtraPageContent(
+        targetEpochDay: Long,
+        pageIndex: Int,
+        content: String,
+    ) {
+        diaryPersistScope.launch {
+            diaryRepository.saveExtraPageContent(targetEpochDay, pageIndex, content)
+        }
+    }
+
+    fun onDeleteActiveExtraPage() {
+        val state = uiState.value
+        val extra = state.activeExtraPage() ?: return
+        val epochDay = state.epochDay
+        val stickerPageIndex = state.stickerPageIndexForSlot(state.activePageSlot)
+        viewModelScope.launch {
+            diaryRepository.deleteExtraPage(epochDay, extra.pageIndex)
+            stickerRepository.deleteStickersForPage(
+                epochDay = epochDay,
+                pageIndex = stickerPageIndex,
+                surfaceType = StickerSurfaceType.DIARY,
+            )
+            activePageSlotFlow.value = (state.activePageSlot - 1).coerceAtLeast(0)
+        }
     }
 
     fun onAddReference(targetEpochDay: Long, note: String) {
@@ -309,6 +384,7 @@ class DiaryEntryViewModel @Inject constructor(
 
     fun onDeleteEntry() {
         val epochDay = epochDayFlow.value
+        val extraPages = uiState.value.extraPages
         viewModelScope.launch {
             diaryRepository.deleteEntry(epochDay)
             mediaAttachmentRepository.deleteAttachmentsForPage(epochDay, DIARY_MEDIA_PAGE_INDEX)
@@ -317,7 +393,15 @@ class DiaryEntryViewModel @Inject constructor(
                 pageIndex = DIARY_MEDIA_PAGE_INDEX,
                 surfaceType = StickerSurfaceType.DIARY,
             )
+            extraPages.forEach { extra ->
+                stickerRepository.deleteStickersForPage(
+                    epochDay = epochDay,
+                    pageIndex = -(1 + extra.pageIndex),
+                    surfaceType = StickerSurfaceType.DIARY,
+                )
+            }
             voiceNoteRepository.deleteVoiceNotesForPage(epochDay, DIARY_MEDIA_PAGE_INDEX)
+            activePageSlotFlow.value = 0
             MeworiWidgetProvider.requestUpdate(appContext)
         }
     }
@@ -379,12 +463,14 @@ class DiaryEntryViewModel @Inject constructor(
     }
 
     fun onAddSticker(asset: StickerAsset) {
-        val epochDay = epochDayFlow.value
+        val state = uiState.value
+        val epochDay = state.epochDay
+        val targetStickerPageIndex = state.stickerPageIndexForSlot(state.activePageSlot)
         viewModelScope.launch {
             stickerRepository.saveSticker(
                 PlacedSticker(
                     epochDay = epochDay,
-                    pageIndex = DIARY_MEDIA_PAGE_INDEX,
+                    pageIndex = targetStickerPageIndex,
                     surfaceType = StickerSurfaceType.DIARY,
                     stickerId = asset.id,
                     normalizedX = 0.78f,

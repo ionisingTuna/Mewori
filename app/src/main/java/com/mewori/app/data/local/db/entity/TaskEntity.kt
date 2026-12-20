@@ -39,6 +39,8 @@ data class TaskEntity(
     val repeatRule: String = "NONE",
     @ColumnInfo(name = "repeat_days_mask")
     val repeatDaysMask: Int = 0,
+    @ColumnInfo(name = "repeat_end_epoch_day")
+    val repeatEndEpochDay: Long? = null,
     @ColumnInfo(name = "item_type")
     val itemType: String = "TASK",
     @ColumnInfo(name = "is_checkable")

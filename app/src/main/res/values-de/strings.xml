@@ -727,4 +727,20 @@
     <string name="auto_import_prompt_message">In deinem Sync-Ordner wurde eine neuere Mewori-Sicherung (%1$s) gefunden. Jetzt wiederherstellen?</string>
     <string name="auto_import_action_restore">Jetzt wiederherstellen</string>
     <string name="auto_import_action_ignore">Ignorieren</string>
+
+    <string name="repeat_delete_dialog_title">Wiederkehrende Aufgabe löschen</string>
+    <string name="repeat_delete_dialog_message">Wähle aus, welche Termine entfernt werden sollen. Vergangene erledigte Einträge bleiben erhalten, sofern du nicht die gesamte Serie löschst.</string>
+    <string name="repeat_delete_only_this">Nur diesen Tag</string>
+    <string name="repeat_delete_this_and_future">Diesen und alle zukünftigen Tage</string>
+    <string name="repeat_delete_entire_series">Gesamte Serie löschen</string>
+
+    <string name="special_day_end_date_label">Enddatum (optional)</string>
+    <string name="special_day_single_day">Einzelner Tag</string>
+    <string name="special_day_clear_end_date">Entfernen</string>
+    <string name="special_day_in_progress">Läuft</string>
+
+    <string name="diary_add_page">+ Seite</string>
+    <string name="diary_page_tab">Seite %1$d</string>
+    <string name="diary_extra_page_hint">Schreibe deine Gedanken auf dieser Seite weiter…</string>
+    <string name="cd_delete_diary_page">Tagebuchseite löschen</string>
 </resources>

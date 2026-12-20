@@ -3,11 +3,14 @@ package com.mewori.app.data.repository
 import androidx.room.withTransaction
 import com.mewori.app.data.local.db.MeworiDatabase
 import com.mewori.app.data.local.db.dao.DiaryEntryDao
+import com.mewori.app.data.local.db.dao.DiaryExtraPageDao
 import com.mewori.app.data.local.db.dao.DiaryReferenceDao
 import com.mewori.app.data.local.db.entity.DiaryEntryEntity
+import com.mewori.app.data.local.db.entity.DiaryExtraPageEntity
 import com.mewori.app.data.local.db.entity.DiaryReferenceEntity
 import com.mewori.app.domain.model.DailyMood
 import com.mewori.app.domain.model.DiaryEntry
+import com.mewori.app.domain.model.DiaryExtraPage
 import com.mewori.app.domain.model.DiaryReference
 import com.mewori.app.domain.repository.DailyPageRepository
 import com.mewori.app.domain.repository.DiaryRepository
@@ -21,6 +24,7 @@ import javax.inject.Singleton
 class DiaryRepositoryImpl @Inject constructor(
     private val database: MeworiDatabase,
     private val diaryEntryDao: DiaryEntryDao,
+    private val diaryExtraPageDao: DiaryExtraPageDao,
     private val diaryReferenceDao: DiaryReferenceDao,
     private val dailyPageRepository: DailyPageRepository,
 ) : DiaryRepository {
@@ -33,6 +37,12 @@ class DiaryRepositoryImpl @Inject constructor(
 
     override fun observeEntry(epochDay: Long): Flow<DiaryEntry?> {
         return diaryEntryDao.observeByEpochDay(epochDay).map { it?.toDomain() }
+    }
+
+    override fun observeExtraPages(epochDay: Long): Flow<List<DiaryExtraPage>> {
+        return diaryExtraPageDao.observeByEpochDay(epochDay).map { list ->
+            list.map { it.toDomain() }
+        }
     }
 
     override fun observeOutgoingReferences(epochDay: Long): Flow<List<DiaryReference>> {
@@ -89,12 +99,58 @@ class DiaryRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun addExtraPage(epochDay: Long): Int {
+        return database.withTransaction {
+            val nextIndex = diaryExtraPageDao.getMaxPageIndex(epochDay) + 1
+            diaryExtraPageDao.upsert(
+                DiaryExtraPageEntity(
+                    epochDay = epochDay,
+                    pageIndex = nextIndex,
+                    content = "",
+                    updatedAtMillis = System.currentTimeMillis(),
+                ),
+            )
+            nextIndex
+        }
+    }
+
+    override suspend fun saveExtraPageContent(epochDay: Long, pageIndex: Int, content: String) {
+        val now = System.currentTimeMillis()
+        database.withTransaction {
+            val existing = diaryExtraPageDao.getByDayAndIndex(epochDay, pageIndex)
+            diaryExtraPageDao.upsert(
+                DiaryExtraPageEntity(
+                    id = existing?.id ?: 0L,
+                    epochDay = epochDay,
+                    pageIndex = pageIndex,
+                    content = content,
+                    updatedAtMillis = now,
+                ),
+            )
+        }
+    }
+
+    override suspend fun deleteExtraPage(epochDay: Long, pageIndex: Int) {
+        diaryExtraPageDao.deleteByDayAndIndex(epochDay, pageIndex)
+    }
+
     override suspend fun deleteEntry(epochDay: Long) {
         database.withTransaction {
             diaryEntryDao.deleteByEpochDay(epochDay)
+            diaryExtraPageDao.deleteAllForDay(epochDay)
             diaryReferenceDao.deleteForDay(epochDay)
             dailyPageRepository.updateMood(epochDay, null)
         }
+    }
+
+    private fun DiaryExtraPageEntity.toDomain(): DiaryExtraPage {
+        return DiaryExtraPage(
+            id = id,
+            epochDay = epochDay,
+            pageIndex = pageIndex,
+            content = content,
+            updatedAtMillis = updatedAtMillis,
+        )
     }
 
     private fun DiaryEntryEntity.toDomain(): DiaryEntry {

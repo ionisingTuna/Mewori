@@ -19,27 +19,36 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -199,7 +208,9 @@ fun SpecialDayCountdownCard(
     val cardBg = customAccent?.copy(alpha = 0.14f) ?: colors.sakuraSoft.copy(alpha = 0.72f)
     val cardBorder = customAccent?.copy(alpha = 0.55f) ?: colors.sakuraPink
     val daysRemaining = specialDay.daysRemainingFrom(today)
+    val isOngoingRange = specialDay.isMultiDay && specialDay.occursOn(today)
     val countdownLabel = when {
+        isOngoingRange -> stringResource(id = R.string.special_day_in_progress)
         daysRemaining == 0L -> stringResource(id = R.string.special_day_today)
         daysRemaining == 1L -> stringResource(id = R.string.special_day_tomorrow)
         daysRemaining > 1L -> pluralStringResource(
@@ -210,11 +221,20 @@ fun SpecialDayCountdownCard(
         else -> stringResource(id = R.string.special_day_passed)
     }
 
-    val repeatDisplay = specialDayRepeatDisplayLabel(specialDay)
-    val repeatSuffix = if (repeatDisplay.isNotEmpty()) {
-        " • $repeatDisplay"
+    val currentLocale = androidx.compose.ui.text.intl.Locale.current.platformLocale
+    val rangeSuffix = if (specialDay.isMultiDay) {
+        val rangeFmt = DateTimeFormatter.ofPattern("d MMM", currentLocale)
+        " • ${specialDay.baseDate.format(rangeFmt)} – ${specialDay.effectiveEndDate.format(rangeFmt)}"
     } else {
         ""
+    }
+    val repeatDisplay = specialDayRepeatDisplayLabel(specialDay)
+    val repeatSuffix = buildString {
+        append(rangeSuffix)
+        if (repeatDisplay.isNotEmpty()) {
+            append(" • ")
+            append(repeatDisplay)
+        }
     }
 
     Surface(
@@ -327,12 +347,19 @@ fun SpecialDayEditorDialog(
     onColorChange: (Long?) -> Unit,
     onSave: () -> Unit,
     onDismiss: () -> Unit,
+    startEpochDay: Long = LocalDate.now().toEpochDay(),
+    onEndEpochDayChange: (Long?) -> Unit = {},
 ) {
     if (!state.isVisible) return
 
     val colors = MeworiThemeTokens.colors
     val dayOptions = listOf(0, 1, 3, 5, 7)
     var showTimePicker by remember { mutableStateOf(false) }
+    var showEndDatePicker by remember { mutableStateOf(false) }
+    val currentLocale = androidx.compose.ui.text.intl.Locale.current.platformLocale
+    val dateFormatter = remember(currentLocale) {
+        DateTimeFormatter.ofPattern("d MMM yyyy", currentLocale)
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -387,6 +414,44 @@ fun SpecialDayEditorDialog(
                         unfocusedContainerColor = colors.paperElevated,
                     ),
                 )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = { showEndDatePicker = true },
+                        shape = MaterialTheme.shapes.medium,
+                        border = BorderStroke(1.dp, colors.paperLine),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.CalendarMonth,
+                            contentDescription = null,
+                            tint = colors.sakuraDeep,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        val endLabel = state.endEpochDay?.takeIf { it > startEpochDay }?.let {
+                            LocalDate.ofEpochDay(it).format(dateFormatter)
+                        } ?: stringResource(id = R.string.special_day_end_date_label)
+                        Text(
+                            text = endLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.inkPrimary,
+                            modifier = Modifier.padding(start = 6.dp),
+                        )
+                    }
+                    if (state.endEpochDay != null && state.endEpochDay > startEpochDay) {
+                        TextButton(onClick = { onEndEpochDayChange(null) }) {
+                            Text(
+                                text = stringResource(id = R.string.special_day_clear_end_date),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.inkMuted,
+                            )
+                        }
+                    }
+                }
 
                 ReminderColorPickerRow(
                     selectedColorArgb = state.colorArgb,
@@ -507,6 +572,43 @@ fun SpecialDayEditorDialog(
             }
         },
     )
+
+    if (showEndDatePicker) {
+        val minEndMillis = startEpochDay * 86_400_000L
+        val initialMillis = (state.endEpochDay?.coerceAtLeast(startEpochDay) ?: startEpochDay) * 86_400_000L
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = initialMillis,
+            selectableDates = object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long): Boolean = utcTimeMillis >= minEndMillis
+            },
+        )
+        DatePickerDialog(
+            onDismissRequest = { showEndDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        datePickerState.selectedDateMillis?.let { millis ->
+                            val picked = Instant.ofEpochMilli(millis)
+                                .atZone(ZoneOffset.UTC)
+                                .toLocalDate()
+                                .toEpochDay()
+                            onEndEpochDayChange(if (picked > startEpochDay) picked else null)
+                        }
+                        showEndDatePicker = false
+                    },
+                ) {
+                    Text(text = stringResource(id = R.string.action_ok))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEndDatePicker = false }) {
+                    Text(text = stringResource(id = R.string.action_cancel))
+                }
+            },
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
 
     if (showTimePicker) {
         val pickerState = rememberTimePickerState(

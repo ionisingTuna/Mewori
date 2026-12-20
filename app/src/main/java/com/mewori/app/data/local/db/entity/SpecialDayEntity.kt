@@ -15,6 +15,8 @@ data class SpecialDayEntity(
     val id: Long = 0L,
     @ColumnInfo(name = "epoch_day")
     val epochDay: Long,
+    @ColumnInfo(name = "end_epoch_day")
+    val endEpochDay: Long? = null,
     @ColumnInfo(name = "title")
     val title: String,
     @ColumnInfo(name = "category")

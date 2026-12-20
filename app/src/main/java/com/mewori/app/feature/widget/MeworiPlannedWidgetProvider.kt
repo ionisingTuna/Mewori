@@ -92,9 +92,12 @@ open class MeworiPlannedWidgetProvider : AppWidgetProvider() {
 
                 val completedKeys = db.taskCompletionDao().getFromDay(todayEpoch)
                     .mapTo(HashSet()) { it.taskId to it.epochDay }
+                val exclusionsByTask = db.taskExclusionDao().getAll()
+                    .groupBy({ it.taskId }, { it.epochDay })
+                    .mapValues { (_, days) -> days.toSet() }
 
                 val taskItems = db.taskDao().getAll()
-                    .map { it.toDomain() }
+                    .map { it.toDomain(exclusionsByTask[it.id].orEmpty()) }
                     .mapNotNull { task ->
                         var nextDate = task.nextOccurrenceOnOrAfter(today) ?: return@mapNotNull null
                         var nextEpoch = nextDate.toEpochDay()
@@ -128,6 +131,7 @@ open class MeworiPlannedWidgetProvider : AppWidgetProvider() {
                         SpecialDay(
                             id = entity.id,
                             epochDay = entity.epochDay,
+                            endEpochDay = entity.endEpochDay,
                             title = entity.title,
                             categoryLabel = entity.category,
                             repeatRule = runCatching { SpecialDayRepeat.valueOf(entity.repeatRule) }

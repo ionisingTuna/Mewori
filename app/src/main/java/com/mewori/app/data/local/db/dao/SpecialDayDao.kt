@@ -16,6 +16,7 @@ interface SpecialDayDao {
         """
         SELECT * FROM special_days
         WHERE epoch_day = :epochDay
+           OR (end_epoch_day IS NOT NULL AND epoch_day <= :epochDay AND end_epoch_day >= :epochDay)
            OR (repeat_rule != 'NONE' AND epoch_day <= :epochDay)
         ORDER BY epoch_day ASC, created_at_millis ASC
         """
@@ -26,6 +27,7 @@ interface SpecialDayDao {
         """
         SELECT * FROM special_days
         WHERE (epoch_day BETWEEN :startEpochDay AND :endEpochDay)
+           OR (end_epoch_day IS NOT NULL AND epoch_day <= :endEpochDay AND end_epoch_day >= :startEpochDay)
            OR (repeat_rule != 'NONE' AND epoch_day <= :endEpochDay)
         ORDER BY epoch_day ASC, created_at_millis ASC
         """
@@ -35,7 +37,9 @@ interface SpecialDayDao {
     @Query(
         """
         SELECT * FROM special_days
-        WHERE epoch_day >= :fromEpochDay OR repeat_rule != 'NONE'
+        WHERE epoch_day >= :fromEpochDay
+           OR (end_epoch_day IS NOT NULL AND end_epoch_day >= :fromEpochDay)
+           OR repeat_rule != 'NONE'
         ORDER BY epoch_day ASC, created_at_millis ASC
         """
     )

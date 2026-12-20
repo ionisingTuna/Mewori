@@ -79,6 +79,7 @@ data class SpecialDayEditorState(
     val editingId: Long? = null,
     val title: String = "",
     val categoryLabel: String = "",
+    val endEpochDay: Long? = null,
     val repeatRule: SpecialDayRepeat = SpecialDayRepeat.NONE,
     val repeatDaysMask: Int = 0,
     val remindMe: Boolean = true,
@@ -672,6 +673,42 @@ class DailyPageViewModel @Inject constructor(
         }
     }
 
+    fun onDeleteRepeatingTaskOccurrence(taskId: Long, epochDay: Long) {
+        viewModelScope.launch {
+            taskRepository.deleteRepeatingTaskOccurrence(taskId, epochDay)
+            rescheduleRepeatingTaskAlarm(taskId)
+            editorStateFlow.update { current ->
+                if (current.editingTaskId == taskId) TaskEditorState() else current
+            }
+            MeworiWidgetProvider.requestUpdate(appContext)
+        }
+    }
+
+    fun onDeleteRepeatingTaskFromDay(taskId: Long, fromEpochDay: Long) {
+        viewModelScope.launch {
+            taskRepository.deleteRepeatingTaskFromDay(taskId, fromEpochDay)
+            rescheduleRepeatingTaskAlarm(taskId)
+            editorStateFlow.update { current ->
+                if (current.editingTaskId == taskId) TaskEditorState() else current
+            }
+            MeworiWidgetProvider.requestUpdate(appContext)
+        }
+    }
+
+    private suspend fun rescheduleRepeatingTaskAlarm(taskId: Long) {
+        val updated = taskRepository.getTaskById(taskId)
+        if (updated == null || !updated.alarmEnabled) {
+            alarmScheduler.cancelTaskAlarm(taskId)
+            return
+        }
+        val completedDays = taskRepository.getCompletedEpochDaysFrom(taskId, LocalDate.now().toEpochDay())
+        alarmScheduler.scheduleTaskAlarm(
+            task = updated,
+            completedEpochDays = completedDays,
+            cancelExistingSnooze = true,
+        )
+    }
+
     fun onOpenNewTaskEditor() {
         cleanupPendingImportedSounds(keepSoundUri = null)
         editorStateFlow.value = TaskEditorState(isVisible = true)
@@ -906,6 +943,7 @@ class DailyPageViewModel @Inject constructor(
             editingId = specialDay.id,
             title = specialDay.title,
             categoryLabel = specialDay.categoryLabel,
+            endEpochDay = specialDay.endEpochDay,
             repeatRule = specialDay.repeatRule,
             repeatDaysMask = SpecialDay.effectiveRepeatDaysMask(specialDay.repeatRule, specialDay.repeatDaysMask, specialDay.epochDay),
             remindMe = specialDay.remindMe,
@@ -927,6 +965,12 @@ class DailyPageViewModel @Inject constructor(
 
     fun onSpecialDayCategoryLabelChange(label: String) {
         specialDayEditorFlow.update { it.copy(categoryLabel = label) }
+    }
+
+    fun onSpecialDayEndEpochDayChange(endEpochDay: Long?) {
+        val startEpoch = selectedEpochDayFlow.value
+        val sanitized = endEpochDay?.takeIf { it > startEpoch }
+        specialDayEditorFlow.update { it.copy(endEpochDay = sanitized) }
     }
 
     fun onSpecialDayRepeatChange(repeat: SpecialDayRepeat) {
@@ -999,6 +1043,7 @@ class DailyPageViewModel @Inject constructor(
                     existing.copy(
                         title = trimmedTitle,
                         categoryLabel = cleanCategory,
+                        endEpochDay = current.endEpochDay?.takeIf { it > existing.epochDay },
                         repeatRule = current.repeatRule,
                         repeatDaysMask = effectiveMask,
                         remindMe = current.remindMe,
@@ -1010,6 +1055,7 @@ class DailyPageViewModel @Inject constructor(
                 } else {
                     SpecialDay(
                         epochDay = epochDay,
+                        endEpochDay = current.endEpochDay?.takeIf { it > epochDay },
                         title = trimmedTitle,
                         categoryLabel = cleanCategory,
                         repeatRule = current.repeatRule,

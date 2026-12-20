@@ -43,7 +43,17 @@ class SpecialDayRepositoryImpl @Inject constructor(
                 .sortedBy { (_, nextDate) -> nextDate.toEpochDay() }
                 .take(limit)
                 .map { (special, nextDate) ->
-                    special.copy(epochDay = nextDate.toEpochDay())
+                    if (special.repeatRule == SpecialDayRepeat.NONE) {
+                        special
+                    } else if (special.isMultiDay) {
+                        val nextStart = nextDate.toEpochDay()
+                        special.copy(
+                            epochDay = nextStart,
+                            endEpochDay = nextStart + special.spanDays,
+                        )
+                    } else {
+                        special.copy(epochDay = nextDate.toEpochDay())
+                    }
                 }
         }
     }
@@ -86,6 +96,7 @@ class SpecialDayRepositoryImpl @Inject constructor(
     private fun SpecialDayEntity.toDomain(): SpecialDay = SpecialDay(
         id = id,
         epochDay = epochDay,
+        endEpochDay = endEpochDay,
         title = title,
         categoryLabel = mapLegacyCategory(category),
         repeatRule = runCatching { SpecialDayRepeat.valueOf(repeatRule) }
@@ -104,6 +115,7 @@ class SpecialDayRepositoryImpl @Inject constructor(
         return SpecialDayEntity(
             id = id,
             epochDay = epochDay,
+            endEpochDay = endEpochDay?.takeIf { it > epochDay },
             title = title,
             category = categoryLabel.trim().ifEmpty { localizedContext.getString(R.string.special_day_default_category) },
             repeatRule = repeatRule.name,

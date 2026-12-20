@@ -92,8 +92,11 @@ open class MeworiWidgetProvider : AppWidgetProvider() {
             return try {
                 val db = MeworiWidgetRouter.entryPoint(appContext).database()
                 val completedIds = db.taskCompletionDao().getCompletedTaskIdsForDay(epochDay).toHashSet()
+                val exclusionsByTask = db.taskExclusionDao().getAll()
+                    .groupBy({ it.taskId }, { it.epochDay })
+                    .mapValues { (_, days) -> days.toSet() }
                 val todayItems = db.taskDao().getAll()
-                    .map { it.toDomain() }
+                    .map { it.toDomain(exclusionsByTask[it.id].orEmpty()) }
                     .filter { it.occursOn(today) }
                     .map { item ->
                         val done = if (!item.effectiveCheckable) {
@@ -121,6 +124,7 @@ open class MeworiWidgetProvider : AppWidgetProvider() {
                         SpecialDay(
                             id = entity.id,
                             epochDay = entity.epochDay,
+                            endEpochDay = entity.endEpochDay,
                             title = entity.title,
                             categoryLabel = entity.category,
                             repeatRule = runCatching { SpecialDayRepeat.valueOf(entity.repeatRule) }

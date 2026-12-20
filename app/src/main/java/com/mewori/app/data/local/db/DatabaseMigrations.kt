@@ -298,6 +298,43 @@ object DatabaseMigrations {
         }
     }
 
+    val MIGRATION_17_18 = object : Migration(17, 18) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "ALTER TABLE `tasks` ADD COLUMN `repeat_end_epoch_day` INTEGER DEFAULT NULL",
+            )
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `task_exclusions` (
+                    `task_id` INTEGER NOT NULL,
+                    `epoch_day` INTEGER NOT NULL,
+                    PRIMARY KEY(`task_id`, `epoch_day`)
+                )
+                """.trimIndent(),
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_task_exclusions_epoch_day` ON `task_exclusions` (`epoch_day`)",
+            )
+            db.execSQL(
+                "ALTER TABLE `special_days` ADD COLUMN `end_epoch_day` INTEGER DEFAULT NULL",
+            )
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `diary_extra_pages` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `epoch_day` INTEGER NOT NULL,
+                    `page_index` INTEGER NOT NULL,
+                    `content` TEXT NOT NULL,
+                    `updated_at_millis` INTEGER NOT NULL
+                )
+                """.trimIndent(),
+            )
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_diary_extra_pages_epoch_day_page_index` ON `diary_extra_pages` (`epoch_day`, `page_index`)",
+            )
+        }
+    }
+
     val ALL_MIGRATIONS: Array<Migration> = arrayOf(
         MIGRATION_1_2,
         MIGRATION_2_3,
@@ -315,5 +352,6 @@ object DatabaseMigrations {
         MIGRATION_14_15,
         MIGRATION_15_16,
         MIGRATION_16_17,
+        MIGRATION_17_18,
     )
 }

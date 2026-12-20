@@ -120,6 +120,7 @@ import com.mewori.app.feature.dailypage.components.TodoNotebookHeader
 import com.mewori.app.feature.dailypage.components.VoiceNotesSection
 import com.mewori.app.domain.model.VoiceNoteItem
 import com.mewori.app.ui.components.ConfirmDeleteDialog
+import com.mewori.app.ui.components.RepeatingTaskDeleteDialog
 import com.mewori.app.ui.theme.MeworiThemeTokens
 import kotlinx.coroutines.launch
 import java.io.File
@@ -544,7 +545,7 @@ fun DailyPageScreen(
 
     val isDrawMode = uiState.drawingState.inputMode == DailyPageInputMode.DRAW
     var isEditingLocked by rememberSaveable { mutableStateOf(false) }
-    var pendingDeleteTaskId by remember { mutableStateOf<Long?>(null) }
+    var pendingDeleteTask by remember { mutableStateOf<com.mewori.app.domain.model.TaskItem?>(null) }
     var pendingDeleteSpecialDayId by remember { mutableStateOf<Long?>(null) }
     var pendingDeleteVoice by remember { mutableStateOf<VoiceNoteItem?>(null) }
     var pendingDeleteMedia by remember { mutableStateOf<MediaAttachment?>(null) }
@@ -881,7 +882,9 @@ fun DailyPageScreen(
                                         viewModel.onToggleTaskCompleted(task)
                                     },
                                 onEditTask = viewModel::onOpenEditTaskEditor,
-                                onDeleteTask = { id -> pendingDeleteTaskId = id },
+                                onDeleteTask = { id ->
+                                    pendingDeleteTask = uiState.tasks.firstOrNull { it.id == id }
+                                },
                                 onMoveTaskUp = { taskId -> viewModel.onMoveTaskOrder(taskId, moveUp = true) },
                                 onMoveTaskDown = { taskId -> viewModel.onMoveTaskOrder(taskId, moveUp = false) },
                                 onMoveTaskToTomorrow = viewModel::onMoveTaskToTomorrow,
@@ -1215,20 +1218,46 @@ fun DailyPageScreen(
             viewModel.onSaveEditorTask()
         },
         onDeleteClick = uiState.editorState.editingTaskId?.let { id ->
-            { viewModel.onDeleteTask(id) }
+            {
+                val target = uiState.tasks.firstOrNull { it.id == id }
+                if (target != null && target.isRepeating) {
+                    viewModel.onDismissTaskEditor()
+                    pendingDeleteTask = target
+                } else {
+                    viewModel.onDeleteTask(id)
+                }
+            }
         },
         onDismiss = viewModel::onDismissTaskEditor,
     )
 
-    pendingDeleteTaskId?.let { taskId ->
-        ConfirmDeleteDialog(
-            message = stringResource(id = R.string.confirm_delete_task_message),
-            onConfirm = {
-                viewModel.onDeleteTask(taskId)
-                pendingDeleteTaskId = null
-            },
-            onDismiss = { pendingDeleteTaskId = null },
-        )
+    pendingDeleteTask?.let { task ->
+        if (task.isRepeating) {
+            RepeatingTaskDeleteDialog(
+                onDeleteOnlyThis = {
+                    viewModel.onDeleteRepeatingTaskOccurrence(task.id, uiState.epochDay)
+                    pendingDeleteTask = null
+                },
+                onDeleteThisAndFuture = {
+                    viewModel.onDeleteRepeatingTaskFromDay(task.id, uiState.epochDay)
+                    pendingDeleteTask = null
+                },
+                onDeleteEntireSeries = {
+                    viewModel.onDeleteTask(task.id)
+                    pendingDeleteTask = null
+                },
+                onDismiss = { pendingDeleteTask = null },
+            )
+        } else {
+            ConfirmDeleteDialog(
+                message = stringResource(id = R.string.confirm_delete_task_message),
+                onConfirm = {
+                    viewModel.onDeleteTask(task.id)
+                    pendingDeleteTask = null
+                },
+                onDismiss = { pendingDeleteTask = null },
+            )
+        }
     }
 
     pendingDeleteSpecialDayId?.let { id ->
@@ -1271,8 +1300,10 @@ fun DailyPageScreen(
 
     SpecialDayEditorDialog(
         state = uiState.specialDayEditorState,
+        startEpochDay = uiState.epochDay,
         onTitleChange = viewModel::onSpecialDayTitleChange,
         onCategoryLabelChange = viewModel::onSpecialDayCategoryLabelChange,
+        onEndEpochDayChange = viewModel::onSpecialDayEndEpochDayChange,
         onRepeatChange = viewModel::onSpecialDayRepeatChange,
         onToggleRepeatDay = viewModel::onSpecialDayToggleRepeatDay,
         onRemindMeChange = { enabled ->

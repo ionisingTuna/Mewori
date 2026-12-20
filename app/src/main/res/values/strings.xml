@@ -727,4 +727,20 @@
     <string name="auto_import_prompt_message">A newer Mewori backup (%1$s) was found in your sync folder. Would you like to restore it now?</string>
     <string name="auto_import_action_restore">Restore Now</string>
     <string name="auto_import_action_ignore">Ignore</string>
+
+    <string name="repeat_delete_dialog_title">Delete Repeating Task</string>
+    <string name="repeat_delete_dialog_message">Choose which occurrences you want to remove. Past completed records stay preserved unless you delete the entire series.</string>
+    <string name="repeat_delete_only_this">Only this day</string>
+    <string name="repeat_delete_this_and_future">This and all future days</string>
+    <string name="repeat_delete_entire_series">Delete entire series</string>
+
+    <string name="special_day_end_date_label">End date (optional)</string>
+    <string name="special_day_single_day">Single day</string>
+    <string name="special_day_clear_end_date">Clear</string>
+    <string name="special_day_in_progress">Ongoing</string>
+
+    <string name="diary_add_page">+ Page</string>
+    <string name="diary_page_tab">Page %1$d</string>
+    <string name="diary_extra_page_hint">Continue your thoughts on this page…</string>
+    <string name="cd_delete_diary_page">Delete diary page</string>
 </resources>

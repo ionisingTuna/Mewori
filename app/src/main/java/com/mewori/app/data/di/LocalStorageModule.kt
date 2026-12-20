@@ -11,6 +11,7 @@ import com.mewori.app.data.local.db.dao.AlarmHistoryDao
 import com.mewori.app.data.local.db.dao.CycleLogDao
 import com.mewori.app.data.local.db.dao.DailyPageDao
 import com.mewori.app.data.local.db.dao.DiaryEntryDao
+import com.mewori.app.data.local.db.dao.DiaryExtraPageDao
 import com.mewori.app.data.local.db.dao.DiaryReferenceDao
 import com.mewori.app.data.local.db.dao.ExtraPageDao
 import com.mewori.app.data.local.db.dao.MediaAttachmentDao
@@ -19,6 +20,7 @@ import com.mewori.app.data.local.db.dao.SpecialDayDao
 import com.mewori.app.data.local.db.dao.StickerPlacementDao
 import com.mewori.app.data.local.db.dao.TaskCompletionDao
 import com.mewori.app.data.local.db.dao.TaskDao
+import com.mewori.app.data.local.db.dao.TaskExclusionDao
 import com.mewori.app.data.local.db.dao.VoiceNoteDao
 import dagger.Module
 import dagger.Provides
@@ -60,6 +62,10 @@ object LocalStorageModule {
         database.taskCompletionDao()
 
     @Provides
+    fun provideTaskExclusionDao(database: MeworiDatabase): TaskExclusionDao =
+        database.taskExclusionDao()
+
+    @Provides
     fun provideAlarmHistoryDao(database: MeworiDatabase): AlarmHistoryDao = database.alarmHistoryDao()
 
     @Provides
@@ -84,6 +90,10 @@ object LocalStorageModule {
 
     @Provides
     fun provideDiaryEntryDao(database: MeworiDatabase): DiaryEntryDao = database.diaryEntryDao()
+
+    @Provides
+    fun provideDiaryExtraPageDao(database: MeworiDatabase): DiaryExtraPageDao =
+        database.diaryExtraPageDao()
 
     @Provides
     fun provideDiaryReferenceDao(database: MeworiDatabase): DiaryReferenceDao =

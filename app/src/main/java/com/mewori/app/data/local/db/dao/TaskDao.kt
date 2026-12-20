@@ -110,6 +110,9 @@ interface TaskDao {
     @Query("UPDATE tasks SET sort_order = :sortOrder WHERE id = :taskId")
     suspend fun updateSortOrder(taskId: Long, sortOrder: Int)
 
+    @Query("UPDATE tasks SET repeat_end_epoch_day = :endEpochDay WHERE id = :taskId")
+    suspend fun updateRepeatEndEpochDay(taskId: Long, endEpochDay: Long?)
+
     @Query("DELETE FROM tasks WHERE id = :taskId")
     suspend fun deleteById(taskId: Long)
 }
