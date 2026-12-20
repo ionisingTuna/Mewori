@@ -90,6 +90,7 @@ fun NotebookNoteEditor(
         mutableStateOf(TextFieldValue(text = persistedText, selection = TextRange(persistedText.length)))
     }
     var hasLocalEdits by remember(pageKey) { mutableStateOf(false) }
+    var hasHydratedPage by remember(pageKey) { mutableStateOf(isLoaded) }
     var awaitingPersistedText by remember(pageKey) { mutableStateOf<String?>(null) }
     var pendingTextEditScroll by remember(pageKey) { mutableStateOf(false) }
     var bringIntoViewJob by remember(pageKey) { mutableStateOf<Job?>(null) }
@@ -106,8 +107,20 @@ fun NotebookNoteEditor(
             }
             return@LaunchedEffect
         }
-        if (!hasLocalEdits && fieldValue.text != persistedText) {
-            fieldValue = TextFieldValue(text = persistedText, selection = TextRange(persistedText.length))
+        val isDirty = draftHolder.text != draftHolder.savedText
+        if (!hasLocalEdits && !isDirty) {
+            if (fieldValue.text != persistedText) {
+                val nextSelection = if (!hasHydratedPage) {
+                    TextRange(persistedText.length)
+                } else {
+                    TextRange(
+                        fieldValue.selection.start.coerceIn(0, persistedText.length),
+                        fieldValue.selection.end.coerceIn(0, persistedText.length),
+                    )
+                }
+                fieldValue = TextFieldValue(text = persistedText, selection = nextSelection)
+            }
+            hasHydratedPage = true
             draftHolder.text = persistedText
             draftHolder.savedText = persistedText
             debouncedPreviewText = persistedText
@@ -133,7 +146,11 @@ fun NotebookNoteEditor(
     }
 
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) {
-        latestDraftHolder.flushIfDirty()
+        if (latestDraftHolder.text != latestDraftHolder.savedText) {
+            awaitingPersistedText = latestDraftHolder.text
+            latestDraftHolder.flushIfDirty()
+            hasLocalEdits = false
+        }
     }
 
     DisposableEffect(pageKey) {

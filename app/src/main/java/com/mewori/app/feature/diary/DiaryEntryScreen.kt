@@ -408,7 +408,8 @@ fun DiaryEntryScreen(
     val localContent = localContentValue.text
     var localMood by remember(pageKey) { mutableStateOf(uiState.entry.mood) }
     var hasLocalEdits by remember(pageKey) { mutableStateOf(false) }
-    var awaitingPersistedEntry by remember(pageKey) { mutableStateOf<Triple<String, String, DailyMood?>?>(null) }
+    var hasHydratedPage by remember(pageKey) { mutableStateOf(!uiState.isLoading) }
+    var awaitingPersistedEntry by remember(pageKey) { mutableStateOf<DiaryPersistedSnapshot?>(null) }
     var debouncedPreviewText by remember(pageKey) { mutableStateOf(uiState.entry.content) }
     val diaryBringIntoViewRequester = remember { BringIntoViewRequester() }
     var diaryBringIntoViewJob by remember(pageKey) { mutableStateOf<Job?>(null) }
@@ -416,24 +417,28 @@ fun DiaryEntryScreen(
 
     LaunchedEffect(pageKey, uiState.entry.title, uiState.entry.content, uiState.entry.mood, uiState.isLoading) {
         if (uiState.isLoading) return@LaunchedEffect
-        val incoming = Triple(uiState.entry.title, uiState.entry.content, uiState.entry.mood)
-        val expected = awaitingPersistedEntry
-        if (expected != null) {
-            if (incoming == expected) {
-                awaitingPersistedEntry = null
-            }
-            return@LaunchedEffect
-        }
-        if (!hasLocalEdits) {
+        val incoming = DiaryPersistedSnapshot(
+            title = uiState.entry.title,
+            content = uiState.entry.content,
+            mood = uiState.entry.mood,
+        )
+        val decision = DiaryDraftSync.decideIncomingSync(
+            incoming = incoming,
+            awaiting = awaitingPersistedEntry,
+            hasLocalEdits = hasLocalEdits,
+            isDraftDirty = draftHolder.dirty,
+        )
+        awaitingPersistedEntry = decision.nextAwaiting
+        if (decision.applyIncoming) {
             if (localTitle != uiState.entry.title) {
                 localTitle = uiState.entry.title
             }
-            if (localContentValue.text != uiState.entry.content) {
-                localContentValue = TextFieldValue(
-                    text = uiState.entry.content,
-                    selection = TextRange(uiState.entry.content.length),
-                )
-            }
+            localContentValue = DiaryDraftSync.applyIncomingContent(
+                current = localContentValue,
+                incomingText = uiState.entry.content,
+                isInitialHydration = !hasHydratedPage,
+            )
+            hasHydratedPage = true
             localMood = uiState.entry.mood
             debouncedPreviewText = uiState.entry.content
             draftHolder.title = uiState.entry.title
@@ -451,7 +456,11 @@ fun DiaryEntryScreen(
         if (!hasLocalEdits) return@LaunchedEffect
         delay(350L)
         if (draftHolder.dirty) {
-            awaitingPersistedEntry = Triple(draftHolder.title, draftHolder.content, draftHolder.mood)
+            awaitingPersistedEntry = DiaryPersistedSnapshot(
+                title = draftHolder.title,
+                content = draftHolder.content,
+                mood = draftHolder.mood,
+            )
             draftHolder.flushIfDirty()
         }
         hasLocalEdits = false
@@ -464,7 +473,15 @@ fun DiaryEntryScreen(
     }
 
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) {
-        latestDraftHolder.flushIfDirty()
+        if (latestDraftHolder.dirty) {
+            awaitingPersistedEntry = DiaryPersistedSnapshot(
+                title = latestDraftHolder.title,
+                content = latestDraftHolder.content,
+                mood = latestDraftHolder.mood,
+            )
+            latestDraftHolder.flushIfDirty()
+            hasLocalEdits = false
+        }
     }
 
     DisposableEffect(pageKey) {
@@ -663,7 +680,11 @@ fun DiaryEntryScreen(
                         draftHolder.mood = mood
                         draftHolder.dirty = false
                         hasLocalEdits = false
-                        awaitingPersistedEntry = Triple(localTitle, localContent, mood)
+                        awaitingPersistedEntry = DiaryPersistedSnapshot(
+                            title = localTitle,
+                            content = localContent,
+                            mood = mood,
+                        )
                         viewModel.onSaveEntry(localTitle, localContent, mood, targetEpochDay = pageKey)
                     },
                 )
