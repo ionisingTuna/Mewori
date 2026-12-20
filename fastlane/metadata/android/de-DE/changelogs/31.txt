@@ -1,4 +1,5 @@
-- Tagesagenda im Kalender: Aufgaben, Erinnerungen, Ereignisse, Notizen und Tagebuch direkt unter dem Kalender ansehen, abhaken und hinzufügen
-- Theme-App-Symbole: „Mit Katze“ oder „Ohne Katze“ passend zu deiner gewählten Farbpalette
-- Kalender-Feinschliff: „Heute“-Taste auch bei anderen Tagen im aktuellen Monat, flüssigere Übergänge und 48dp-Touch-Ziele
-- Zuverlässigkeit: Sicherer Neustart nach Backup-Restore, weniger IPC und alle Sprachen in AAB-Builds
+- Tagesagenda im Kalender & Theme-App-Symbole (mit/ohne Katze)
+- Kalendersysteme: Gregorianisch, Sonnen-Hidschri (Jalali) & Mond-Hidschri
+- Mehrseitiges Tagebuch, mehrtägige Sondertage & Einzellöschung bei Serien
+- Audio-Suchleiste, Mehrfachauswahl für Medien & Auto-Backup-Sync-Ordner
+- Lösch-/Entwurfsschutz, Bearbeitung sperren, eigene Ecken-Katze, Standard-Weckton, geschlechtsneutraler Zyklus-Schalter & Cursor-Fix

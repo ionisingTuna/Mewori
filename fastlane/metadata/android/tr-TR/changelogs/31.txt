@@ -1,4 +1,5 @@
-- Takvim İçi Gün Ajandası: Takvimin altında görev, hatırlatıcı, etkinlik, not ve günlük özetini görün; hızlıca görev ekleyip tamamlayın
-- Tema Uyumlu Uygulama İkonları: Seçili renk paletine otomatik uyan Kedili Logo ve Kedisiz Logo stilleri
-- Takvim iyileştirmeleri: Aynı ay içinde başka güne bakarken "Bugün" kısayolu, akıcı geçişler ve 48dp dokunma alanları
-- Kararlılık: Güvenli yedek geri yükleme, sıfır gereksiz IPC ve AAB'de tam çoklu dil desteği
+- Takvim İçi Gün Ajandası ve tema uyumlu Kedili / Kedisiz uygulama ikonları
+- Takvim sistemleri: Miladi, Hicri Şemsi (Celali) ve Hicri Kameri (İslami)
+- Çok sayfalı Günlük, çok günlük Özel Günler ve tekrarlı görevde tek gün silme
+- Ses kaydırma çubuğu, çoklu medya seçimi ve otomatik yedekleme senkron klasörü
+- Silme/taslak onayları, Düzenlemeyi Kilitle, özel köşe kedisi, varsayılan alarm sesi, cinsiyetsiz döngü ayarı ve imleç sıçrama düzeltmesi
