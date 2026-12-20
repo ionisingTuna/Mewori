@@ -743,4 +743,5 @@
     <string name="settings_calendar_system_desc">Mewori genelinde tarihlerin hangi takvim sistemiyle gösterileceğini seç.</string>
     <string name="calendar_system_gregorian">Miladi (Gregorian)</string>
     <string name="calendar_system_solar_hijri">Hicri Şemsi (Celali)</string>
+    <string name="calendar_system_lunar_hijri">Hicri Kameri (İslami)</string>
 </resources>

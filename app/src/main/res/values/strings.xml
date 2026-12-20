@@ -743,4 +743,5 @@
     <string name="settings_calendar_system_desc">Choose which calendar system is used for dates across Mewori.</string>
     <string name="calendar_system_gregorian">Gregorian</string>
     <string name="calendar_system_solar_hijri">Solar Hijri (Jalali)</string>
+    <string name="calendar_system_lunar_hijri">Lunar Hijri (Islamic)</string>
 </resources>

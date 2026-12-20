@@ -743,4 +743,5 @@
     <string name="settings_calendar_system_desc">Wähle das Kalendersystem für alle Datumsanzeigen in Mewori.</string>
     <string name="calendar_system_gregorian">Gregorianisch</string>
     <string name="calendar_system_solar_hijri">Sonnen-Hidschri (Jalali)</string>
+    <string name="calendar_system_lunar_hijri">Mond-Hidschri (Islamisch)</string>
 </resources>

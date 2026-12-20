@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mewori.app.R
 import com.mewori.app.core.util.AppLocaleManager
+import com.mewori.app.core.util.LunarHijriDate
 import com.mewori.app.core.util.MeworiDateFormatter
 import com.mewori.app.core.util.SolarHijriDate
 import com.mewori.app.data.local.datastore.CalendarSystem
@@ -138,7 +139,9 @@ class SearchViewModel @Inject constructor(
             val d = LocalDate.ofEpochDay(epochDay)
             val sh = SolarHijriDate.fromLocalDate(d)
             val shFormatted = MeworiDateFormatter.formatFullDate(d, CalendarSystem.SOLAR_HIJRI, locale)
-            "${d.format(shortDateFmt)} ${d.format(fullDateFmt)} ${d.format(dotDateFmt)} ${d.format(shortDotDateFmt)} $d $shFormatted ${sh.year}/${sh.month}/${sh.day} ${sh.year}-${"%02d".format(sh.month)}-${"%02d".format(sh.day)}"
+            val lh = LunarHijriDate.fromLocalDate(d)
+            val lhFormatted = MeworiDateFormatter.formatFullDate(d, CalendarSystem.LUNAR_HIJRI, locale)
+            "${d.format(shortDateFmt)} ${d.format(fullDateFmt)} ${d.format(dotDateFmt)} ${d.format(shortDotDateFmt)} $d $shFormatted ${sh.year}/${sh.month}/${sh.day} ${sh.year}-${"%02d".format(Locale.US, sh.month)}-${"%02d".format(Locale.US, sh.day)} $lhFormatted ${lh.year}/${lh.month}/${lh.day} ${lh.year}-${"%02d".format(Locale.US, lh.month)}-${"%02d".format(Locale.US, lh.day)}"
                 .lowercase(locale)
         }
 

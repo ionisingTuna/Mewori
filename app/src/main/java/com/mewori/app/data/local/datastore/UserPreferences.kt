@@ -190,7 +190,8 @@ enum class AppIconVariant(
 
 enum class CalendarSystem {
     GREGORIAN,
-    SOLAR_HIJRI;
+    SOLAR_HIJRI,
+    LUNAR_HIJRI;
 
     companion object {
         fun fromName(raw: String?): CalendarSystem {

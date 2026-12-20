@@ -1,5 +1,6 @@
 package com.mewori.app.feature.diary
 
+import com.mewori.app.core.util.LunarHijriDate
 import com.mewori.app.core.util.SolarHijriDate
 import com.mewori.app.data.local.datastore.CalendarSystem
 import com.mewori.app.domain.model.DiaryEntry
@@ -57,6 +58,34 @@ class DiaryOnThisDayTest {
 
         assertEquals(
             listOf(nowruz1404.toEpochDay(), nowruz1403.toEpochDay()),
+            result.map { it.epochDay },
+        )
+    }
+
+    @Test
+    fun findOnThisDayEntries_lunarHijriMatchesSameRamadanDayInPriorYears() {
+        val ramadan1447 = LunarHijriDate(1447, 9, 1).toLocalDate()
+        val ramadan1446 = LunarHijriDate(1446, 9, 1).toLocalDate()
+        val ramadan1445 = LunarHijriDate(1445, 9, 1).toLocalDate()
+        val ramadan1448 = LunarHijriDate(1448, 9, 1).toLocalDate()
+        val shaban1446 = LunarHijriDate(1446, 8, 1).toLocalDate()
+
+        val entries = listOf(
+            DiaryEntry(epochDay = ramadan1447.toEpochDay(), title = "Ramadan 1447"),
+            DiaryEntry(epochDay = ramadan1446.toEpochDay(), title = "Ramadan 1446"),
+            DiaryEntry(epochDay = ramadan1445.toEpochDay(), title = "Ramadan 1445"),
+            DiaryEntry(epochDay = ramadan1448.toEpochDay(), title = "Ramadan 1448"),
+            DiaryEntry(epochDay = shaban1446.toEpochDay(), title = "Shaban 1446"),
+        )
+
+        val result = DiaryViewModel.findOnThisDayEntries(
+            entries = entries,
+            today = ramadan1447,
+            calendarSystem = CalendarSystem.LUNAR_HIJRI,
+        )
+
+        assertEquals(
+            listOf(ramadan1446.toEpochDay(), ramadan1445.toEpochDay()),
             result.map { it.epochDay },
         )
     }

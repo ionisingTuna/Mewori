@@ -983,6 +983,12 @@ fun SettingsScreen(
                             label = { Text(text = stringResource(id = R.string.calendar_system_solar_hijri)) },
                             colors = chipColors,
                         )
+                        FilterChip(
+                            selected = prefs.calendarSystem == CalendarSystem.LUNAR_HIJRI,
+                            onClick = { viewModel.onCalendarSystemChange(CalendarSystem.LUNAR_HIJRI) },
+                            label = { Text(text = stringResource(id = R.string.calendar_system_lunar_hijri)) },
+                            colors = chipColors,
+                        )
                     }
                 }
             }

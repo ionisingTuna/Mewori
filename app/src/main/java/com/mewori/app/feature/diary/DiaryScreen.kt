@@ -52,6 +52,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mewori.app.R
 import com.mewori.app.core.util.LocalCalendarSystem
+import com.mewori.app.core.util.LunarHijriDate
 import com.mewori.app.core.util.MeworiDateFormatter
 import com.mewori.app.core.util.SolarHijriDate
 import com.mewori.app.data.local.datastore.CalendarSystem
@@ -440,6 +441,10 @@ private fun OnThisDayMemoriesCard(
                     CalendarSystem.SOLAR_HIJRI -> (
                         SolarHijriDate.fromLocalDate(today).year -
                             SolarHijriDate.fromLocalDate(entryDate).year
+                        ).coerceAtLeast(1)
+                    CalendarSystem.LUNAR_HIJRI -> (
+                        LunarHijriDate.fromLocalDate(today).year -
+                            LunarHijriDate.fromLocalDate(entryDate).year
                         ).coerceAtLeast(1)
                 }
                 val yearLabel = pluralStringResource(R.plurals.diary_years_ago, yearsAgo, yearsAgo)

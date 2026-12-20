@@ -7,8 +7,10 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
+import java.time.chrono.HijrahDate
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
+import java.time.temporal.ChronoField
 import java.util.Locale
 
 val LocalCalendarSystem = staticCompositionLocalOf { CalendarSystem.GREGORIAN }
@@ -212,6 +214,195 @@ data class SolarHijriDate(
     }
 }
 
+data class LunarHijriDate(
+    val year: Int,
+    val month: Int,
+    val day: Int,
+) : Comparable<LunarHijriDate> {
+
+    init {
+        require(month in 1..12) { "Lunar Hijri month must be 1..12, got $month" }
+        require(day in 1..lengthOfMonth(year, month)) {
+            "Lunar Hijri day $day out of range for $year/$month"
+        }
+    }
+
+    fun toLocalDate(): LocalDate {
+        runCatching { LocalDate.from(HijrahDate.of(year, month, day)) }
+            .getOrNull()
+            ?.let { return it }
+        return jdnToGregorian(tabularToJdn(year, month, day))
+    }
+
+    fun toEpochDay(): Long = toLocalDate().toEpochDay()
+
+    override fun compareTo(other: LunarHijriDate): Int {
+        return compareValuesBy(this, other, { it.year }, { it.month }, { it.day })
+    }
+
+    companion object {
+        private const val ISLAMIC_EPOCH_JDN = 1_948_440L
+
+        private val MONTH_NAMES_TR = listOf(
+            "Muharrem",
+            "Safer",
+            "Rebiülevvel",
+            "Rebiülahir",
+            "Cemaziyelevvel",
+            "Cemaziyelahir",
+            "Recep",
+            "Şaban",
+            "Ramazan",
+            "Şevval",
+            "Zilkade",
+            "Zilhicce",
+        )
+
+        private val MONTH_NAMES_SHORT_TR = listOf(
+            "Muh",
+            "Saf",
+            "R.Ev",
+            "R.Ah",
+            "C.Ev",
+            "C.Ah",
+            "Rec",
+            "Şab",
+            "Ram",
+            "Şev",
+            "Zka",
+            "Zhi",
+        )
+
+        private val MONTH_NAMES_EN = listOf(
+            "Muharram",
+            "Safar",
+            "Rabi' al-Awwal",
+            "Rabi' al-Thani",
+            "Jumada al-Ula",
+            "Jumada al-Akhirah",
+            "Rajab",
+            "Sha'ban",
+            "Ramadan",
+            "Shawwal",
+            "Dhu al-Qa'dah",
+            "Dhu al-Hijjah",
+        )
+
+        private val MONTH_NAMES_SHORT_EN = listOf(
+            "Muh",
+            "Saf",
+            "Rab I",
+            "Rab II",
+            "Jum I",
+            "Jum II",
+            "Raj",
+            "Sha",
+            "Ram",
+            "Shw",
+            "DhQ",
+            "DhH",
+        )
+
+        private val MONTH_NAMES_DE = listOf(
+            "Muharram",
+            "Safar",
+            "Rabi' al-awwal",
+            "Rabi' ath-thani",
+            "Dschumada l-ula",
+            "Dschumada th-thaniya",
+            "Radschab",
+            "Scha'ban",
+            "Ramadan",
+            "Schauwal",
+            "Dhu l-Qa'da",
+            "Dhu l-Hiddscha",
+        )
+
+        private val MONTH_NAMES_AR = listOf(
+            "محرم",
+            "صفر",
+            "ربيع الأول",
+            "ربيع الآخر",
+            "جمادى الأولى",
+            "جمادى الآخرة",
+            "رجب",
+            "شعبان",
+            "رمضان",
+            "شوال",
+            "ذو القعدة",
+            "ذو الحجة",
+        )
+
+        fun fromLocalDate(date: LocalDate): LunarHijriDate {
+            runCatching { HijrahDate.from(date) }
+                .getOrNull()
+                ?.let { hd ->
+                    return LunarHijriDate(
+                        year = hd.get(ChronoField.YEAR),
+                        month = hd.get(ChronoField.MONTH_OF_YEAR),
+                        day = hd.get(ChronoField.DAY_OF_MONTH),
+                    )
+                }
+            return jdnToTabular(gregorianToJdn(date))
+        }
+
+        fun fromEpochDay(epochDay: Long): LunarHijriDate {
+            return fromLocalDate(LocalDate.ofEpochDay(epochDay))
+        }
+
+        fun lengthOfMonth(year: Int, month: Int): Int {
+            require(month in 1..12) { "Invalid Lunar Hijri month: $month" }
+            runCatching { HijrahDate.of(year, month, 1).lengthOfMonth() }
+                .getOrNull()
+                ?.let { return it }
+            return when {
+                month == 12 -> if (isTabularLeapYear(year)) 30 else 29
+                month % 2 == 1 -> 30
+                else -> 29
+            }
+        }
+
+        fun monthName(month: Int, locale: Locale, short: Boolean = false): String {
+            val idx = (month - 1).coerceIn(0, 11)
+            return when (locale.language.lowercase(Locale.ROOT)) {
+                "tr" -> if (short) MONTH_NAMES_SHORT_TR[idx] else MONTH_NAMES_TR[idx]
+                "ar" -> MONTH_NAMES_AR[idx]
+                "de" -> if (short) MONTH_NAMES_SHORT_EN[idx] else MONTH_NAMES_DE[idx]
+                else -> if (short) MONTH_NAMES_SHORT_EN[idx] else MONTH_NAMES_EN[idx]
+            }
+        }
+
+        private fun isTabularLeapYear(year: Int): Boolean {
+            val mod = Math.floorMod(11 * year + 14, 30)
+            return mod < 11
+        }
+
+        private fun tabularToJdn(year: Int, month: Int, day: Int): Long {
+            val y = year.toLong()
+            val m = month.toLong()
+            val d = day.toLong()
+            val leapDays = Math.floorDiv(3L + 11L * y, 30L)
+            return d + kotlin.math.ceil(29.5 * (m - 1)).toLong() + (y - 1L) * 354L + leapDays + ISLAMIC_EPOCH_JDN - 1L
+        }
+
+        private fun jdnToTabular(jdn: Long): LunarHijriDate {
+            val year = Math.floorDiv(30L * (jdn - ISLAMIC_EPOCH_JDN) + 10_646L, 10_631L).toInt()
+            val startOfYear = tabularToJdn(year, 1, 1)
+            val month = minOf(12, kotlin.math.ceil((jdn - 29.0 - startOfYear) / 29.5).toInt() + 1).coerceAtLeast(1)
+            val day = (jdn - tabularToJdn(year, month, 1) + 1L).toInt()
+            return LunarHijriDate(year, month, day)
+        }
+
+        private fun gregorianToJdn(date: LocalDate): Long {
+            return date.toEpochDay() + 2_440_588L
+        }
+
+        private fun jdnToGregorian(jdn: Long): LocalDate {
+            return LocalDate.ofEpochDay(jdn - 2_440_588L)
+        }
+    }
+}
+
 data class CalendarMonthKey(
     val year: Int,
     val month: Int,
@@ -221,6 +412,7 @@ data class CalendarMonthKey(
         return when (calendarSystem) {
             CalendarSystem.GREGORIAN -> LocalDate.of(year, month, 1)
             CalendarSystem.SOLAR_HIJRI -> SolarHijriDate(year, month, 1).toLocalDate()
+            CalendarSystem.LUNAR_HIJRI -> LunarHijriDate(year, month, 1).toLocalDate()
         }
     }
 
@@ -228,6 +420,7 @@ data class CalendarMonthKey(
         return when (calendarSystem) {
             CalendarSystem.GREGORIAN -> YearMonth.of(year, month).lengthOfMonth()
             CalendarSystem.SOLAR_HIJRI -> SolarHijriDate.lengthOfMonth(year, month)
+            CalendarSystem.LUNAR_HIJRI -> LunarHijriDate.lengthOfMonth(year, month)
         }
     }
 
@@ -235,6 +428,7 @@ data class CalendarMonthKey(
         return when (calendarSystem) {
             CalendarSystem.GREGORIAN -> LocalDate.of(year, month, lengthOfMonth())
             CalendarSystem.SOLAR_HIJRI -> SolarHijriDate(year, month, lengthOfMonth()).toLocalDate()
+            CalendarSystem.LUNAR_HIJRI -> LunarHijriDate(year, month, lengthOfMonth()).toLocalDate()
         }
     }
 
@@ -254,7 +448,9 @@ data class CalendarMonthKey(
     fun toGregorianYearMonth(): YearMonth {
         return when (calendarSystem) {
             CalendarSystem.GREGORIAN -> YearMonth.of(year, month)
-            CalendarSystem.SOLAR_HIJRI -> YearMonth.from(firstDayOfMonth())
+            CalendarSystem.SOLAR_HIJRI,
+            CalendarSystem.LUNAR_HIJRI,
+            -> YearMonth.from(firstDayOfMonth())
         }
     }
 
@@ -265,6 +461,10 @@ data class CalendarMonthKey(
                 CalendarSystem.SOLAR_HIJRI -> {
                     val sh = SolarHijriDate.fromLocalDate(date)
                     CalendarMonthKey(sh.year, sh.month, calendarSystem)
+                }
+                CalendarSystem.LUNAR_HIJRI -> {
+                    val lh = LunarHijriDate.fromLocalDate(date)
+                    CalendarMonthKey(lh.year, lh.month, calendarSystem)
                 }
             }
         }
@@ -281,6 +481,7 @@ object MeworiDateFormatter {
         return when (calendarSystem) {
             CalendarSystem.GREGORIAN -> date.dayOfMonth
             CalendarSystem.SOLAR_HIJRI -> SolarHijriDate.fromLocalDate(date).day
+            CalendarSystem.LUNAR_HIJRI -> LunarHijriDate.fromLocalDate(date).day
         }
     }
 
@@ -297,6 +498,10 @@ object MeworiDateFormatter {
             }
             CalendarSystem.SOLAR_HIJRI -> {
                 val monthName = SolarHijriDate.monthName(monthKey.month, locale, short = false)
+                "$monthName ${monthKey.year}"
+            }
+            CalendarSystem.LUNAR_HIJRI -> {
+                val monthName = LunarHijriDate.monthName(monthKey.month, locale, short = false)
                 "$monthName ${monthKey.year}"
             }
         }
@@ -319,6 +524,10 @@ object MeworiDateFormatter {
                 val sh = SolarHijriDate.fromLocalDate(date)
                 "${sh.day} ${SolarHijriDate.monthName(sh.month, locale, short = false)} ${sh.year}"
             }
+            CalendarSystem.LUNAR_HIJRI -> {
+                val lh = LunarHijriDate.fromLocalDate(date)
+                "${lh.day} ${LunarHijriDate.monthName(lh.month, locale, short = false)} ${lh.year}"
+            }
         }
     }
 
@@ -334,6 +543,11 @@ object MeworiDateFormatter {
                 val weekday = date.dayOfWeek.getDisplayName(TextStyle.SHORT, locale)
                 "${sh.day} ${SolarHijriDate.monthName(sh.month, locale, short = false)} ${sh.year}, $weekday"
             }
+            CalendarSystem.LUNAR_HIJRI -> {
+                val lh = LunarHijriDate.fromLocalDate(date)
+                val weekday = date.dayOfWeek.getDisplayName(TextStyle.SHORT, locale)
+                "${lh.day} ${LunarHijriDate.monthName(lh.month, locale, short = false)} ${lh.year}, $weekday"
+            }
         }
     }
 
@@ -347,6 +561,10 @@ object MeworiDateFormatter {
             CalendarSystem.SOLAR_HIJRI -> {
                 val sh = SolarHijriDate.fromLocalDate(date)
                 "${sh.day} ${SolarHijriDate.monthName(sh.month, locale, short = false)}"
+            }
+            CalendarSystem.LUNAR_HIJRI -> {
+                val lh = LunarHijriDate.fromLocalDate(date)
+                "${lh.day} ${LunarHijriDate.monthName(lh.month, locale, short = false)}"
             }
         }
     }
@@ -362,6 +580,11 @@ object MeworiDateFormatter {
                 val sh = SolarHijriDate.fromLocalDate(date)
                 val weekday = date.dayOfWeek.getDisplayName(TextStyle.SHORT, locale)
                 "${sh.day} ${SolarHijriDate.monthName(sh.month, locale, short = false)}, $weekday"
+            }
+            CalendarSystem.LUNAR_HIJRI -> {
+                val lh = LunarHijriDate.fromLocalDate(date)
+                val weekday = date.dayOfWeek.getDisplayName(TextStyle.SHORT, locale)
+                "${lh.day} ${LunarHijriDate.monthName(lh.month, locale, short = false)}, $weekday"
             }
         }
     }

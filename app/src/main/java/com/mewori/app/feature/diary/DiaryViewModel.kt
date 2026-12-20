@@ -3,6 +3,7 @@ package com.mewori.app.feature.diary
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mewori.app.core.util.CalendarMonthKey
+import com.mewori.app.core.util.LunarHijriDate
 import com.mewori.app.core.util.SolarHijriDate
 import com.mewori.app.data.local.datastore.CalendarSystem
 import com.mewori.app.data.local.datastore.UserPreferencesDataStore
@@ -107,6 +108,15 @@ class DiaryViewModel @Inject constructor(
                         entrySh.year < todaySh.year &&
                             entrySh.month == todaySh.month &&
                             entrySh.day == todaySh.day
+                    }
+                }
+                CalendarSystem.LUNAR_HIJRI -> {
+                    val todayLh = LunarHijriDate.fromLocalDate(today)
+                    entries.filter { entry ->
+                        val entryLh = LunarHijriDate.fromEpochDay(entry.epochDay)
+                        entryLh.year < todayLh.year &&
+                            entryLh.month == todayLh.month &&
+                            entryLh.day == todayLh.day
                     }
                 }
             }.sortedByDescending { it.epochDay }
