@@ -293,21 +293,24 @@ fun DailyPageScreen(
         contract = ActivityResultContracts.StartActivityForResult(),
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
-            val uri = result.data?.data
-            if (uri != null) {
-                val title = AlarmSoundPickerHelper.resolveSoundTitle(context, uri)
+            val uris = AlarmSoundPickerHelper.extractPickedUris(result.data)
+            if (uris.isNotEmpty()) {
                 val targetEpochDay = uiState.epochDay
                 val targetPageIndex = uiState.pageIndexForSlot(uiState.activePageSlot)
                 scope.launch {
-                    val copiedPath = LocalPhotoStorage.importAudioFile(context, uri, targetEpochDay)
-                    if (copiedPath != null) {
-                        viewModel.onAddVoiceNote(
-                            targetEpochDay = targetEpochDay,
-                            targetPageIndex = targetPageIndex,
-                            title = title,
-                            filePath = copiedPath,
-                            durationMillis = 0L,
-                        )
+                    uris.forEach { uri ->
+                        val title = AlarmSoundPickerHelper.resolveSoundTitle(context, uri)
+                        val copiedPath = LocalPhotoStorage.importAudioFile(context, uri, targetEpochDay)
+                        if (copiedPath != null) {
+                            val duration = LocalPhotoStorage.extractAudioDurationMillis(copiedPath)
+                            viewModel.onAddVoiceNote(
+                                targetEpochDay = targetEpochDay,
+                                targetPageIndex = targetPageIndex,
+                                title = title,
+                                filePath = copiedPath,
+                                durationMillis = duration,
+                            )
+                        }
                     }
                 }
             }
@@ -329,41 +332,45 @@ fun DailyPageScreen(
     }
 
     val notePhotoPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia(),
-    ) { uri ->
-        if (uri != null) {
+        contract = ActivityResultContracts.PickMultipleVisualMedia(20),
+    ) { uris ->
+        if (uris.isNotEmpty()) {
             val targetEpochDay = uiState.epochDay
             val targetPageIndex = uiState.pageIndexForSlot(uiState.activePageSlot)
             scope.launch {
-                val savedPath = LocalPhotoStorage.importNotePhoto(context, uri, targetEpochDay)
-                if (savedPath != null) {
-                    viewModel.onAddMediaAttachment(
-                        targetEpochDay = targetEpochDay,
-                        targetPageIndex = targetPageIndex,
-                        type = MediaType.PHOTO,
-                        filePath = savedPath,
-                    )
+                uris.forEach { uri ->
+                    val savedPath = LocalPhotoStorage.importNotePhoto(context, uri, targetEpochDay)
+                    if (savedPath != null) {
+                        viewModel.onAddMediaAttachment(
+                            targetEpochDay = targetEpochDay,
+                            targetPageIndex = targetPageIndex,
+                            type = MediaType.PHOTO,
+                            filePath = savedPath,
+                        )
+                    }
                 }
             }
         }
     }
 
     val noteVideoPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia(),
-    ) { uri ->
-        if (uri != null) {
+        contract = ActivityResultContracts.PickMultipleVisualMedia(20),
+    ) { uris ->
+        if (uris.isNotEmpty()) {
             val targetEpochDay = uiState.epochDay
             val targetPageIndex = uiState.pageIndexForSlot(uiState.activePageSlot)
             scope.launch {
-                val imported = LocalPhotoStorage.importNoteVideo(context, uri, targetEpochDay)
-                if (imported != null) {
-                    viewModel.onAddMediaAttachment(
-                        targetEpochDay = targetEpochDay,
-                        targetPageIndex = targetPageIndex,
-                        type = MediaType.VIDEO,
-                        filePath = imported.first,
-                        thumbnailPath = imported.second,
-                    )
+                uris.forEach { uri ->
+                    val imported = LocalPhotoStorage.importNoteVideo(context, uri, targetEpochDay)
+                    if (imported != null) {
+                        viewModel.onAddMediaAttachment(
+                            targetEpochDay = targetEpochDay,
+                            targetPageIndex = targetPageIndex,
+                            type = MediaType.VIDEO,
+                            filePath = imported.first,
+                            thumbnailPath = imported.second,
+                        )
+                    }
                 }
             }
         }
@@ -864,6 +871,7 @@ fun DailyPageScreen(
                                 onDeleteSticker = viewModel::onDeleteSticker,
                                 isRecording = isRecording,
                                 playingVoiceNoteId = playingVoiceNoteId,
+                                voicePlayer = voicePlayer,
                                 onEditSpecialDay = viewModel::onOpenEditSpecialDayEditor,
                                 onDeleteSpecialDay = { id -> pendingDeleteSpecialDayId = id },
                                 onToggleTaskCompleted = { task ->
@@ -901,7 +909,7 @@ fun DailyPageScreen(
                                 },
                                 onAttachAudioFile = {
                                     voiceNoteAudioPickerLauncher.launch(
-                                        AlarmSoundPickerHelper.buildSafAudioPickerIntent(),
+                                        AlarmSoundPickerHelper.buildSafAudioPickerIntent(allowMultiple = true),
                                     )
                                 },
                                 onTogglePlay = { item ->
@@ -1328,6 +1336,7 @@ private fun MainDailyPageContent(
     onDeleteSticker: (Long) -> Unit,
     isRecording: Boolean,
     playingVoiceNoteId: Long?,
+    voicePlayer: VoiceNotePlayer,
     onEditSpecialDay: (com.mewori.app.domain.model.SpecialDay) -> Unit,
     onDeleteSpecialDay: (Long) -> Unit,
     onToggleTaskCompleted: (com.mewori.app.domain.model.TaskItem) -> Unit,
@@ -1440,6 +1449,7 @@ private fun MainDailyPageContent(
                     voiceNotes = uiState.voiceNotes,
                     isRecording = isRecording,
                     playingVoiceNoteId = playingVoiceNoteId,
+                    voicePlayer = voicePlayer,
                     onToggleRecord = onToggleRecord,
                     onAttachAudioFile = onAttachAudioFile,
                     onTogglePlay = onTogglePlay,

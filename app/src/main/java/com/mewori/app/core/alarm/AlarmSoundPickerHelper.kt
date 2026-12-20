@@ -37,15 +37,31 @@ object AlarmSoundPickerHelper {
         )
     }
 
-    fun buildSafAudioPickerIntent(): Intent {
+    fun buildSafAudioPickerIntent(allowMultiple: Boolean = false): Intent {
         return Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "audio/*"
+            if (allowMultiple) {
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            }
             addFlags(
                 Intent.FLAG_GRANT_READ_URI_PERMISSION or
                     Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
             )
         }
+    }
+
+    fun extractPickedUris(data: Intent?): List<Uri> {
+        if (data == null) return emptyList()
+        val clip = data.clipData
+        if (clip != null && clip.itemCount > 0) {
+            return buildList {
+                for (i in 0 until clip.itemCount) {
+                    clip.getItemAt(i)?.uri?.let { add(it) }
+                }
+            }
+        }
+        return listOfNotNull(data.data)
     }
 
     fun takePersistableReadPermission(context: Context, uri: Uri) {

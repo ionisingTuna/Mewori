@@ -709,4 +709,22 @@
 
     <string name="settings_default_alarm_sound_title">Standard-Alarmton</string>
     <string name="settings_default_alarm_sound_desc">Wird automatisch für neue Aufgaben- und Erinnerungsalarme verwendet.</string>
+
+    <string name="cd_pause_voice_note">Sprachnotiz pausieren</string>
+    <string name="cd_resume_voice_note">Sprachnotiz fortsetzen</string>
+    <string name="cd_seek_voice_note">Audioposition ändern</string>
+
+    <string name="settings_auto_backup_title">Auto-Backup &amp; Sync-Ordner</string>
+    <string name="settings_auto_backup_desc">Exportiert automatisch eine .mewori-Sicherung in einen Ordner im internen Speicher (kompatibel mit Syncthing oder Cloud-Sync) und erkennt beim Start neuere Sicherungen.</string>
+    <string name="settings_auto_backup_pick_folder">Sync-Ordner wählen</string>
+    <string name="settings_auto_backup_change_folder">Ordner ändern</string>
+    <string name="settings_auto_backup_clear_folder">Trennen</string>
+    <string name="settings_auto_backup_folder_selected">Verbundener Ordner: %1$s</string>
+    <string name="settings_auto_backup_folder_none">Kein Sync-Ordner ausgewählt</string>
+    <string name="settings_auto_backup_sync_now">Jetzt exportieren</string>
+    <string name="settings_auto_backup_check_now">Aus Ordner importieren</string>
+    <string name="auto_import_prompt_title">Neuere Sync-Sicherung gefunden</string>
+    <string name="auto_import_prompt_message">In deinem Sync-Ordner wurde eine neuere Mewori-Sicherung (%1$s) gefunden. Jetzt wiederherstellen?</string>
+    <string name="auto_import_action_restore">Jetzt wiederherstellen</string>
+    <string name="auto_import_action_ignore">Ignorieren</string>
 </resources>

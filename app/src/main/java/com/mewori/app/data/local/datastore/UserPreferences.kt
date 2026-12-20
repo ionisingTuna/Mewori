@@ -233,6 +233,10 @@ data class UserPreferences(
     val defaultAlarmSoundUri: String? = null,
     val defaultAlarmSoundTitle: String? = null,
     val lastBackupAtMillis: Long? = null,
+    val autoBackupFolderUri: String? = null,
+    val autoBackupEnabled: Boolean = false,
+    val autoBackupLastExportedAtMillis: Long? = null,
+    val autoBackupLastSyncSignature: String? = null,
 ) {
     val resolvedAppIconVariant: AppIconVariant
         get() = AppIconVariant.resolve(colorTheme, appIconShowCat)

@@ -213,6 +213,40 @@ class UserPreferencesDataStore @Inject constructor(
         }
     }
 
+    suspend fun setAutoBackupFolderUri(uri: String?) {
+        dataStore.edit { prefs ->
+            if (uri.isNullOrBlank()) {
+                prefs.remove(Keys.AUTO_BACKUP_FOLDER_URI)
+                prefs[Keys.AUTO_BACKUP_ENABLED] = false
+                prefs.remove(Keys.AUTO_BACKUP_LAST_SYNC_SIGNATURE)
+            } else {
+                prefs[Keys.AUTO_BACKUP_FOLDER_URI] = uri
+            }
+        }
+    }
+
+    suspend fun setAutoBackupEnabled(enabled: Boolean) {
+        dataStore.edit { prefs -> prefs[Keys.AUTO_BACKUP_ENABLED] = enabled }
+    }
+
+    suspend fun recordAutoBackupSync(exportedAtMillis: Long?, signature: String?) {
+        dataStore.edit { prefs ->
+            if (exportedAtMillis != null) {
+                prefs[Keys.AUTO_BACKUP_LAST_EXPORTED_AT_MILLIS] = exportedAtMillis
+                prefs[Keys.LAST_BACKUP_AT_MILLIS] = exportedAtMillis
+            }
+            if (!signature.isNullOrBlank()) {
+                prefs[Keys.AUTO_BACKUP_LAST_SYNC_SIGNATURE] = signature
+            }
+        }
+    }
+
+    suspend fun acknowledgeAutoImportSignature(signature: String) {
+        dataStore.edit { prefs ->
+            prefs[Keys.AUTO_BACKUP_LAST_SYNC_SIGNATURE] = signature
+        }
+    }
+
     suspend fun recordRecentSticker(stickerId: String) {
         dataStore.edit { prefs ->
             val current = parseRecentStickerIds(prefs[Keys.RECENT_STICKER_IDS])
@@ -298,6 +332,10 @@ class UserPreferencesDataStore @Inject constructor(
             val DEFAULT_ALARM_SOUND_URI = stringPreferencesKey("default_alarm_sound_uri")
             val DEFAULT_ALARM_SOUND_TITLE = stringPreferencesKey("default_alarm_sound_title")
             val LAST_BACKUP_AT_MILLIS = longPreferencesKey("last_backup_at_millis")
+            val AUTO_BACKUP_FOLDER_URI = stringPreferencesKey("auto_backup_folder_uri")
+            val AUTO_BACKUP_ENABLED = booleanPreferencesKey("auto_backup_enabled")
+            val AUTO_BACKUP_LAST_EXPORTED_AT_MILLIS = longPreferencesKey("auto_backup_last_exported_at_millis")
+            val AUTO_BACKUP_LAST_SYNC_SIGNATURE = stringPreferencesKey("auto_backup_last_sync_signature")
         }
 
         fun parsePreferences(prefs: Preferences): UserPreferences {
@@ -349,6 +387,10 @@ class UserPreferencesDataStore @Inject constructor(
                 defaultAlarmSoundUri = prefs[Keys.DEFAULT_ALARM_SOUND_URI]?.takeIf { it.isNotBlank() },
                 defaultAlarmSoundTitle = prefs[Keys.DEFAULT_ALARM_SOUND_TITLE]?.takeIf { it.isNotBlank() },
                 lastBackupAtMillis = prefs[Keys.LAST_BACKUP_AT_MILLIS],
+                autoBackupFolderUri = prefs[Keys.AUTO_BACKUP_FOLDER_URI]?.takeIf { it.isNotBlank() },
+                autoBackupEnabled = prefs[Keys.AUTO_BACKUP_ENABLED] ?: false,
+                autoBackupLastExportedAtMillis = prefs[Keys.AUTO_BACKUP_LAST_EXPORTED_AT_MILLIS],
+                autoBackupLastSyncSignature = prefs[Keys.AUTO_BACKUP_LAST_SYNC_SIGNATURE]?.takeIf { it.isNotBlank() },
             )
         }
     }

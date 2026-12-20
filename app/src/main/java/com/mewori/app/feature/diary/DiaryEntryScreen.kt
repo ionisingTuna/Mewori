@@ -223,37 +223,41 @@ fun DiaryEntryScreen(
     }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia(),
-    ) { uri ->
-        if (uri != null) {
+        contract = ActivityResultContracts.PickMultipleVisualMedia(20),
+    ) { uris ->
+        if (uris.isNotEmpty()) {
             val targetEpochDay = uiState.epochDay
             scope.launch {
-                val savedPath = LocalPhotoStorage.importNotePhoto(context, uri, targetEpochDay)
-                if (savedPath != null) {
-                    viewModel.onAddMedia(
-                        targetEpochDay = targetEpochDay,
-                        type = MediaType.PHOTO,
-                        filePath = savedPath,
-                    )
+                uris.forEach { uri ->
+                    val savedPath = LocalPhotoStorage.importNotePhoto(context, uri, targetEpochDay)
+                    if (savedPath != null) {
+                        viewModel.onAddMedia(
+                            targetEpochDay = targetEpochDay,
+                            type = MediaType.PHOTO,
+                            filePath = savedPath,
+                        )
+                    }
                 }
             }
         }
     }
 
     val videoPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia(),
-    ) { uri ->
-        if (uri != null) {
+        contract = ActivityResultContracts.PickMultipleVisualMedia(20),
+    ) { uris ->
+        if (uris.isNotEmpty()) {
             val targetEpochDay = uiState.epochDay
             scope.launch {
-                val imported = LocalPhotoStorage.importNoteVideo(context, uri, targetEpochDay)
-                if (imported != null) {
-                    viewModel.onAddMedia(
-                        targetEpochDay = targetEpochDay,
-                        type = MediaType.VIDEO,
-                        filePath = imported.first,
-                        thumbnailPath = imported.second,
-                    )
+                uris.forEach { uri ->
+                    val imported = LocalPhotoStorage.importNoteVideo(context, uri, targetEpochDay)
+                    if (imported != null) {
+                        viewModel.onAddMedia(
+                            targetEpochDay = targetEpochDay,
+                            type = MediaType.VIDEO,
+                            filePath = imported.first,
+                            thumbnailPath = imported.second,
+                        )
+                    }
                 }
             }
         }
@@ -381,19 +385,22 @@ fun DiaryEntryScreen(
         contract = ActivityResultContracts.StartActivityForResult(),
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
-            val uri = result.data?.data
-            if (uri != null) {
-                val title = AlarmSoundPickerHelper.resolveSoundTitle(context, uri)
+            val uris = AlarmSoundPickerHelper.extractPickedUris(result.data)
+            if (uris.isNotEmpty()) {
                 val targetEpochDay = uiState.epochDay
                 scope.launch {
-                    val copiedPath = LocalPhotoStorage.importAudioFile(context, uri, targetEpochDay)
-                    if (copiedPath != null) {
-                        viewModel.onAddVoiceNote(
-                            targetEpochDay = targetEpochDay,
-                            title = title,
-                            filePath = copiedPath,
-                            durationMillis = 0L,
-                        )
+                    uris.forEach { uri ->
+                        val title = AlarmSoundPickerHelper.resolveSoundTitle(context, uri)
+                        val copiedPath = LocalPhotoStorage.importAudioFile(context, uri, targetEpochDay)
+                        if (copiedPath != null) {
+                            val duration = LocalPhotoStorage.extractAudioDurationMillis(copiedPath)
+                            viewModel.onAddVoiceNote(
+                                targetEpochDay = targetEpochDay,
+                                title = title,
+                                filePath = copiedPath,
+                                durationMillis = duration,
+                            )
+                        }
                     }
                 }
             }
@@ -1139,6 +1146,7 @@ fun DiaryEntryScreen(
                         voiceNotes = uiState.voiceNotes,
                         isRecording = isRecording,
                         playingVoiceNoteId = playingVoiceNoteId,
+                        voicePlayer = voicePlayer,
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                         onPeekStart = { item ->
                             if (playingVoiceNoteId != null) {
@@ -1183,7 +1191,7 @@ fun DiaryEntryScreen(
                         },
                         onAttachAudioFile = {
                             voiceAudioPickerLauncher.launch(
-                                AlarmSoundPickerHelper.buildSafAudioPickerIntent(),
+                                AlarmSoundPickerHelper.buildSafAudioPickerIntent(allowMultiple = true),
                             )
                         },
                         onTogglePlay = { item ->

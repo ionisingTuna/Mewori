@@ -709,4 +709,22 @@
 
     <string name="settings_default_alarm_sound_title">Varsayılan Alarm Sesi</string>
     <string name="settings_default_alarm_sound_desc">Yeni oluşturulan görev ve hatırlatıcı alarmlarında otomatik seçilir.</string>
+
+    <string name="cd_pause_voice_note">Ses notunu duraklat</string>
+    <string name="cd_resume_voice_note">Ses notuna devam et</string>
+    <string name="cd_seek_voice_note">Ses konumunu ayarla</string>
+
+    <string name="settings_auto_backup_title">Otomatik Yedekleme ve Eşitleme Klasörü</string>
+    <string name="settings_auto_backup_desc">Dahili depolamadaki bir klasöre otomatik .mewori yedeği aktarır (Syncthing veya bulut eşitlemeyle uyumlu) ve uygulama açıldığında daha yeni yedekleri algılar.</string>
+    <string name="settings_auto_backup_pick_folder">Eşitleme Klasörü Seç</string>
+    <string name="settings_auto_backup_change_folder">Klasörü Değiştir</string>
+    <string name="settings_auto_backup_clear_folder">Bağlantıyı Kes</string>
+    <string name="settings_auto_backup_folder_selected">Bağlı klasör: %1$s</string>
+    <string name="settings_auto_backup_folder_none">Eşitleme klasörü seçilmedi</string>
+    <string name="settings_auto_backup_sync_now">Şimdi Dışa Aktar</string>
+    <string name="settings_auto_backup_check_now">Klasörden İçe Aktar</string>
+    <string name="auto_import_prompt_title">Daha Yeni Yedek Bulundu</string>
+    <string name="auto_import_prompt_message">Eşitleme klasöründe daha yeni bir Mewori yedeği (%1$s) bulundu. Şimdi geri yüklemek ister misin?</string>
+    <string name="auto_import_action_restore">Şimdi Geri Yükle</string>
+    <string name="auto_import_action_ignore">Yoksay</string>
 </resources>

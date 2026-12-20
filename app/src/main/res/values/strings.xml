@@ -709,4 +709,22 @@
 
     <string name="settings_default_alarm_sound_title">Default Alarm Sound</string>
     <string name="settings_default_alarm_sound_desc">Used automatically for newly created task and reminder alarms.</string>
+
+    <string name="cd_pause_voice_note">Pause voice note</string>
+    <string name="cd_resume_voice_note">Resume voice note</string>
+    <string name="cd_seek_voice_note">Seek audio position</string>
+
+    <string name="settings_auto_backup_title">Auto-Backup &amp; Sync Folder</string>
+    <string name="settings_auto_backup_desc">Automatically export a .mewori backup file to a folder in internal storage (compatible with Syncthing or cloud sync) and detect newer backups when opening Mewori.</string>
+    <string name="settings_auto_backup_pick_folder">Choose Sync Folder</string>
+    <string name="settings_auto_backup_change_folder">Change Folder</string>
+    <string name="settings_auto_backup_clear_folder">Disconnect</string>
+    <string name="settings_auto_backup_folder_selected">Folder connected: %1$s</string>
+    <string name="settings_auto_backup_folder_none">No sync folder selected</string>
+    <string name="settings_auto_backup_sync_now">Export Now</string>
+    <string name="settings_auto_backup_check_now">Import from Folder</string>
+    <string name="auto_import_prompt_title">Newer Sync Backup Found</string>
+    <string name="auto_import_prompt_message">A newer Mewori backup (%1$s) was found in your sync folder. Would you like to restore it now?</string>
+    <string name="auto_import_action_restore">Restore Now</string>
+    <string name="auto_import_action_ignore">Ignore</string>
 </resources>

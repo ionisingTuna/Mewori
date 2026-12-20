@@ -94,6 +94,8 @@ class VoiceNoteRecorder(context: Context) {
 
 class VoiceNotePlayer {
     private var mediaPlayer: MediaPlayer? = null
+    private var paused: Boolean = false
+    private var cachedDurationMs: Long = 0L
 
     fun play(
         filePath: String,
@@ -119,7 +121,9 @@ class VoiceNotePlayer {
                 true
             }
             player.prepare()
+            cachedDurationMs = player.duration.toLong().coerceAtLeast(0L)
             player.start()
+            paused = false
             mediaPlayer = player
             true
         } catch (_: Throwable) {
@@ -128,12 +132,77 @@ class VoiceNotePlayer {
         }
     }
 
+    fun pause(): Boolean {
+        val player = mediaPlayer ?: return false
+        return runCatching {
+            if (player.isPlaying) {
+                player.pause()
+                paused = true
+                true
+            } else {
+                false
+            }
+        }.getOrDefault(false)
+    }
+
+    fun resume(): Boolean {
+        val player = mediaPlayer ?: return false
+        return runCatching {
+            if (paused) {
+                player.start()
+                paused = false
+                true
+            } else {
+                false
+            }
+        }.getOrDefault(false)
+    }
+
+    fun seekTo(positionMillis: Long) {
+        val player = mediaPlayer ?: return
+        runCatching {
+            val maxDuration = player.duration.coerceAtLeast(0)
+            val target = positionMillis.toInt().coerceIn(0, maxDuration)
+            player.seekTo(target)
+        }
+    }
+
+    fun currentPositionMillis(): Long {
+        val player = mediaPlayer ?: return 0L
+        return runCatching { player.currentPosition.toLong().coerceAtLeast(0L) }.getOrDefault(0L)
+    }
+
+    fun durationMillis(): Long {
+        val player = mediaPlayer ?: return cachedDurationMs
+        return runCatching {
+            player.duration.toLong().coerceAtLeast(0L).also { if (it > 0L) cachedDurationMs = it }
+        }.getOrDefault(cachedDurationMs)
+    }
+
+    fun isPlaying(): Boolean {
+        val player = mediaPlayer ?: return false
+        return runCatching { player.isPlaying }.getOrDefault(false)
+    }
+
+    fun isPaused(): Boolean = mediaPlayer != null && paused
+
     fun stop() {
         val current = mediaPlayer
         mediaPlayer = null
+        paused = false
+        cachedDurationMs = 0L
         current?.let { player ->
             runCatching { if (player.isPlaying) player.stop() }
             runCatching { player.release() }
+        }
+    }
+
+    companion object {
+        fun formatDurationMillis(millis: Long): String {
+            val totalSeconds = (millis.coerceAtLeast(0L) / 1000L).toInt()
+            val minutes = totalSeconds / 60
+            val seconds = totalSeconds % 60
+            return "%02d:%02d".format(minutes, seconds)
         }
     }
 }

@@ -189,6 +189,21 @@ object LocalPhotoStorage {
         }.getOrNull()
     }
 
+    fun extractAudioDurationMillis(filePath: String): Long {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(filePath)
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                ?.toLongOrNull()
+                ?.coerceAtLeast(0L)
+                ?: 0L
+        } catch (_: Throwable) {
+            0L
+        } finally {
+            runCatching { retriever.release() }
+        }
+    }
+
     suspend fun importAlarmSound(
         context: Context,
         sourceUri: Uri,

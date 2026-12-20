@@ -27,17 +27,31 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.lifecycleScope
+import com.mewori.app.core.alarm.AlarmScheduler
+import com.mewori.app.core.util.AutoBackupSyncManager
+import com.mewori.app.core.util.BackupManager
+import com.mewori.app.core.util.RemoteSyncBackupInfo
+import com.mewori.app.data.local.db.MeworiDatabase
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -70,9 +84,18 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var userPreferencesDataStore: UserPreferencesDataStore
 
+    @Inject
+    lateinit var database: MeworiDatabase
+
+    @Inject
+    lateinit var alarmScheduler: AlarmScheduler
+
     private var isUnlocked by mutableStateOf(false)
     private var pendingWidgetRequest by mutableStateOf<WidgetNavRequest?>(null)
     private var authCancellationSignal: CancellationSignal? = null
+    private var pendingAutoImportBackup by mutableStateOf<RemoteSyncBackupInfo?>(null)
+    private var hasCheckedAutoImportThisSession = false
+    private var isRunningAutoSync = false
 
     private val legacyCredentialLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -105,6 +128,31 @@ class MainActivity : ComponentActivity() {
             isUnlocked = false
             AppIconManager.applyIcon(this, ThemePrefsCache.read(this).resolvedAppIconVariant)
             MeworiWidgetRouter.requestUpdateAll(this)
+            triggerAutoBackupExportIfNeeded()
+        }
+    }
+
+    private fun triggerAutoBackupExportIfNeeded() {
+        if (isRunningAutoSync) return
+        lifecycleScope.launch {
+            val prefs = runCatching { userPreferencesDataStore.preferencesFlow.first() }.getOrNull() ?: return@launch
+            if (!prefs.autoBackupEnabled || prefs.autoBackupFolderUri.isNullOrBlank()) return@launch
+            if (!AutoBackupSyncManager.hasLocalDatabaseChangedSince(applicationContext, prefs.autoBackupLastExportedAtMillis)) {
+                return@launch
+            }
+            isRunningAutoSync = true
+            try {
+                val result = AutoBackupSyncManager.exportToSyncFolder(
+                    context = applicationContext,
+                    database = database,
+                    treeUriString = prefs.autoBackupFolderUri,
+                )
+                if (result.success) {
+                    userPreferencesDataStore.recordAutoBackupSync(result.exportedAtMillis, result.signature)
+                }
+            } finally {
+                isRunningAutoSync = false
+            }
         }
     }
 
@@ -162,6 +210,7 @@ class MainActivity : ComponentActivity() {
             paperToneMode = cachedTheme.paperToneMode,
             appLockEnabled = cachedTheme.appLockEnabled,
             showCornerCat = cachedTheme.showCornerCat,
+            cornerCatStickerId = cachedTheme.cornerCatStickerId,
             appIconShowCat = cachedTheme.appIconShowCat,
         )
         val systemDarkNow = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
@@ -224,6 +273,27 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            LaunchedEffect(needsLock, prefs.autoBackupEnabled, prefs.autoBackupFolderUri) {
+                if (!needsLock &&
+                    !hasCheckedAutoImportThisSession &&
+                    prefs.autoBackupEnabled &&
+                    !prefs.autoBackupFolderUri.isNullOrBlank()
+                ) {
+                    hasCheckedAutoImportThisSession = true
+                    val newer = AutoBackupSyncManager.findNewerRemoteBackup(
+                        context = applicationContext,
+                        treeUriString = prefs.autoBackupFolderUri,
+                        lastExportedAtMillis = prefs.autoBackupLastExportedAtMillis,
+                        lastSyncSignature = prefs.autoBackupLastSyncSignature,
+                    )
+                    if (newer != null) {
+                        pendingAutoImportBackup = newer
+                    }
+                }
+            }
+
+            val mainScope = rememberCoroutineScope()
+
             MeworiTheme(
                 darkTheme = darkTheme,
                 amoledBlack = amoledBlack,
@@ -244,11 +314,78 @@ class MainActivity : ComponentActivity() {
                     if (needsLock) {
                         AppLockOverlay(
                             showCornerCat = prefs.showCornerCat,
+                            cornerCatStickerId = prefs.cornerCatStickerId,
                             appIconVariant = resolvedIconVariant,
                             onUnlockClick = { triggerAppLockAuth() },
                             onBackPressed = { moveTaskToBack(true) },
                         )
                     }
+                }
+
+                pendingAutoImportBackup?.let { remoteBackup ->
+                    val dialogColors = MeworiThemeTokens.colors
+                    val currentLocale = androidx.compose.ui.text.intl.Locale.current.platformLocale
+                    val formattedTime = remember(remoteBackup.lastModifiedMillis, currentLocale) {
+                        Instant.ofEpochMilli(remoteBackup.lastModifiedMillis)
+                            .atZone(ZoneId.systemDefault())
+                            .format(DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", currentLocale))
+                    }
+                    AlertDialog(
+                        onDismissRequest = { pendingAutoImportBackup = null },
+                        containerColor = dialogColors.paperSurface,
+                        title = {
+                            Text(
+                                text = stringResource(id = R.string.auto_import_prompt_title),
+                                color = dialogColors.inkPrimary,
+                            )
+                        },
+                        text = {
+                            Text(
+                                text = stringResource(id = R.string.auto_import_prompt_message, formattedTime),
+                                color = dialogColors.inkSecondary,
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(
+                                onClick = {
+                                    pendingAutoImportBackup = null
+                                    mainScope.launch {
+                                        userPreferencesDataStore.acknowledgeAutoImportSignature(remoteBackup.signature)
+                                        val result = BackupManager.importBackupWithResult(
+                                            context = applicationContext,
+                                            database = database,
+                                            sourceUri = remoteBackup.documentUri,
+                                            alarmScheduler = alarmScheduler,
+                                            password = null,
+                                        )
+                                        if (result.requiresRestart) {
+                                            BackupManager.restartApp(applicationContext)
+                                        }
+                                    }
+                                },
+                            ) {
+                                Text(
+                                    text = stringResource(id = R.string.auto_import_action_restore),
+                                    color = dialogColors.sakuraDeep,
+                                )
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(
+                                onClick = {
+                                    pendingAutoImportBackup = null
+                                    mainScope.launch {
+                                        userPreferencesDataStore.acknowledgeAutoImportSignature(remoteBackup.signature)
+                                    }
+                                },
+                            ) {
+                                Text(
+                                    text = stringResource(id = R.string.auto_import_action_ignore),
+                                    color = dialogColors.inkSecondary,
+                                )
+                            }
+                        },
+                    )
                 }
             }
         }
@@ -267,6 +404,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun AppLockOverlay(
     showCornerCat: Boolean,
+    cornerCatStickerId: String,
     appIconVariant: AppIconVariant,
     onUnlockClick: () -> Unit,
     onBackPressed: () -> Unit,
@@ -302,7 +440,7 @@ private fun AppLockOverlay(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 if (showCornerCat) {
-                    BlackCatCornerSticker()
+                    BlackCatCornerSticker(stickerId = cornerCatStickerId)
                 } else {
                     AppIconPreview(
                         variant = appIconVariant,

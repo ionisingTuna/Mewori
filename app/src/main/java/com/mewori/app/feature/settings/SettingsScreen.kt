@@ -112,6 +112,7 @@ import com.mewori.app.core.permission.BatteryOptimizationHelper
 import com.mewori.app.core.util.AppLocaleManager
 import com.mewori.app.core.util.AppLockHelper
 import com.mewori.app.core.util.AssetFontLoader
+import com.mewori.app.core.util.AutoBackupSyncManager
 import com.mewori.app.data.local.datastore.AppColorTheme
 import com.mewori.app.data.local.datastore.AppIconVariant
 import com.mewori.app.data.local.datastore.AppLanguage
@@ -184,6 +185,14 @@ fun SettingsScreen(
     ) { uri ->
         if (uri != null) {
             viewModel.onSelectBackupForImport(uri)
+        }
+    }
+
+    val autoBackupFolderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree(),
+    ) { treeUri ->
+        if (treeUri != null) {
+            viewModel.onAutoBackupFolderSelected(treeUri)
         }
     }
 
@@ -1296,6 +1305,94 @@ fun SettingsScreen(
                                 colors.sakuraDeep
                             },
                         )
+                    }
+                }
+
+                HorizontalDivider(color = colors.paperLine)
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ToggleSettingRow(
+                        title = stringResource(id = R.string.settings_auto_backup_title),
+                        description = stringResource(id = R.string.settings_auto_backup_desc),
+                        checked = prefs.autoBackupEnabled && prefs.autoBackupFolderUri != null,
+                        onCheckedChange = { enabled ->
+                            if (enabled && prefs.autoBackupFolderUri == null) {
+                                autoBackupFolderLauncher.launch(null)
+                            } else {
+                                viewModel.onAutoBackupEnabledChange(enabled)
+                            }
+                        },
+                    )
+                    val connectedFolderName = remember(prefs.autoBackupFolderUri) {
+                        AutoBackupSyncManager.resolveFolderDisplayName(prefs.autoBackupFolderUri)
+                    }
+                    Text(
+                        text = if (prefs.autoBackupFolderUri != null) {
+                            stringResource(id = R.string.settings_auto_backup_folder_selected, connectedFolderName)
+                        } else {
+                            stringResource(id = R.string.settings_auto_backup_folder_none)
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (prefs.autoBackupFolderUri != null) colors.sakuraDeep else colors.inkMuted,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = { autoBackupFolderLauncher.launch(null) },
+                            enabled = backupStatus != BackupUiStatus.BUSY,
+                            shape = MaterialTheme.shapes.small,
+                            border = BorderStroke(1.dp, colors.sakuraPink),
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    id = if (prefs.autoBackupFolderUri != null) {
+                                        R.string.settings_auto_backup_change_folder
+                                    } else {
+                                        R.string.settings_auto_backup_pick_folder
+                                    },
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.sakuraDeep,
+                            )
+                        }
+                        if (prefs.autoBackupFolderUri != null) {
+                            OutlinedButton(
+                                onClick = viewModel::onAutoBackupExportNow,
+                                enabled = backupStatus != BackupUiStatus.BUSY,
+                                shape = MaterialTheme.shapes.small,
+                                border = BorderStroke(1.dp, colors.paperLine),
+                            ) {
+                                Text(
+                                    text = stringResource(id = R.string.settings_auto_backup_sync_now),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.inkPrimary,
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = viewModel::onAutoBackupImportFromFolder,
+                                enabled = backupStatus != BackupUiStatus.BUSY,
+                                shape = MaterialTheme.shapes.small,
+                                border = BorderStroke(1.dp, colors.paperLine),
+                            ) {
+                                Text(
+                                    text = stringResource(id = R.string.settings_auto_backup_check_now),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.inkPrimary,
+                                )
+                            }
+                            TextButton(
+                                onClick = viewModel::onClearAutoBackupFolder,
+                                enabled = backupStatus != BackupUiStatus.BUSY,
+                            ) {
+                                Text(
+                                    text = stringResource(id = R.string.settings_auto_backup_clear_folder),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.alarmCoral,
+                                )
+                            }
+                        }
                     }
                 }
             }

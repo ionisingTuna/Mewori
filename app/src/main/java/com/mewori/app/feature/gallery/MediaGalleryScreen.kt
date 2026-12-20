@@ -72,6 +72,7 @@ import com.mewori.app.domain.model.VoiceNoteItem
 import com.mewori.app.feature.dailypage.components.MediaPeekOverlay
 import com.mewori.app.feature.dailypage.components.MediaViewerDialog
 import com.mewori.app.feature.dailypage.components.PeekPreviewItem
+import com.mewori.app.feature.dailypage.components.VoiceNotePlayerCard
 import com.mewori.app.feature.dailypage.components.detectTapOrHoldPeek
 import com.mewori.app.ui.components.ConfirmDeleteDialog
 import com.mewori.app.ui.theme.MeworiThemeTokens
@@ -288,6 +289,7 @@ fun MediaGalleryScreen(
                                     voice = voice,
                                     dateLabel = LocalDate.ofEpochDay(voice.epochDay).format(dateFormatter),
                                     isPlaying = playingVoiceNoteId == voice.id,
+                                    voicePlayer = voicePlayer,
                                     onTogglePlay = {
                                         if (playingVoiceNoteId == voice.id) {
                                             voicePlayer.stop()
@@ -547,6 +549,7 @@ private fun GalleryVoiceCard(
     voice: VoiceNoteItem,
     dateLabel: String,
     isPlaying: Boolean,
+    voicePlayer: VoiceNotePlayer,
     onTogglePlay: () -> Unit,
     onPeekStart: () -> Unit,
     onPeekEnd: () -> Unit,
@@ -554,61 +557,21 @@ private fun GalleryVoiceCard(
     onDelete: () -> Unit,
 ) {
     val colors = MeworiThemeTokens.colors
-    Surface(
-        shape = MaterialTheme.shapes.large,
-        color = colors.paperSurface,
-        border = BorderStroke(1.dp, colors.paperLine),
-        modifier = Modifier
-            .fillMaxWidth()
-            .detectTapOrHoldPeek(
-                key = "gallery_voice_${voice.id}",
-                onTap = onTogglePlay,
-                onPeekStart = onPeekStart,
-                onPeekEnd = onPeekEnd,
-            ),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            IconButton(onClick = onTogglePlay) {
-                Icon(
-                    imageVector = if (isPlaying) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
-                    contentDescription = stringResource(
-                        id = if (isPlaying) R.string.cd_stop_voice_note else R.string.cd_play_voice_note,
-                    ),
-                    tint = colors.sakuraDeep,
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = voice.title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.inkPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val sourceLabel = stringResource(
-                    id = if (voice.pageIndex < 0) {
-                        R.string.gallery_source_diary
-                    } else {
-                        R.string.gallery_source_notebook
-                    },
-                )
-                val meta = if (voice.durationMillis > 0L) {
-                    "$dateLabel • $sourceLabel • ${voice.formattedDuration}"
-                } else {
-                    "$dateLabel • $sourceLabel"
-                }
-                Text(
-                    text = meta,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.inkSecondary,
-                )
-            }
+    val sourceLabel = stringResource(
+        id = if (voice.pageIndex < 0) {
+            R.string.gallery_source_diary
+        } else {
+            R.string.gallery_source_notebook
+        },
+    )
+    VoiceNotePlayerCard(
+        item = voice,
+        isActive = isPlaying,
+        voicePlayer = voicePlayer,
+        onTogglePlay = onTogglePlay,
+        onDelete = onDelete,
+        subtitlePrefix = "$dateLabel • $sourceLabel",
+        trailingAction = {
             IconButton(onClick = onOpenDay) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
@@ -617,14 +580,8 @@ private fun GalleryVoiceCard(
                     modifier = Modifier.size(18.dp),
                 )
             }
-            IconButton(onClick = onDelete) {
-                Icon(
-                    imageVector = Icons.Outlined.DeleteOutline,
-                    contentDescription = stringResource(id = R.string.action_delete),
-                    tint = colors.inkMuted,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        }
-    }
+        },
+        onPeekStart = onPeekStart,
+        onPeekEnd = onPeekEnd,
+    )
 }

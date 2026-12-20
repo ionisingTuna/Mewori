@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mewori.app.core.alarm.AlarmScheduler
 import com.mewori.app.core.util.AppLocaleManager
+import com.mewori.app.core.util.AutoBackupSyncManager
 import com.mewori.app.core.util.BackupExportError
 import com.mewori.app.core.util.BackupImportError
 import com.mewori.app.core.util.BackupManager
@@ -405,6 +406,58 @@ class SettingsViewModel @Inject constructor(
             BackupManager.restartApp(appContext)
         } else if (result.success) {
             MeworiWidgetProvider.requestUpdate(appContext)
+        }
+    }
+
+    fun onAutoBackupFolderSelected(treeUri: Uri) {
+        AutoBackupSyncManager.takePersistableFolderPermission(appContext, treeUri)
+        viewModelScope.launch {
+            userPreferencesDataStore.setAutoBackupFolderUri(treeUri.toString())
+            userPreferencesDataStore.setAutoBackupEnabled(true)
+        }
+    }
+
+    fun onAutoBackupEnabledChange(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferencesDataStore.setAutoBackupEnabled(enabled)
+        }
+    }
+
+    fun onClearAutoBackupFolder() {
+        viewModelScope.launch {
+            userPreferencesDataStore.setAutoBackupFolderUri(null)
+        }
+    }
+
+    fun onAutoBackupExportNow() {
+        if (_backupStatus.value == BackupUiStatus.BUSY) return
+        val folderUri = preferences.value.autoBackupFolderUri ?: return
+        viewModelScope.launch {
+            _backupStatus.value = BackupUiStatus.BUSY
+            val result = AutoBackupSyncManager.exportToSyncFolder(appContext, database, folderUri)
+            if (result.success) {
+                userPreferencesDataStore.recordAutoBackupSync(result.exportedAtMillis, result.signature)
+            }
+            _backupStatus.value = when {
+                result.success -> BackupUiStatus.EXPORT_SUCCESS
+                result.error == BackupExportError.TOO_LARGE -> BackupUiStatus.TOO_LARGE
+                else -> BackupUiStatus.FAILED
+            }
+            refreshStorageSummary()
+        }
+    }
+
+    fun onAutoBackupImportFromFolder() {
+        if (_backupStatus.value == BackupUiStatus.BUSY) return
+        val folderUri = preferences.value.autoBackupFolderUri ?: return
+        viewModelScope.launch {
+            val remote = AutoBackupSyncManager.findSyncBackupInFolder(appContext, folderUri)
+            if (remote == null) {
+                _backupStatus.value = BackupUiStatus.FAILED
+                return@launch
+            }
+            userPreferencesDataStore.acknowledgeAutoImportSignature(remote.signature)
+            onSelectBackupForImport(remote.documentUri)
         }
     }
 }
