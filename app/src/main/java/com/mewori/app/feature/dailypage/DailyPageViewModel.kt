@@ -873,6 +873,11 @@ class DailyPageViewModel @Inject constructor(
                     0
                 }
                 val taskToSave = if (existing != null) {
+                    val effectiveRepeatEnd = if (current.repeatRule == SpecialDayRepeat.NONE) {
+                        null
+                    } else {
+                        existing.repeatEndEpochDay?.takeIf { it >= existing.epochDay }
+                    }
                     existing.copy(
                         title = trimmedTitle,
                         notes = current.notes.trim(),
@@ -880,6 +885,7 @@ class DailyPageViewModel @Inject constructor(
                         isCheckable = effectiveCheckable,
                         repeatRule = current.repeatRule,
                         repeatDaysMask = effectiveMask,
+                        repeatEndEpochDay = effectiveRepeatEnd,
                         alarmEnabled = current.alarmEnabled,
                         alarmHour = if (current.alarmEnabled) current.alarmHour else null,
                         alarmMinute = if (current.alarmEnabled) current.alarmMinute else null,

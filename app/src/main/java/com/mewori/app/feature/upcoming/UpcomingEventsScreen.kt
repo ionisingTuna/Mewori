@@ -808,7 +808,7 @@ private fun CycleTrackerCard(
 ) {
     val colors = MeworiThemeTokens.colors
     var editingLog by remember { mutableStateOf<CycleLog?>(null) }
-    var editingDuration by remember { mutableStateOf(5) }
+    var editingDuration by remember { androidx.compose.runtime.mutableIntStateOf(5) }
     val lastDateLabel = lastPeriodStartEpochDay?.let(dateFormatter)
         ?: stringResource(id = R.string.cycle_not_set)
 

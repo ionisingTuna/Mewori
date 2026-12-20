@@ -2,6 +2,10 @@ package com.mewori.app.feature.diary
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mewori.app.core.util.CalendarMonthKey
+import com.mewori.app.core.util.SolarHijriDate
+import com.mewori.app.data.local.datastore.CalendarSystem
+import com.mewori.app.data.local.datastore.UserPreferencesDataStore
 import com.mewori.app.domain.model.DailyMood
 import com.mewori.app.domain.model.DiaryEntry
 import com.mewori.app.domain.repository.DiaryRepository
@@ -12,7 +16,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import java.time.LocalDate
-import java.time.YearMonth
 import javax.inject.Inject
 
 data class DiaryFeedUiState(
@@ -29,6 +32,7 @@ data class DiaryFeedUiState(
 @HiltViewModel
 class DiaryViewModel @Inject constructor(
     diaryRepository: DiaryRepository,
+    userPreferencesDataStore: UserPreferencesDataStore,
 ) : ViewModel() {
 
     private val moodFilterFlow = MutableStateFlow<DailyMood?>(null)
@@ -38,7 +42,8 @@ class DiaryViewModel @Inject constructor(
         diaryRepository.observeAllEntries(),
         moodFilterFlow,
         todayFlow,
-    ) { allEntries, selectedMood, today ->
+        userPreferencesDataStore.preferencesFlow,
+    ) { allEntries, selectedMood, today, prefs ->
         val filtered = if (selectedMood == null) {
             allEntries
         } else {
@@ -48,12 +53,12 @@ class DiaryViewModel @Inject constructor(
             .mapNotNull { it.mood }
             .groupingBy { it }
             .eachCount()
-        val currentMonth = YearMonth.from(today)
+        val currentMonth = CalendarMonthKey.fromDate(today, prefs.calendarSystem)
         val thisMonthCount = allEntries.count {
-            YearMonth.from(LocalDate.ofEpochDay(it.epochDay)) == currentMonth
+            CalendarMonthKey.fromDate(LocalDate.ofEpochDay(it.epochDay), prefs.calendarSystem) == currentMonth
         }
         val topMood = counts.maxByOrNull { it.value }?.key
-        val onThisDayEntries = findOnThisDayEntries(allEntries, today)
+        val onThisDayEntries = findOnThisDayEntries(allEntries, today, prefs.calendarSystem)
 
         DiaryFeedUiState(
             todayEpochDay = today.toEpochDay(),
@@ -86,15 +91,25 @@ class DiaryViewModel @Inject constructor(
         internal fun findOnThisDayEntries(
             entries: List<DiaryEntry>,
             today: LocalDate,
+            calendarSystem: CalendarSystem = CalendarSystem.GREGORIAN,
         ): List<DiaryEntry> {
-            return entries
-                .filter { entry ->
+            return when (calendarSystem) {
+                CalendarSystem.GREGORIAN -> entries.filter { entry ->
                     val entryDate = LocalDate.ofEpochDay(entry.epochDay)
                     entryDate.year < today.year &&
                         entryDate.monthValue == today.monthValue &&
                         entryDate.dayOfMonth == today.dayOfMonth
                 }
-                .sortedByDescending { it.epochDay }
+                CalendarSystem.SOLAR_HIJRI -> {
+                    val todaySh = SolarHijriDate.fromLocalDate(today)
+                    entries.filter { entry ->
+                        val entrySh = SolarHijriDate.fromEpochDay(entry.epochDay)
+                        entrySh.year < todaySh.year &&
+                            entrySh.month == todaySh.month &&
+                            entrySh.day == todaySh.day
+                    }
+                }
+            }.sortedByDescending { it.epochDay }
         }
     }
 }

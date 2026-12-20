@@ -378,8 +378,6 @@
     <string name="onboarding_cycle_toggle_title">Enable Cycle Tracking</string>
     <string name="onboarding_cycle_toggle_desc">Track periods, fertile windows, and cycle insights in your calendar.</string>
     <string name="onboarding_option_continue">Continue</string>
-    <string name="onboarding_option_female">Female (Enable cycle calendar)</string>
-    <string name="onboarding_option_male">Male (Keep cycle calendar off)</string>
     <string name="onboarding_option_skip">Skip for now</string>
     <string name="onboarding_permissions_title">Set Up Permissions</string>
     <string name="onboarding_permissions_desc">Allow notifications, alarms, and unrestricted battery so your reminders always ring on time.</string>
@@ -631,8 +629,6 @@
     <string name="sticker_pack_cookie_buddies">Cookie Buddies</string>
     <string name="sticker_pack_cake_faces">Cake Faces</string>
     <string name="diary_add_sticker">Add sticker</string>
-    <string name="diary_edit_stickers">Move stickers</string>
-    <string name="diary_lock_stickers">Lock stickers</string>
     <string name="cd_play_voice_note">Play voice note</string>
     <string name="cd_stop_voice_note">Stop voice note</string>
     <string name="cd_decrease">Decrease</string>
@@ -735,7 +731,6 @@
     <string name="repeat_delete_entire_series">Delete entire series</string>
 
     <string name="special_day_end_date_label">End date (optional)</string>
-    <string name="special_day_single_day">Single day</string>
     <string name="special_day_clear_end_date">Clear</string>
     <string name="special_day_in_progress">Ongoing</string>
 

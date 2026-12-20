@@ -532,6 +532,11 @@ class UpcomingEventsViewModel @Inject constructor(
                         val effectiveCheckable = itemType == PlanItemType.TASK || current.isCheckable
                         val existing = current.editingId?.let { taskRepository.getTaskById(it) }
                         val toSave = if (existing != null) {
+                            val effectiveRepeatEnd = if (current.repeatRule == SpecialDayRepeat.NONE) {
+                                null
+                            } else {
+                                existing.repeatEndEpochDay?.takeIf { it >= epochDay }
+                            }
                             existing.copy(
                                 epochDay = epochDay,
                                 title = trimmedTitle,
@@ -540,6 +545,7 @@ class UpcomingEventsViewModel @Inject constructor(
                                 isCheckable = effectiveCheckable,
                                 repeatRule = current.repeatRule,
                                 repeatDaysMask = effectiveMask,
+                                repeatEndEpochDay = effectiveRepeatEnd,
                                 alarmEnabled = current.remindMe,
                                 alarmHour = if (current.remindMe) current.remindHour else null,
                                 alarmMinute = if (current.remindMe) current.remindMinute else null,

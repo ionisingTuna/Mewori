@@ -162,4 +162,45 @@ class AlarmSchedulerLogicTest {
             ),
         )
     }
+
+    @Test
+    fun resolveNextTaskAlarmDate_skipsExcludedDaysAndRespectsRepeatEnd() {
+        val today = LocalDate.of(2026, 12, 13)
+        val nowMillis = ZonedDateTime.of(2026, 12, 13, 8, 0, 0, 0, zone).toInstant().toEpochMilli()
+        val dailyTask = TaskItem(
+            id = 20L,
+            epochDay = today.toEpochDay(),
+            title = "Daily alarm",
+            itemType = PlanItemType.TASK,
+            repeatRule = SpecialDayRepeat.DAILY,
+            repeatEndEpochDay = today.plusDays(2).toEpochDay(),
+            excludedEpochDays = setOf(today.toEpochDay()),
+            alarmEnabled = true,
+            alarmHour = 9,
+            alarmMinute = 0,
+        )
+
+        // Today is excluded, tomorrow is completed -> next alarm must be day + 2
+        assertEquals(
+            today.plusDays(2),
+            AlarmScheduler.resolveNextTaskAlarmDate(
+                task = dailyTask,
+                fromDate = today,
+                nowMillis = nowMillis,
+                zoneId = zone,
+                completedEpochDays = setOf(today.plusDays(1).toEpochDay()),
+            ),
+        )
+
+        // After repeatEndEpochDay -> no alarm scheduled (null)
+        assertEquals(
+            null,
+            AlarmScheduler.resolveNextTaskAlarmDate(
+                task = dailyTask,
+                fromDate = today.plusDays(3),
+                nowMillis = nowMillis,
+                zoneId = zone,
+            ),
+        )
+    }
 }

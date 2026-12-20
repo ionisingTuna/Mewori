@@ -73,6 +73,7 @@ import com.mewori.app.core.util.MeworiDateFormatter
 import com.mewori.app.domain.model.SpecialDay
 import com.mewori.app.domain.model.SpecialDayRepeat
 import com.mewori.app.feature.dailypage.SpecialDayEditorState
+import com.mewori.app.ui.components.ConfirmDiscardDraftDialog
 import com.mewori.app.ui.components.MeworiDatePickerDialog
 import com.mewori.app.ui.theme.MeworiThemeTokens
 import java.time.DayOfWeek
@@ -361,11 +362,22 @@ fun SpecialDayEditorDialog(
     val dayOptions = listOf(0, 1, 3, 5, 7)
     var showTimePicker by remember { mutableStateOf(false) }
     var showEndDatePicker by remember { mutableStateOf(false) }
+    val initialTitle = remember(state.editingId, state.isVisible) { state.title }
+    val initialCategory = remember(state.editingId, state.isVisible) { state.categoryLabel }
+    val hasUnsavedText = state.title != initialTitle || state.categoryLabel != initialCategory
+    var showDiscardConfirm by remember(state.editingId, state.isVisible) { mutableStateOf(false) }
+    val requestDismiss = {
+        if (hasUnsavedText) {
+            showDiscardConfirm = true
+        } else {
+            onDismiss()
+        }
+    }
     val currentLocale = androidx.compose.ui.text.intl.Locale.current.platformLocale
     val calendarSystem = LocalCalendarSystem.current
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = requestDismiss,
         containerColor = colors.paperSurface,
         shape = MaterialTheme.shapes.large,
         title = {
@@ -567,7 +579,7 @@ fun SpecialDayEditorDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = requestDismiss) {
                 Text(
                     text = stringResource(id = R.string.action_cancel),
                     color = colors.inkSecondary,
@@ -575,6 +587,16 @@ fun SpecialDayEditorDialog(
             }
         },
     )
+
+    if (showDiscardConfirm) {
+        ConfirmDiscardDraftDialog(
+            onDiscard = {
+                showDiscardConfirm = false
+                onDismiss()
+            },
+            onKeepEditing = { showDiscardConfirm = false },
+        )
+    }
 
     if (showEndDatePicker) {
         val initialEpoch = state.endEpochDay?.coerceAtLeast(startEpochDay) ?: startEpochDay

@@ -378,8 +378,6 @@
     <string name="onboarding_cycle_toggle_title">Döngü Takibini Aç</string>
     <string name="onboarding_cycle_toggle_desc">Regl günlerini, doğurgan dönemleri ve döngü öngörülerini takvimde takip et.</string>
     <string name="onboarding_option_continue">Devam Et</string>
-    <string name="onboarding_option_female">Kadın (Regl takvimini aç)</string>
-    <string name="onboarding_option_male">Erkek (Regl takvimini kapalı tut)</string>
     <string name="onboarding_option_skip">Şimdilik atla</string>
     <string name="onboarding_permissions_title">Gerekli İzinleri Ayarla</string>
     <string name="onboarding_permissions_desc">Hatırlatıcılarının ve alarmlarının her zaman tam vaktinde çalması için aşağıdaki izinleri ver.</string>
@@ -631,8 +629,6 @@
     <string name="sticker_pack_cookie_buddies">Kurabiye Karakterler</string>
     <string name="sticker_pack_cake_faces">Suratlı Pastalar</string>
     <string name="diary_add_sticker">Çıkartma ekle</string>
-    <string name="diary_edit_stickers">Çıkartmaları düzenle</string>
-    <string name="diary_lock_stickers">Çıkartmaları kilitle</string>
     <string name="cd_play_voice_note">Sesli notu oynat</string>
     <string name="cd_stop_voice_note">Sesli notu durdur</string>
     <string name="cd_decrease">Azalt</string>
@@ -735,7 +731,6 @@
     <string name="repeat_delete_entire_series">Tüm seriyi sil</string>
 
     <string name="special_day_end_date_label">Bitiş tarihi (isteğe bağlı)</string>
-    <string name="special_day_single_day">Tek gün</string>
     <string name="special_day_clear_end_date">Temizle</string>
     <string name="special_day_in_progress">Devam ediyor</string>
 

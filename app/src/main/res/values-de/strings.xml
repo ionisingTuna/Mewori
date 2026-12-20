@@ -378,8 +378,6 @@
     <string name="onboarding_cycle_toggle_title">Zyklus-Tracking aktivieren</string>
     <string name="onboarding_cycle_toggle_desc">Verfolge Perioden, fruchtbare Tage und Zyklusprognosen im Kalender.</string>
     <string name="onboarding_option_continue">Weiter</string>
-    <string name="onboarding_option_female">Weiblich (Zykluskalender aktivieren)</string>
-    <string name="onboarding_option_male">Männlich (Zykluskalender ausblenden)</string>
     <string name="onboarding_option_skip">Vorerst überspringen</string>
     <string name="onboarding_permissions_title">Berechtigungen einrichten</string>
     <string name="onboarding_permissions_desc">Erlaube Benachrichtigungen, Alarme und uneingeschränkte Akkunutzung, damit deine Erinnerungen immer pünktlich klingeln.</string>
@@ -631,8 +629,6 @@
     <string name="sticker_pack_cookie_buddies">Keks-Freunde</string>
     <string name="sticker_pack_cake_faces">Kuchen-Gesichter</string>
     <string name="diary_add_sticker">Sticker hinzufügen</string>
-    <string name="diary_edit_stickers">Sticker bewegen</string>
-    <string name="diary_lock_stickers">Sticker sperren</string>
     <string name="cd_play_voice_note">Sprachnotiz abspielen</string>
     <string name="cd_stop_voice_note">Sprachnotiz stoppen</string>
     <string name="cd_decrease">Verringern</string>
@@ -735,7 +731,6 @@
     <string name="repeat_delete_entire_series">Gesamte Serie löschen</string>
 
     <string name="special_day_end_date_label">Enddatum (optional)</string>
-    <string name="special_day_single_day">Einzelner Tag</string>
     <string name="special_day_clear_end_date">Entfernen</string>
     <string name="special_day_in_progress">Läuft</string>
 

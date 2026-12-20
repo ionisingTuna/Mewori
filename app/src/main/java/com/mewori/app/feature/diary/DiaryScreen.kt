@@ -53,6 +53,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mewori.app.R
 import com.mewori.app.core.util.LocalCalendarSystem
 import com.mewori.app.core.util.MeworiDateFormatter
+import com.mewori.app.core.util.SolarHijriDate
 import com.mewori.app.data.local.datastore.CalendarSystem
 import com.mewori.app.domain.model.DailyMood
 import com.mewori.app.domain.model.DiaryEntry
@@ -434,7 +435,13 @@ private fun OnThisDayMemoriesCard(
 
             entries.forEach { entry ->
                 val entryDate = LocalDate.ofEpochDay(entry.epochDay)
-                val yearsAgo = (today.year - entryDate.year).coerceAtLeast(1)
+                val yearsAgo = when (calendarSystem) {
+                    CalendarSystem.GREGORIAN -> (today.year - entryDate.year).coerceAtLeast(1)
+                    CalendarSystem.SOLAR_HIJRI -> (
+                        SolarHijriDate.fromLocalDate(today).year -
+                            SolarHijriDate.fromLocalDate(entryDate).year
+                        ).coerceAtLeast(1)
+                }
                 val yearLabel = pluralStringResource(R.plurals.diary_years_ago, yearsAgo, yearsAgo)
                 val dateLabel = MeworiDateFormatter.formatFullDateWithWeekday(
                     entryDate,

@@ -11,6 +11,7 @@ import com.mewori.app.core.util.SolarHijriDate
 import com.mewori.app.data.local.datastore.CalendarSystem
 import com.mewori.app.data.local.db.dao.DailyPageDao
 import com.mewori.app.data.local.db.dao.DiaryEntryDao
+import com.mewori.app.data.local.db.dao.DiaryExtraPageDao
 import com.mewori.app.data.local.db.dao.ExtraPageDao
 import com.mewori.app.data.local.db.dao.MediaAttachmentDao
 import com.mewori.app.data.local.db.dao.SpecialDayDao
@@ -79,12 +80,20 @@ private data class SearchQueryState(
     val category: SearchCategoryFilter,
 )
 
+private data class SearchPagesBundle(
+    val pages: List<com.mewori.app.data.local.db.entity.DailyPageEntity>,
+    val diaryEntries: List<com.mewori.app.data.local.db.entity.DiaryEntryEntity>,
+    val diaryExtraPages: List<com.mewori.app.data.local.db.entity.DiaryExtraPageEntity>,
+    val extraPages: List<com.mewori.app.data.local.db.entity.ExtraPageEntity>,
+)
+
 @OptIn(FlowPreview::class)
 @HiltViewModel
 class SearchViewModel @Inject constructor(
     @ApplicationContext private val appContext: Context,
     dailyPageDao: DailyPageDao,
     diaryEntryDao: DiaryEntryDao,
+    diaryExtraPageDao: DiaryExtraPageDao,
     extraPageDao: ExtraPageDao,
     taskDao: TaskDao,
     specialDayDao: SpecialDayDao,
@@ -101,10 +110,21 @@ class SearchViewModel @Inject constructor(
 
     val uiState: StateFlow<SearchUiState> = combine(
         combine(debouncedQueryFlow, selectedTagFlow, selectedCategoryFlow, ::SearchQueryState),
-        combine(dailyPageDao.observeAll(), diaryEntryDao.observeAll(), extraPageDao.observeAll(), ::Triple),
+        combine(
+            dailyPageDao.observeAll(),
+            diaryEntryDao.observeAll(),
+            diaryExtraPageDao.observeAll(),
+            extraPageDao.observeAll(),
+        ) { pages, diaryEntries, diaryExtraPages, extraPages ->
+            SearchPagesBundle(pages, diaryEntries, diaryExtraPages, extraPages)
+        },
         combine(taskDao.observeAll(), specialDayDao.observeAll(), ::Pair),
         combine(mediaAttachmentDao.observeAll(), voiceNoteDao.observeAll(), ::Pair),
-    ) { queryState, (pages, diaryEntries, extraPages), (tasks, specialDays), (mediaItems, voiceNotes) ->
+    ) { queryState, pagesBundle, (tasks, specialDays), (mediaItems, voiceNotes) ->
+        val pages = pagesBundle.pages
+        val diaryEntries = pagesBundle.diaryEntries
+        val diaryExtraPages = pagesBundle.diaryExtraPages
+        val extraPages = pagesBundle.extraPages
         val localizedContext = AppLocaleManager.wrapForWidgets(appContext)
         val locale = localizedContext.resources.configuration.locales.let { list ->
             if (list.isEmpty) Locale.getDefault() else list[0] ?: Locale.getDefault()
@@ -134,6 +154,7 @@ class SearchViewModel @Inject constructor(
             collectTags(d.title)
             collectTags(d.content)
         }
+        diaryExtraPages.forEach { dep -> collectTags(dep.content) }
         extraPages.forEach { ep -> collectTags(ep.noteText) }
         tasks.forEach { t ->
             collectTags(t.title)
@@ -184,6 +205,18 @@ class SearchViewModel @Inject constructor(
                             type = SearchResultType.DIARY,
                             title = title,
                             snippet = snippet,
+                            openInDiary = true,
+                        )
+                    }
+                }
+                diaryExtraPages.forEach { dep ->
+                    if (dep.content.isNotBlank() && matches(dep.content, dep.epochDay)) {
+                        results += SearchResultItem(
+                            key = "diary_extra_${dep.id}",
+                            epochDay = dep.epochDay,
+                            type = SearchResultType.DIARY,
+                            title = dep.content.lineSequence().firstOrNull { it.isNotBlank() }?.take(60) ?: "",
+                            snippet = dep.content.trim().take(120),
                             openInDiary = true,
                         )
                     }

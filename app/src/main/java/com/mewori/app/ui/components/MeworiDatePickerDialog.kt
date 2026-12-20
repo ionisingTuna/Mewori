@@ -106,10 +106,16 @@ fun MeworiDatePickerDialog(
 
     val colors = MeworiThemeTokens.colors
     val locale = androidx.compose.ui.text.intl.Locale.current.platformLocale
-    var selectedEpochDay by remember(initialEpochDay) { mutableLongStateOf(initialEpochDay) }
-    var displayedMonth by remember(initialEpochDay, calendarSystem) {
+    val initialClamped = remember(initialEpochDay, minEpochDay, maxEpochDay) {
+        var clamped = initialEpochDay
+        if (minEpochDay != null) clamped = clamped.coerceAtLeast(minEpochDay)
+        if (maxEpochDay != null) clamped = clamped.coerceAtMost(maxEpochDay)
+        clamped
+    }
+    var selectedEpochDay by remember(initialClamped) { mutableLongStateOf(initialClamped) }
+    var displayedMonth by remember(initialClamped, calendarSystem) {
         mutableStateOf(
-            CalendarMonthKey.fromDate(LocalDate.ofEpochDay(initialEpochDay), calendarSystem),
+            CalendarMonthKey.fromDate(LocalDate.ofEpochDay(initialClamped), calendarSystem),
         )
     }
     val today = remember { LocalDate.now() }
@@ -244,7 +250,14 @@ fun MeworiDatePickerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(selectedEpochDay) }) {
+            TextButton(
+                onClick = {
+                    var picked = selectedEpochDay
+                    if (minEpochDay != null) picked = picked.coerceAtLeast(minEpochDay)
+                    if (maxEpochDay != null) picked = picked.coerceAtMost(maxEpochDay)
+                    onConfirm(picked)
+                },
+            ) {
                 Text(
                     text = stringResource(id = R.string.action_ok),
                     color = colors.sakuraDeep,

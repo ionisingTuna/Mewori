@@ -204,7 +204,7 @@ class SettingsViewModel @Inject constructor(
 
     fun onDefaultAlarmSoundSelected(soundUri: String?, soundTitle: String?) {
         viewModelScope.launch {
-            val previousUri = preferences.value.defaultAlarmSoundUri
+            val previousUri = userPreferencesDataStore.preferencesFlow.first().defaultAlarmSoundUri
             userPreferencesDataStore.setDefaultAlarmSound(soundUri, soundTitle)
             if (previousUri != null &&
                 previousUri != soundUri &&

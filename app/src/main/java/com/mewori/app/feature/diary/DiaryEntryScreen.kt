@@ -100,6 +100,8 @@ import com.mewori.app.core.util.AssetFontLoader
 import com.mewori.app.core.util.LocalCalendarSystem
 import com.mewori.app.core.util.LocalPhotoStorage
 import com.mewori.app.core.util.MeworiDateFormatter
+import com.mewori.app.core.util.NoteDraftSync
+import com.mewori.app.core.util.PendingSaveQueue
 import com.mewori.app.data.local.datastore.DiaryPaperStyle
 import com.mewori.app.domain.model.DailyMood
 import com.mewori.app.domain.model.MediaAttachment
@@ -441,7 +443,9 @@ fun DiaryEntryScreen(
     var localMood by remember(pageKey) { mutableStateOf(uiState.entry.mood) }
     var hasLocalEdits by remember(pageKey) { mutableStateOf(false) }
     var hasHydratedPage by remember(pageKey) { mutableStateOf(!uiState.isLoading) }
-    var awaitingPersistedEntry by remember(pageKey) { mutableStateOf<DiaryPersistedSnapshot?>(null) }
+    val pendingMainSaves = remember(pageKey) {
+        PendingSaveQueue<DiaryPersistedSnapshot>(normalize = { it.normalizedForPersistence() })
+    }
     var debouncedPreviewText by remember(pageKey) { mutableStateOf(uiState.entry.content) }
     val diaryBringIntoViewRequester = remember { BringIntoViewRequester() }
     var diaryBringIntoViewJob by remember(pageKey) { mutableStateOf<Job?>(null) }
@@ -454,18 +458,16 @@ fun DiaryEntryScreen(
             content = uiState.entry.content,
             mood = uiState.entry.mood,
         )
-        val decision = DiaryDraftSync.decideIncomingSync(
+        val shouldApply = pendingMainSaves.shouldApplyIncoming(
             incoming = incoming,
-            awaiting = awaitingPersistedEntry,
             hasLocalEdits = hasLocalEdits,
             isDraftDirty = draftHolder.dirty,
         )
-        awaitingPersistedEntry = decision.nextAwaiting
-        if (decision.applyIncoming) {
+        if (shouldApply) {
             if (localTitle != uiState.entry.title) {
                 localTitle = uiState.entry.title
             }
-            localContentValue = DiaryDraftSync.applyIncomingContent(
+            localContentValue = NoteDraftSync.applyIncomingText(
                 current = localContentValue,
                 incomingText = uiState.entry.content,
                 isInitialHydration = !hasHydratedPage,
@@ -481,6 +483,14 @@ fun DiaryEntryScreen(
     }
 
     val latestDraftHolder by rememberUpdatedState(draftHolder)
+    val latestPendingMainSaves by rememberUpdatedState(pendingMainSaves)
+    val latestPersistedMainSnapshot by rememberUpdatedState(
+        DiaryPersistedSnapshot(
+            title = uiState.entry.title,
+            content = uiState.entry.content,
+            mood = uiState.entry.mood,
+        ),
+    )
 
     var showDeleteEntryDialog by remember { mutableStateOf(false) }
 
@@ -488,10 +498,13 @@ fun DiaryEntryScreen(
         if (!hasLocalEdits) return@LaunchedEffect
         delay(350L)
         if (draftHolder.dirty) {
-            awaitingPersistedEntry = DiaryPersistedSnapshot(
-                title = draftHolder.title,
-                content = draftHolder.content,
-                mood = draftHolder.mood,
+            pendingMainSaves.enqueueIfChanged(
+                snapshot = DiaryPersistedSnapshot(
+                    title = draftHolder.title,
+                    content = draftHolder.content,
+                    mood = draftHolder.mood,
+                ),
+                currentPersisted = latestPersistedMainSnapshot,
             )
             draftHolder.flushIfDirty()
         }
@@ -506,10 +519,13 @@ fun DiaryEntryScreen(
 
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) {
         if (latestDraftHolder.dirty) {
-            awaitingPersistedEntry = DiaryPersistedSnapshot(
-                title = latestDraftHolder.title,
-                content = latestDraftHolder.content,
-                mood = latestDraftHolder.mood,
+            latestPendingMainSaves.enqueueIfChanged(
+                snapshot = DiaryPersistedSnapshot(
+                    title = latestDraftHolder.title,
+                    content = latestDraftHolder.content,
+                    mood = latestDraftHolder.mood,
+                ),
+                currentPersisted = latestPersistedMainSnapshot,
             )
             latestDraftHolder.flushIfDirty()
             hasLocalEdits = false
@@ -519,6 +535,77 @@ fun DiaryEntryScreen(
     DisposableEffect(pageKey) {
         onDispose {
             draftHolder.flushIfDirty()
+        }
+    }
+
+    val activeExtraPage = uiState.activeExtraPage()
+    val extraPageKey = activeExtraPage?.let { "${it.epochDay}_${it.pageIndex}" }
+    val extraDraftHolder = remember(extraPageKey) {
+        activeExtraPage?.let { extra ->
+            DiaryExtraPageDraftHolder(
+                epochDay = extra.epochDay,
+                pageIndex = extra.pageIndex,
+                content = extra.content,
+                dirty = false,
+                onSave = viewModel::onSaveExtraPageContent,
+            )
+        }
+    }
+    extraDraftHolder?.onSave = viewModel::onSaveExtraPageContent
+    var extraContentValue by remember(extraPageKey) {
+        val initial = activeExtraPage?.content.orEmpty()
+        mutableStateOf(TextFieldValue(text = initial, selection = TextRange(initial.length)))
+    }
+    var extraHasLocalEdits by remember(extraPageKey) { mutableStateOf(false) }
+    var extraHasHydrated by remember(extraPageKey) { mutableStateOf(true) }
+    val extraPendingSaves = remember(extraPageKey) { PendingSaveQueue<String>() }
+    val persistedExtraText = activeExtraPage?.content.orEmpty()
+
+    val latestExtraDraftHolder by rememberUpdatedState(extraDraftHolder)
+    val latestExtraPendingSaves by rememberUpdatedState(extraPendingSaves)
+    val latestPersistedExtraText by rememberUpdatedState(persistedExtraText)
+
+    LaunchedEffect(extraPageKey, persistedExtraText) {
+        if (activeExtraPage == null || extraDraftHolder == null) return@LaunchedEffect
+        val shouldApply = extraPendingSaves.shouldApplyIncoming(
+            incoming = persistedExtraText,
+            hasLocalEdits = extraHasLocalEdits,
+            isDraftDirty = extraDraftHolder.dirty,
+        )
+        if (shouldApply) {
+            extraContentValue = NoteDraftSync.applyIncomingText(
+                current = extraContentValue,
+                incomingText = persistedExtraText,
+                isInitialHydration = !extraHasHydrated,
+            )
+            extraHasHydrated = true
+            extraDraftHolder.content = persistedExtraText
+            extraDraftHolder.dirty = false
+        }
+    }
+
+    LaunchedEffect(extraPageKey, extraContentValue.text) {
+        if (activeExtraPage == null || extraDraftHolder == null || !extraHasLocalEdits) return@LaunchedEffect
+        delay(350L)
+        if (extraDraftHolder.dirty) {
+            extraPendingSaves.enqueueIfChanged(extraDraftHolder.content, latestPersistedExtraText)
+            extraDraftHolder.flushIfDirty()
+        }
+        extraHasLocalEdits = false
+    }
+
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+        val holder = latestExtraDraftHolder
+        if (holder != null && holder.dirty) {
+            latestExtraPendingSaves.enqueueIfChanged(holder.content, latestPersistedExtraText)
+            holder.flushIfDirty()
+            extraHasLocalEdits = false
+        }
+    }
+
+    DisposableEffect(extraPageKey) {
+        onDispose {
+            extraDraftHolder?.flushIfDirty()
         }
     }
 
@@ -723,10 +810,12 @@ fun DiaryEntryScreen(
                         draftHolder.mood = mood
                         draftHolder.dirty = false
                         hasLocalEdits = false
-                        awaitingPersistedEntry = DiaryPersistedSnapshot(
-                            title = localTitle,
-                            content = localContent,
-                            mood = mood,
+                        pendingMainSaves.enqueue(
+                            DiaryPersistedSnapshot(
+                                title = localTitle,
+                                content = localContent,
+                                mood = mood,
+                            ),
                         )
                         viewModel.onSaveEntry(localTitle, localContent, mood, targetEpochDay = pageKey)
                     },
@@ -780,46 +869,6 @@ fun DiaryEntryScreen(
                 DiaryPaperStyle.LINED -> stringResource(id = R.string.diary_paper_lined)
                 DiaryPaperStyle.DOTTED -> stringResource(id = R.string.diary_paper_dotted)
                 DiaryPaperStyle.PLAIN -> stringResource(id = R.string.diary_paper_plain)
-            }
-
-            val activeExtraPage = uiState.activeExtraPage()
-            val extraPageKey = activeExtraPage?.let { "${it.epochDay}_${it.pageIndex}" }
-            var extraContentValue by remember(extraPageKey) {
-                val initial = activeExtraPage?.content.orEmpty()
-                mutableStateOf(TextFieldValue(text = initial, selection = TextRange(initial.length)))
-            }
-            var extraHasLocalEdits by remember(extraPageKey) { mutableStateOf(false) }
-            var extraHasHydrated by remember(extraPageKey) { mutableStateOf(true) }
-            var extraAwaitingText by remember(extraPageKey) { mutableStateOf<String?>(null) }
-            val persistedExtraText = activeExtraPage?.content.orEmpty()
-
-            LaunchedEffect(extraPageKey, persistedExtraText) {
-                if (activeExtraPage == null) return@LaunchedEffect
-                val expected = extraAwaitingText
-                if (expected != null) {
-                    if (persistedExtraText == expected) {
-                        extraAwaitingText = null
-                    }
-                    return@LaunchedEffect
-                }
-                if (!extraHasLocalEdits && extraContentValue.text != persistedExtraText) {
-                    extraContentValue = DiaryDraftSync.applyIncomingContent(
-                        current = extraContentValue,
-                        incomingText = persistedExtraText,
-                        isInitialHydration = !extraHasHydrated,
-                    )
-                    extraHasHydrated = true
-                }
-            }
-
-            LaunchedEffect(extraPageKey, extraContentValue.text) {
-                val targetExtra = activeExtraPage ?: return@LaunchedEffect
-                if (!extraHasLocalEdits) return@LaunchedEffect
-                delay(350L)
-                val toSave = extraContentValue.text
-                extraAwaitingText = toSave
-                viewModel.onSaveExtraPageContent(targetExtra.epochDay, targetExtra.pageIndex, toSave)
-                extraHasLocalEdits = false
             }
 
             if (uiState.extraPages.isNotEmpty()) {
@@ -1092,6 +1141,8 @@ fun DiaryEntryScreen(
                                     if (activeExtraPage != null) {
                                         if (textChanged) {
                                             extraHasLocalEdits = true
+                                            extraDraftHolder?.content = updated.text
+                                            extraDraftHolder?.dirty = true
                                         }
                                         extraContentValue = updated
                                     } else {
@@ -1462,6 +1513,9 @@ fun DiaryEntryScreen(
             message = stringResource(id = R.string.confirm_delete_extra_page_message),
             onConfirm = {
                 showDeleteExtraPageDialog = false
+                extraPendingSaves.clear()
+                extraHasLocalEdits = false
+                extraDraftHolder?.dirty = false
                 viewModel.onDeleteActiveExtraPage()
             },
             onDismiss = { showDeleteExtraPageDialog = false },
@@ -1488,8 +1542,10 @@ fun DiaryEntryScreen(
                 androidx.compose.material3.TextButton(
                     onClick = {
                         showDeleteEntryDialog = false
-                        awaitingPersistedEntry = null
+                        pendingMainSaves.clear()
+                        extraPendingSaves.clear()
                         hasLocalEdits = false
+                        extraHasLocalEdits = false
                         localTitle = ""
                         localContentValue = TextFieldValue("")
                         localMood = null
@@ -1497,6 +1553,7 @@ fun DiaryEntryScreen(
                         draftHolder.content = ""
                         draftHolder.mood = null
                         draftHolder.dirty = false
+                        extraDraftHolder?.dirty = false
                         viewModel.onDeleteEntry()
                     },
                 ) {
@@ -1548,6 +1605,21 @@ private class DiaryDraftHolder(
         if (dirty) {
             dirty = false
             onSave(title, content, mood, epochDay)
+        }
+    }
+}
+
+private class DiaryExtraPageDraftHolder(
+    val epochDay: Long,
+    val pageIndex: Int,
+    var content: String,
+    var dirty: Boolean,
+    var onSave: (Long, Int, String) -> Unit,
+) {
+    fun flushIfDirty() {
+        if (dirty) {
+            dirty = false
+            onSave(epochDay, pageIndex, content)
         }
     }
 }

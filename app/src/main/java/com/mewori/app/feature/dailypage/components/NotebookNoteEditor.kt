@@ -35,6 +35,8 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.mewori.app.core.util.NoteDraftSync
+import com.mewori.app.core.util.PendingSaveQueue
 import com.mewori.app.domain.model.PageTemplate
 import com.mewori.app.ui.theme.MeworiThemeTokens
 import kotlinx.coroutines.Job
@@ -92,7 +94,7 @@ fun NotebookNoteEditor(
     }
     var hasLocalEdits by remember(pageKey) { mutableStateOf(false) }
     var hasHydratedPage by remember(pageKey) { mutableStateOf(isLoaded) }
-    var awaitingPersistedText by remember(pageKey) { mutableStateOf<String?>(null) }
+    val pendingSaves = remember(pageKey) { PendingSaveQueue<String>() }
     var pendingTextEditScroll by remember(pageKey) { mutableStateOf(false) }
     var bringIntoViewJob by remember(pageKey) { mutableStateOf<Job?>(null) }
     var debouncedPreviewText by remember(pageKey) { mutableStateOf(persistedText) }
@@ -101,26 +103,18 @@ fun NotebookNoteEditor(
 
     LaunchedEffect(pageKey, persistedText, isLoaded) {
         if (!isLoaded) return@LaunchedEffect
-        val expected = awaitingPersistedText
-        if (expected != null) {
-            if (persistedText == expected) {
-                awaitingPersistedText = null
-            }
-            return@LaunchedEffect
-        }
         val isDirty = draftHolder.text != draftHolder.savedText
-        if (!hasLocalEdits && !isDirty) {
-            if (fieldValue.text != persistedText) {
-                val nextSelection = if (!hasHydratedPage) {
-                    TextRange(persistedText.length)
-                } else {
-                    TextRange(
-                        fieldValue.selection.start.coerceIn(0, persistedText.length),
-                        fieldValue.selection.end.coerceIn(0, persistedText.length),
-                    )
-                }
-                fieldValue = TextFieldValue(text = persistedText, selection = nextSelection)
-            }
+        val shouldApply = pendingSaves.shouldApplyIncoming(
+            incoming = persistedText,
+            hasLocalEdits = hasLocalEdits,
+            isDraftDirty = isDirty,
+        )
+        if (shouldApply) {
+            fieldValue = NoteDraftSync.applyIncomingText(
+                current = fieldValue,
+                incomingText = persistedText,
+                isInitialHydration = !hasHydratedPage,
+            )
             hasHydratedPage = true
             draftHolder.text = persistedText
             draftHolder.savedText = persistedText
@@ -129,12 +123,14 @@ fun NotebookNoteEditor(
     }
 
     val latestDraftHolder by rememberUpdatedState(draftHolder)
+    val latestPendingSaves by rememberUpdatedState(pendingSaves)
+    val latestPersistedText by rememberUpdatedState(persistedText)
 
     LaunchedEffect(pageKey, fieldValue.text) {
         if (!hasLocalEdits) return@LaunchedEffect
         delay(350L)
         if (draftHolder.text != draftHolder.savedText) {
-            awaitingPersistedText = draftHolder.text
+            pendingSaves.enqueueIfChanged(draftHolder.text, latestPersistedText)
             draftHolder.flushIfDirty()
         }
         hasLocalEdits = false
@@ -148,7 +144,7 @@ fun NotebookNoteEditor(
 
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) {
         if (latestDraftHolder.text != latestDraftHolder.savedText) {
-            awaitingPersistedText = latestDraftHolder.text
+            latestPendingSaves.enqueueIfChanged(latestDraftHolder.text, latestPersistedText)
             latestDraftHolder.flushIfDirty()
             hasLocalEdits = false
         }

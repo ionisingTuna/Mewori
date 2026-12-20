@@ -202,7 +202,7 @@ class VoiceNotePlayer {
             val totalSeconds = (millis.coerceAtLeast(0L) / 1000L).toInt()
             val minutes = totalSeconds / 60
             val seconds = totalSeconds % 60
-            return "%02d:%02d".format(minutes, seconds)
+            return java.util.Locale.US.let { String.format(it, "%02d:%02d", minutes, seconds) }
         }
     }
 }

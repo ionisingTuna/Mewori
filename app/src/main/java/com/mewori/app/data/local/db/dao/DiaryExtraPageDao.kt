@@ -9,6 +9,9 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface DiaryExtraPageDao {
 
+    @Query("SELECT * FROM diary_extra_pages ORDER BY epoch_day DESC, page_index ASC")
+    fun observeAll(): Flow<List<DiaryExtraPageEntity>>
+
     @Query("SELECT * FROM diary_extra_pages WHERE epoch_day = :epochDay ORDER BY page_index ASC")
     fun observeByEpochDay(epochDay: Long): Flow<List<DiaryExtraPageEntity>>
 

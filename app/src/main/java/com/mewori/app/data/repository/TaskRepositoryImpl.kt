@@ -3,6 +3,7 @@ package com.mewori.app.data.repository
 import android.content.Context
 import androidx.room.withTransaction
 import com.mewori.app.core.util.LocalPhotoStorage
+import com.mewori.app.data.local.datastore.UserPreferencesDataStore
 import com.mewori.app.data.local.db.MeworiDatabase
 import com.mewori.app.data.local.db.dao.TaskCompletionDao
 import com.mewori.app.data.local.db.dao.TaskDao
@@ -18,6 +19,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 import javax.inject.Inject
@@ -30,6 +32,7 @@ class TaskRepositoryImpl @Inject constructor(
     private val taskDao: TaskDao,
     private val taskCompletionDao: TaskCompletionDao,
     private val taskExclusionDao: TaskExclusionDao,
+    private val userPreferencesDataStore: UserPreferencesDataStore,
 ) : TaskRepository {
 
     override fun observeTasksForDay(epochDay: Long): Flow<List<TaskItem>> {
@@ -250,6 +253,10 @@ class TaskRepositoryImpl @Inject constructor(
     private suspend fun cleanupUnusedSoundFile(soundUri: String?, excludeTaskId: Long) {
         if (!LocalPhotoStorage.isOwnedAlarmSoundPath(appContext, soundUri)) return
         val sound = soundUri ?: return
+        val currentDefaultSound = runCatching {
+            userPreferencesDataStore.preferencesFlow.first().defaultAlarmSoundUri
+        }.getOrNull()
+        if (sound == currentDefaultSound) return
         if (taskDao.countTasksUsingSound(sound, excludeTaskId) == 0) {
             LocalPhotoStorage.deleteLocalFiles(appContext, sound)
         }
