@@ -436,6 +436,7 @@
     <string name="settings_backup_export_ok">Backup saved successfully.</string>
     <string name="settings_backup_import_ok">Backup restored. Restarting…</string>
     <string name="settings_backup_failed">Backup operation could not be completed.</string>
+    <string name="settings_backup_too_large">Backup exceeds the 1 GB size limit.</string>
 
     <string name="widget_name">Mewori Today</string>
     <string name="widget_description">Shows today\'s tasks and progress on your home screen.</string>

@@ -436,6 +436,7 @@
     <string name="settings_backup_export_ok">Sicherung erfolgreich gespeichert.</string>
     <string name="settings_backup_import_ok">Sicherung wiederhergestellt. Neustart…</string>
     <string name="settings_backup_failed">Sicherungsvorgang konnte nicht abgeschlossen werden.</string>
+    <string name="settings_backup_too_large">Die Sicherung überschreitet das Größenlimit von 1 GB.</string>
 
     <string name="widget_name">Mewori Heute</string>
     <string name="widget_description">Zeigt heutige Aufgaben und Fortschritt auf dem Startbildschirm.</string>

@@ -1,5 +1,6 @@
 package com.mewori.app.data.repository
 
+import android.content.Context
 import androidx.room.withTransaction
 import com.mewori.app.core.util.LocalPhotoStorage
 import com.mewori.app.data.local.datastore.UserPreferencesDataStore
@@ -9,6 +10,7 @@ import com.mewori.app.data.local.db.entity.DailyPageEntity
 import com.mewori.app.domain.model.DailyMood
 import com.mewori.app.domain.model.DailyPage
 import com.mewori.app.domain.repository.DailyPageRepository
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -19,6 +21,7 @@ import javax.inject.Singleton
 
 @Singleton
 class DailyPageRepositoryImpl @Inject constructor(
+    @ApplicationContext private val appContext: Context,
     private val database: MeworiDatabase,
     private val dailyPageDao: DailyPageDao,
     private val userPreferencesDataStore: UserPreferencesDataStore,
@@ -100,7 +103,7 @@ class DailyPageRepositoryImpl @Inject constructor(
         }
         val pathToDelete = previousPath
         if (pathToDelete != null && pathToDelete != imagePath) {
-            LocalPhotoStorage.deleteLocalImage(pathToDelete)
+            LocalPhotoStorage.deleteLocalImage(appContext, pathToDelete)
         }
     }
 

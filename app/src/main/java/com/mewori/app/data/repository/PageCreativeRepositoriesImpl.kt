@@ -1,5 +1,6 @@
 package com.mewori.app.data.repository
 
+import android.content.Context
 import androidx.room.withTransaction
 import com.mewori.app.core.util.LocalPhotoStorage
 import com.mewori.app.data.local.db.MeworiDatabase
@@ -24,13 +25,11 @@ import com.mewori.app.domain.repository.MediaAttachmentRepository
 import com.mewori.app.domain.repository.PageDrawingRepository
 import com.mewori.app.domain.repository.StickerRepository
 import com.mewori.app.domain.repository.VoiceNoteRepository
-import kotlinx.coroutines.Dispatchers
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -129,6 +128,7 @@ class StickerRepositoryImpl @Inject constructor(
 
 @Singleton
 class VoiceNoteRepositoryImpl @Inject constructor(
+    @ApplicationContext private val appContext: Context,
     private val database: MeworiDatabase,
     private val voiceNoteDao: VoiceNoteDao,
 ) : VoiceNoteRepository {
@@ -180,12 +180,7 @@ class VoiceNoteRepositoryImpl @Inject constructor(
 
     override suspend fun deleteVoiceNote(item: VoiceNoteItem) {
         voiceNoteDao.deleteById(item.id)
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val file = File(item.filePath)
-                if (file.exists()) file.delete()
-            }
-        }
+        LocalPhotoStorage.deleteLocalFiles(appContext, item.filePath)
     }
 
     override suspend fun deleteVoiceNotesForPage(epochDay: Long, pageIndex: Int) {
@@ -195,7 +190,7 @@ class VoiceNoteRepositoryImpl @Inject constructor(
             items.map { it.filePath }
         }
         if (paths.isNotEmpty()) {
-            LocalPhotoStorage.deleteLocalFiles(*paths.toTypedArray())
+            LocalPhotoStorage.deleteLocalFiles(appContext, *paths.toTypedArray())
         }
     }
 }
@@ -276,6 +271,7 @@ class ExtraPageRepositoryImpl @Inject constructor(
 
 @Singleton
 class MediaAttachmentRepositoryImpl @Inject constructor(
+    @ApplicationContext private val appContext: Context,
     private val database: MeworiDatabase,
     private val mediaAttachmentDao: MediaAttachmentDao,
 ) : MediaAttachmentRepository {
@@ -334,7 +330,7 @@ class MediaAttachmentRepositoryImpl @Inject constructor(
 
     override suspend fun deleteAttachment(item: MediaAttachment) {
         mediaAttachmentDao.deleteById(item.id)
-        LocalPhotoStorage.deleteLocalFiles(item.filePath, item.thumbnailPath)
+        LocalPhotoStorage.deleteLocalFiles(appContext, item.filePath, item.thumbnailPath)
     }
 
     override suspend fun deleteAttachmentsForPage(epochDay: Long, pageIndex: Int) {
@@ -344,7 +340,7 @@ class MediaAttachmentRepositoryImpl @Inject constructor(
             items.flatMap { listOfNotNull(it.filePath, it.thumbnailPath) }
         }
         if (paths.isNotEmpty()) {
-            LocalPhotoStorage.deleteLocalFiles(*paths.toTypedArray())
+            LocalPhotoStorage.deleteLocalFiles(appContext, *paths.toTypedArray())
         }
     }
 }

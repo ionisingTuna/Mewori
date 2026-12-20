@@ -12,6 +12,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.io.InputStream
+import java.io.OutputStream
 
 data class LocalStorageSummary(
     val photosAndVideosBytes: Long = 0L,
@@ -30,8 +32,15 @@ object LocalPhotoStorage {
     private const val VOICE_FOLDER_NAME = "voice_notes"
     private const val ALARM_SOUNDS_FOLDER = "alarm_sounds"
     private const val CAMERA_CACHE_FOLDER = "camera_captures"
+    private val OWNED_MEDIA_FOLDERS = listOf(
+        FOLDER_NAME,
+        NOTE_MEDIA_FOLDER,
+        VOICE_FOLDER_NAME,
+        ALARM_SOUNDS_FOLDER,
+    )
     private const val MAX_DIMENSION_PX = 1600
     private const val MAX_THUMB_PX = 480
+    internal const val MAX_NOTE_VIDEO_BYTES = 100L * 1024L * 1024L
 
     fun createCameraCaptureUri(context: Context): Pair<Uri, File> {
         val cacheDir = File(context.cacheDir, CAMERA_CACHE_FOLDER).apply { mkdirs() }
@@ -109,15 +118,27 @@ object LocalPhotoStorage {
         sourceUri: Uri,
         epochDay: Long,
     ): Pair<String, String?>? = withContext(Dispatchers.IO) {
+        val declaredSize = runCatching {
+            context.contentResolver.openAssetFileDescriptor(sourceUri, "r")?.use { it.length }
+        }.getOrNull()
+        if (declaredSize != null && declaredSize > MAX_NOTE_VIDEO_BYTES) {
+            return@withContext null
+        }
+
         val dir = File(context.filesDir, NOTE_MEDIA_FOLDER).apply { mkdirs() }
         val token = uniqueToken()
         val targetFile = File(dir, "vid_${epochDay}_$token.mp4")
         runCatching {
-            context.contentResolver.openInputStream(sourceUri)?.use { input ->
+            val copiedWithinLimit = context.contentResolver.openInputStream(sourceUri)?.use { input ->
                 FileOutputStream(targetFile).use { output ->
-                    input.copyTo(output)
+                    copyStreamWithLimit(input, output, MAX_NOTE_VIDEO_BYTES)
                 }
             } ?: return@withContext null
+
+            if (!copiedWithinLimit) {
+                runCatching { if (targetFile.exists()) targetFile.delete() }
+                return@withContext null
+            }
 
             val thumbPath = extractVideoThumbnail(
                 videoPath = targetFile.absolutePath,
@@ -128,6 +149,25 @@ object LocalPhotoStorage {
         }.onFailure {
             runCatching { if (targetFile.exists()) targetFile.delete() }
         }.getOrNull()
+    }
+
+    internal fun copyStreamWithLimit(
+        input: InputStream,
+        output: OutputStream,
+        maxBytes: Long = MAX_NOTE_VIDEO_BYTES,
+    ): Boolean {
+        val buffer = ByteArray(8192)
+        var total = 0L
+        while (true) {
+            val read = input.read(buffer)
+            if (read <= 0) break
+            if (read.toLong() > maxBytes - total) {
+                return false
+            }
+            output.write(buffer, 0, read)
+            total += read
+        }
+        return true
     }
 
     suspend fun importAudioFile(
@@ -187,23 +227,62 @@ object LocalPhotoStorage {
         }.getOrDefault(false)
     }
 
-    suspend fun deleteLocalImage(path: String?) = withContext(Dispatchers.IO) {
-        if (path.isNullOrBlank()) return@withContext
-        LocalBitmapCache.evictPath(path)
-        runCatching {
-            val file = File(path)
-            if (file.exists()) file.delete()
-        }
+    internal fun isOwnedMediaPath(filesDir: File, path: String?): Boolean {
+        if (path.isNullOrBlank()) return false
+        return runCatching {
+            val canonicalTarget = File(path).canonicalPath
+            OWNED_MEDIA_FOLDERS.any { folder ->
+                val baseDir = File(filesDir, folder).canonicalPath + File.separator
+                canonicalTarget.startsWith(baseDir)
+            }
+        }.getOrDefault(false)
     }
 
-    suspend fun deleteLocalFiles(vararg paths: String?) = withContext(Dispatchers.IO) {
+    internal fun isOwnedCameraCachePath(cacheDir: File, path: String?): Boolean {
+        if (path.isNullOrBlank()) return false
+        return runCatching {
+            val baseDir = File(cacheDir, CAMERA_CACHE_FOLDER).canonicalPath + File.separator
+            File(path).canonicalPath.startsWith(baseDir)
+        }.getOrDefault(false)
+    }
+
+    internal fun deleteFileIfOwned(
+        filesDir: File,
+        cacheDir: File?,
+        path: String?,
+        allowCameraCache: Boolean = false,
+    ): Boolean {
+        if (path.isNullOrBlank()) return false
+        val allowed = isOwnedMediaPath(filesDir, path) ||
+            (allowCameraCache && cacheDir != null && isOwnedCameraCachePath(cacheDir, path))
+        if (!allowed) return false
+        return runCatching {
+            val canonicalFile = File(path).canonicalFile
+            canonicalFile.isFile && canonicalFile.delete()
+        }.getOrDefault(false)
+    }
+
+    suspend fun deleteLocalImage(context: Context, path: String?) = withContext(Dispatchers.IO) {
+        if (path.isNullOrBlank()) return@withContext
+        LocalBitmapCache.evictPath(path)
+        deleteFileIfOwned(
+            filesDir = context.filesDir,
+            cacheDir = context.cacheDir,
+            path = path,
+            allowCameraCache = true,
+        )
+    }
+
+    suspend fun deleteLocalFiles(context: Context, vararg paths: String?) = withContext(Dispatchers.IO) {
         paths.forEach { path ->
             if (!path.isNullOrBlank()) {
                 LocalBitmapCache.evictPath(path)
-                runCatching {
-                    val file = File(path)
-                    if (file.exists()) file.delete()
-                }
+                deleteFileIfOwned(
+                    filesDir = context.filesDir,
+                    cacheDir = null,
+                    path = path,
+                    allowCameraCache = false,
+                )
             }
         }
     }

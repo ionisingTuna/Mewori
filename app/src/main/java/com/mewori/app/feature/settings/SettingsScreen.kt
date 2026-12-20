@@ -1039,13 +1039,18 @@ fun SettingsScreen(
                         BackupUiStatus.BUSY -> stringResource(id = R.string.settings_backup_busy)
                         BackupUiStatus.EXPORT_SUCCESS -> stringResource(id = R.string.settings_backup_export_ok)
                         BackupUiStatus.IMPORT_SUCCESS -> stringResource(id = R.string.settings_backup_import_ok)
+                        BackupUiStatus.TOO_LARGE -> stringResource(id = R.string.settings_backup_too_large)
                         BackupUiStatus.FAILED -> stringResource(id = R.string.settings_backup_failed)
                     }
                     if (statusText != null) {
                         Text(
                             text = statusText,
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (backupStatus == BackupUiStatus.FAILED) colors.alarmCoral else colors.sakuraDeep,
+                            color = if (backupStatus == BackupUiStatus.FAILED || backupStatus == BackupUiStatus.TOO_LARGE) {
+                                colors.alarmCoral
+                            } else {
+                                colors.sakuraDeep
+                            },
                         )
                     }
                 }

@@ -436,6 +436,7 @@
     <string name="settings_backup_export_ok">Yedek başarıyla kaydedildi.</string>
     <string name="settings_backup_import_ok">Yedek geri yüklendi, yeniden başlatılıyor…</string>
     <string name="settings_backup_failed">Yedekleme işlemi tamamlanamadı.</string>
+    <string name="settings_backup_too_large">Yedek boyutu 1 GB sınırını aşıyor.</string>
 
     <string name="widget_name">Mewori Bugün</string>
     <string name="widget_description">Bugünün görevlerini ve ilerlemesini ana ekranda gösterir.</string>

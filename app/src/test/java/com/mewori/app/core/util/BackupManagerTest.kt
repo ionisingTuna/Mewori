@@ -263,7 +263,7 @@ class BackupManagerTest {
     }
 
     @Test
-    fun rebindMediaPath_preservesSystemUrisBlankNullAndRejectsTraversal() {
+    fun rebindMediaPath_preservesSystemUrisAndInvalidatesTraversalOrNonMediaPaths() {
         val currentFilesDir = tempFolder.newFolder("files_dir_preserve")
 
         val contentUri = "content://media/external/audio/media/42"
@@ -273,11 +273,26 @@ class BackupManagerTest {
         assertEquals(resourceUri, BackupManager.rebindMediaPath(resourceUri, currentFilesDir))
 
         val traversal = "/data/user/0/com.tempestian.mewori/files/page_images/../../secret"
-        assertEquals(traversal, BackupManager.rebindMediaPath(traversal, currentFilesDir))
-
-        assertEquals(null, BackupManager.rebindMediaPath(null, currentFilesDir))
-        assertEquals("", BackupManager.rebindMediaPath("", currentFilesDir))
-        assertEquals("   ", BackupManager.rebindMediaPath("   ", currentFilesDir))
+        assertNull(BackupManager.rebindMediaPath(traversal, currentFilesDir))
+        assertNull(
+            BackupManager.rebindMediaPath(
+                "/data/user/0/com.tempestian.mewori/databases/mewori.db",
+                currentFilesDir,
+            ),
+        )
+        assertNull(
+            BackupManager.rebindMediaPath(
+                "/data/user/0/com.tempestian.mewori/files/datastore/mewori_preferences.preferences_pb",
+                currentFilesDir,
+            ),
+        )
+        assertNull(BackupManager.rebindMediaPath("file:///etc/passwd", currentFilesDir))
+        assertNull(BackupManager.rebindMediaPath("page_images/..", currentFilesDir))
+        assertNull(BackupManager.rebindMediaPath("page_images/.", currentFilesDir))
+        assertNull(BackupManager.rebindMediaPath("page_images/bad\u0000name.jpg", currentFilesDir))
+        assertNull(BackupManager.rebindMediaPath(null, currentFilesDir))
+        assertNull(BackupManager.rebindMediaPath("", currentFilesDir))
+        assertNull(BackupManager.rebindMediaPath("   ", currentFilesDir))
     }
 
     @Test
@@ -490,6 +505,190 @@ class BackupManagerTest {
                 tempFolder.newFolder("extract_tampered_chunk1"),
                 password = "multi-chunk-password",
             ),
+        )
+    }
+
+    @Test
+    fun exceedsArchiveLimits_enforcesByteAndEntryBoundaries() {
+        val db = createFakeSqliteDb("limits.db")
+        val media = tempFolder.newFile("clip.mp4").apply { writeBytes(ByteArray(500)) }
+        val manifestSize = 200L
+        val exactTotal = manifestSize + db.length() + media.length()
+
+        assertFalse(
+            BackupManager.exceedsArchiveLimits(
+                manifestBytesSize = manifestSize,
+                dbFile = db,
+                prefsFile = null,
+                mediaEntries = listOf("media/note_media/clip.mp4" to media),
+                maxTotalBytes = exactTotal,
+                maxEntries = 3,
+            ),
+        )
+        assertTrue(
+            BackupManager.exceedsArchiveLimits(
+                manifestBytesSize = manifestSize,
+                dbFile = db,
+                prefsFile = null,
+                mediaEntries = listOf("media/note_media/clip.mp4" to media),
+                maxTotalBytes = exactTotal - 1L,
+                maxEntries = 3,
+            ),
+        )
+        assertTrue(
+            BackupManager.exceedsArchiveLimits(
+                manifestBytesSize = manifestSize,
+                dbFile = db,
+                prefsFile = null,
+                mediaEntries = listOf("media/note_media/clip.mp4" to media),
+                maxTotalBytes = exactTotal,
+                maxEntries = 2,
+            ),
+        )
+    }
+
+    @Test
+    fun exportArchiveWriters_enforceSameLimitsAsImport() {
+        val db = createFakeSqliteDb("export_limit.db")
+        val media = tempFolder.newFile("big_clip.mp4").apply { writeBytes(ByteArray(2_048)) }
+        val manifest = MeworiBackupManifest(
+            formatVersion = BackupManager.FORMAT_VERSION_V1,
+            dbSchemaVersion = BackupManager.CURRENT_DB_SCHEMA_VERSION,
+            dbSha256 = BackupManager.sha256Hex(db),
+            mediaCount = 1,
+        )
+
+        var v1ThrewTooLarge = false
+        try {
+            BackupManager.writeMeworiArchive(
+                outputStream = ByteArrayOutputStream(),
+                manifest = manifest,
+                dbFile = db,
+                prefsFile = null,
+                mediaEntries = listOf("media/note_media/big_clip.mp4" to media),
+                maxTotalBytes = 1_024L,
+            )
+        } catch (_: BackupTooLargeException) {
+            v1ThrewTooLarge = true
+        }
+        assertTrue(v1ThrewTooLarge)
+
+        var v2ThrewTooLarge = false
+        val scratchZip = tempFolder.newFile("scratch_limit.zip")
+        try {
+            BackupManager.writeEncryptedMeworiArchive(
+                outputStream = ByteArrayOutputStream(),
+                manifest = manifest.copy(formatVersion = BackupManager.FORMAT_VERSION_V2),
+                dbFile = db,
+                prefsFile = null,
+                mediaEntries = listOf("media/note_media/big_clip.mp4" to media),
+                password = "secret-password",
+                scratchZipFile = scratchZip,
+                iterations = BackupManager.V2_MIN_ITERATIONS,
+                maxTotalBytes = 1_024L,
+            )
+        } catch (_: BackupTooLargeException) {
+            v2ThrewTooLarge = true
+        }
+        assertTrue(v2ThrewTooLarge)
+    }
+
+    @Test
+    fun extractAndVerifyArchiveWithStatus_returnsTooLargeForOversizedV1AndCleansStaging() {
+        val db = createFakeSqliteDb("v1_too_large.db")
+        val media = tempFolder.newFile("video_payload.bin").apply { writeBytes(ByteArray(4_096) { 0x2A }) }
+        val manifest = MeworiBackupManifest(
+            formatVersion = BackupManager.FORMAT_VERSION_V1,
+            dbSchemaVersion = BackupManager.CURRENT_DB_SCHEMA_VERSION,
+            dbSha256 = BackupManager.sha256Hex(db),
+            mediaCount = 1,
+        )
+        val out = ByteArrayOutputStream()
+        BackupManager.writeMeworiArchive(
+            outputStream = out,
+            manifest = manifest,
+            dbFile = db,
+            prefsFile = null,
+            mediaEntries = listOf("media/note_media/video_payload.bin" to media),
+        )
+        val archiveBytes = out.toByteArray()
+
+        val bytesLimitDir = tempFolder.newFolder("extract_v1_too_large_bytes")
+        assertEquals(
+            BackupImportError.TOO_LARGE,
+            BackupManager.extractAndVerifyArchiveWithStatus(
+                inputStream = ByteArrayInputStream(archiveBytes),
+                stagingDir = bytesLimitDir,
+                maxTotalExtractedBytes = 1_024L,
+            ),
+        )
+        assertTrue(bytesLimitDir.listFiles().orEmpty().isEmpty())
+
+        val entriesLimitDir = tempFolder.newFolder("extract_v1_too_large_entries")
+        assertEquals(
+            BackupImportError.TOO_LARGE,
+            BackupManager.extractAndVerifyArchiveWithStatus(
+                inputStream = ByteArrayInputStream(archiveBytes),
+                stagingDir = entriesLimitDir,
+                maxArchiveEntries = 2,
+            ),
+        )
+        assertTrue(entriesLimitDir.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun encryptedBackupV2_streamsWithoutTempZipAndReturnsTooLargeWhenExceeded() {
+        val db = createFakeSqliteDb("v2_stream.db")
+        val payload = ByteArray(12_288).also { java.util.Random(7L).nextBytes(it) }
+        val media = tempFolder.newFile("stream_video.mp4").apply { writeBytes(payload) }
+        val scratchZip = tempFolder.newFile("scratch_stream.zip")
+        val manifest = MeworiBackupManifest(
+            formatVersion = BackupManager.FORMAT_VERSION_V2,
+            dbSchemaVersion = BackupManager.CURRENT_DB_SCHEMA_VERSION,
+            dbSha256 = BackupManager.sha256Hex(db),
+            mediaCount = 1,
+        )
+        val out = ByteArrayOutputStream()
+        BackupManager.writeEncryptedMeworiArchive(
+            outputStream = out,
+            manifest = manifest,
+            dbFile = db,
+            prefsFile = null,
+            mediaEntries = listOf("media/note_media/stream_video.mp4" to media),
+            password = "stream-password",
+            scratchZipFile = scratchZip,
+            iterations = BackupManager.V2_MIN_ITERATIONS,
+            chunkSize = BackupManager.V2_MIN_CHUNK_SIZE,
+        )
+        val encryptedBytes = out.toByteArray()
+
+        val tooLargeDir = tempFolder.newFolder("extract_v2_too_large")
+        assertEquals(
+            BackupImportError.TOO_LARGE,
+            BackupManager.extractAndVerifyArchiveWithStatus(
+                inputStream = ByteArrayInputStream(encryptedBytes),
+                stagingDir = tooLargeDir,
+                password = "stream-password",
+                maxTotalExtractedBytes = 4_096L,
+            ),
+        )
+        assertTrue(tooLargeDir.listFiles().orEmpty().isEmpty())
+
+        val exactStagingDir = tempFolder.newFolder("extract_v2_exact")
+        // Verify exact uncompressed limit succeeds despite ZIP header/central-directory overhead
+        val okStatus = BackupManager.extractAndVerifyArchiveWithStatus(
+            inputStream = ByteArrayInputStream(encryptedBytes),
+            stagingDir = exactStagingDir,
+            password = "stream-password",
+            maxTotalExtractedBytes = db.length() + media.length() + 1_024L,
+        )
+        assertEquals(BackupImportError.NONE, okStatus)
+        assertEquals(
+            payload.toList(),
+            File(exactStagingDir, "media/note_media/stream_video.mp4").readBytes().toList(),
+        )
+        assertTrue(
+            exactStagingDir.listFiles().orEmpty().none { it.name.startsWith("decrypted_payload_") },
         )
     }
 }

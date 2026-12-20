@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mewori.app.core.alarm.AlarmScheduler
 import com.mewori.app.core.util.AppLocaleManager
+import com.mewori.app.core.util.BackupExportError
 import com.mewori.app.core.util.BackupImportError
 import com.mewori.app.core.util.BackupManager
 import com.mewori.app.core.util.LocalPhotoStorage
@@ -40,6 +41,7 @@ enum class BackupUiStatus {
     BUSY,
     EXPORT_SUCCESS,
     IMPORT_SUCCESS,
+    TOO_LARGE,
     FAILED,
 }
 
@@ -301,11 +303,15 @@ class SettingsViewModel @Inject constructor(
             _backupStatus.value = BackupUiStatus.BUSY
             val previousLastBackup = userPreferencesDataStore.preferencesFlow.first().lastBackupAtMillis
             userPreferencesDataStore.setLastBackupAtMillis(System.currentTimeMillis())
-            val ok = BackupManager.exportBackup(appContext, database, destinationUri, password)
-            if (!ok) {
+            val result = BackupManager.exportBackupWithResult(appContext, database, destinationUri, password)
+            if (!result.success) {
                 userPreferencesDataStore.setLastBackupAtMillis(previousLastBackup)
             }
-            _backupStatus.value = if (ok) BackupUiStatus.EXPORT_SUCCESS else BackupUiStatus.FAILED
+            _backupStatus.value = when {
+                result.success -> BackupUiStatus.EXPORT_SUCCESS
+                result.error == BackupExportError.TOO_LARGE -> BackupUiStatus.TOO_LARGE
+                else -> BackupUiStatus.FAILED
+            }
             refreshStorageSummary()
         }
     }
@@ -364,6 +370,10 @@ class SettingsViewModel @Inject constructor(
             _pendingEncryptedImportUri.value = sourceUri
             _importPasswordError.value = true
             _backupStatus.value = BackupUiStatus.IDLE
+        } else if (result.error == BackupImportError.TOO_LARGE) {
+            _pendingEncryptedImportUri.value = null
+            _importPasswordError.value = false
+            _backupStatus.value = BackupUiStatus.TOO_LARGE
         } else {
             _pendingEncryptedImportUri.value = null
             _importPasswordError.value = false

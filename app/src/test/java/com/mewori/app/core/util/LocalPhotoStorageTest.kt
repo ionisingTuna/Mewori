@@ -1,7 +1,12 @@
 package com.mewori.app.core.util
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
 
@@ -34,5 +39,113 @@ class LocalPhotoStorageTest {
             tempCacheBytes = 4_000L,
         )
         assertEquals(1_750L, summary.totalMediaBytes)
+    }
+
+    @Test
+    fun copyStreamWithLimit_allowsExactLimitAndRejectsOversizedStream() {
+        val exactPayload = ByteArray(10_000) { (it % 251).toByte() }
+        val exactOut = ByteArrayOutputStream()
+        assertTrue(
+            LocalPhotoStorage.copyStreamWithLimit(
+                input = ByteArrayInputStream(exactPayload),
+                output = exactOut,
+                maxBytes = exactPayload.size.toLong(),
+            ),
+        )
+        assertArrayEquals(exactPayload, exactOut.toByteArray())
+
+        val oversizedPayload = ByteArray(10_001) { (it % 251).toByte() }
+        val oversizedOut = ByteArrayOutputStream()
+        assertFalse(
+            LocalPhotoStorage.copyStreamWithLimit(
+                input = ByteArrayInputStream(oversizedPayload),
+                output = oversizedOut,
+                maxBytes = 10_000L,
+            ),
+        )
+    }
+
+    @Test
+    fun deleteFileIfOwned_allowsOnlyKnownMediaFoldersAndBlocksExternalTraversalOrSymlink() {
+        val rootDir = Files.createTempDirectory("mewori_delete_guard_test").toFile()
+        try {
+            val filesDir = File(rootDir, "files").apply { mkdirs() }
+            val cacheDir = File(rootDir, "cache").apply { mkdirs() }
+            val dbDir = File(rootDir, "databases").apply { mkdirs() }
+
+            val dbFile = File(dbDir, "mewori.db").apply { writeText("sqlite") }
+            val prefsFile = File(File(filesDir, "datastore").apply { mkdirs() }, "mewori.pb").apply {
+                writeText("prefs")
+            }
+            val siblingEvilFile = File(File(filesDir, "page_images_evil").apply { mkdirs() }, "x.jpg").apply {
+                writeText("sibling")
+            }
+            val pageImgDir = File(filesDir, "page_images").apply { mkdirs() }
+            val pageImg = File(pageImgDir, "bg.jpg").apply { writeText("img") }
+            val noteMedia = File(File(filesDir, "note_media").apply { mkdirs() }, "v.mp4").apply { writeText("vid") }
+            val voiceNote = File(File(filesDir, "voice_notes").apply { mkdirs() }, "a.m4a").apply { writeText("aud") }
+            val alarmSound = File(File(filesDir, "alarm_sounds").apply { mkdirs() }, "b.mp3").apply { writeText("snd") }
+            val cameraCapture = File(File(cacheDir, "camera_captures").apply { mkdirs() }, "cam.jpg").apply {
+                writeText("cam")
+            }
+            val otherCache = File(File(cacheDir, "other").apply { mkdirs() }, "keep.bin").apply { writeText("keep") }
+
+            // Owned media files can be deleted
+            assertTrue(LocalPhotoStorage.deleteFileIfOwned(filesDir, cacheDir, pageImg.absolutePath))
+            assertFalse(pageImg.exists())
+            assertTrue(LocalPhotoStorage.deleteFileIfOwned(filesDir, cacheDir, noteMedia.absolutePath))
+            assertFalse(noteMedia.exists())
+            assertTrue(LocalPhotoStorage.deleteFileIfOwned(filesDir, cacheDir, voiceNote.absolutePath))
+            assertFalse(voiceNote.exists())
+            assertTrue(LocalPhotoStorage.deleteFileIfOwned(filesDir, cacheDir, alarmSound.absolutePath))
+            assertFalse(alarmSound.exists())
+
+            // Camera cache file is blocked unless explicitly allowed
+            assertFalse(
+                LocalPhotoStorage.deleteFileIfOwned(
+                    filesDir,
+                    cacheDir,
+                    cameraCapture.absolutePath,
+                    allowCameraCache = false,
+                ),
+            )
+            assertTrue(cameraCapture.exists())
+            assertTrue(
+                LocalPhotoStorage.deleteFileIfOwned(
+                    filesDir,
+                    cacheDir,
+                    cameraCapture.absolutePath,
+                    allowCameraCache = true,
+                ),
+            )
+            assertFalse(cameraCapture.exists())
+
+            // External files, datastore, sibling prefix, traversal, directory, and symlink must all be blocked
+            assertFalse(LocalPhotoStorage.deleteFileIfOwned(filesDir, cacheDir, dbFile.absolutePath, allowCameraCache = true))
+            assertTrue(dbFile.exists())
+
+            assertFalse(LocalPhotoStorage.deleteFileIfOwned(filesDir, cacheDir, prefsFile.absolutePath, allowCameraCache = true))
+            assertTrue(prefsFile.exists())
+
+            assertFalse(LocalPhotoStorage.deleteFileIfOwned(filesDir, cacheDir, siblingEvilFile.absolutePath, allowCameraCache = true))
+            assertTrue(siblingEvilFile.exists())
+
+            assertFalse(LocalPhotoStorage.deleteFileIfOwned(filesDir, cacheDir, otherCache.absolutePath, allowCameraCache = true))
+            assertTrue(otherCache.exists())
+
+            val traversalPath = File(pageImgDir, "../../databases/mewori.db").path
+            assertFalse(LocalPhotoStorage.deleteFileIfOwned(filesDir, cacheDir, traversalPath, allowCameraCache = true))
+            assertTrue(dbFile.exists())
+
+            assertFalse(LocalPhotoStorage.deleteFileIfOwned(filesDir, cacheDir, pageImgDir.absolutePath, allowCameraCache = true))
+            assertTrue(pageImgDir.exists())
+
+            val symlinkToDb = File(pageImgDir, "link.jpg")
+            Files.createSymbolicLink(symlinkToDb.toPath(), dbFile.toPath())
+            assertFalse(LocalPhotoStorage.deleteFileIfOwned(filesDir, cacheDir, symlinkToDb.absolutePath, allowCameraCache = true))
+            assertTrue(dbFile.exists())
+        } finally {
+            rootDir.deleteRecursively()
+        }
     }
 }

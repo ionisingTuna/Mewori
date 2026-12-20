@@ -402,12 +402,12 @@ fun DailyPageScreen(
                         PendingCameraTarget.NOTE_VIDEO -> Unit
                     }
                 } finally {
-                    LocalPhotoStorage.deleteLocalImage(tempFile?.absolutePath)
+                    LocalPhotoStorage.deleteLocalImage(context, tempFile?.absolutePath)
                 }
             }
         } else {
             tempFile?.let { file ->
-                scope.launch { LocalPhotoStorage.deleteLocalImage(file.absolutePath) }
+                scope.launch { LocalPhotoStorage.deleteLocalImage(context, file.absolutePath) }
             }
         }
     }
@@ -436,12 +436,12 @@ fun DailyPageScreen(
                         )
                     }
                 } finally {
-                    LocalPhotoStorage.deleteLocalImage(tempFile?.absolutePath)
+                    LocalPhotoStorage.deleteLocalImage(context, tempFile?.absolutePath)
                 }
             }
         } else {
             tempFile?.let { file ->
-                scope.launch { LocalPhotoStorage.deleteLocalImage(file.absolutePath) }
+                scope.launch { LocalPhotoStorage.deleteLocalImage(context, file.absolutePath) }
             }
         }
     }
@@ -451,7 +451,7 @@ fun DailyPageScreen(
         pendingCameraEpochDay = uiState.epochDay
         pendingCameraPageIndex = uiState.pageIndexForSlot(uiState.activePageSlot)
         pendingCameraFilePath?.let { stalePath ->
-            scope.launch { LocalPhotoStorage.deleteLocalImage(stalePath) }
+            scope.launch { LocalPhotoStorage.deleteLocalImage(context, stalePath) }
         }
         if (target == PendingCameraTarget.NOTE_VIDEO) {
             val (uri, file) = LocalPhotoStorage.createCameraVideoUri(context)

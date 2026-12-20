@@ -22,6 +22,8 @@ import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.FilterInputStream
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.io.PushbackInputStream
@@ -53,14 +55,28 @@ enum class BackupImportError {
     NONE,
     PASSWORD_REQUIRED,
     WRONG_PASSWORD,
+    TOO_LARGE,
     INVALID_ARCHIVE,
 }
+
+enum class BackupExportError {
+    NONE,
+    TOO_LARGE,
+    FAILED,
+}
+
+data class BackupExportResult(
+    val success: Boolean,
+    val error: BackupExportError = BackupExportError.NONE,
+)
 
 data class BackupImportResult(
     val success: Boolean,
     val requiresRestart: Boolean,
     val error: BackupImportError = BackupImportError.NONE,
 )
+
+internal class BackupTooLargeException(message: String) : IOException(message)
 
 object BackupManager {
 
@@ -145,13 +161,20 @@ object BackupManager {
         database: MeworiDatabase,
         destinationUri: Uri,
         password: String? = null,
-    ): Boolean = withContext(Dispatchers.IO) {
+    ): Boolean = exportBackupWithResult(context, database, destinationUri, password).success
+
+    suspend fun exportBackupWithResult(
+        context: Context,
+        database: MeworiDatabase,
+        destinationUri: Uri,
+        password: String? = null,
+    ): BackupExportResult = withContext(Dispatchers.IO) {
         activeBackupOperations.incrementAndGet()
         val timestamp = System.currentTimeMillis()
         val snapshotFile = File(context.cacheDir, "mewori_export_$timestamp.db")
         val tempZipFile = File(context.cacheDir, "mewori_export_zip_$timestamp.zip")
         try {
-            runCatching {
+            try {
                 val sqlDb = database.openHelper.writableDatabase
                 val dbVersion = sqlDb.version
 
@@ -176,10 +199,10 @@ object BackupManager {
                     }
                 }
                 if (dbFileToArchive == null || !isValidSqliteHeader(dbFileToArchive)) {
-                    return@runCatching false
+                    return@withContext BackupExportResult(success = false, error = BackupExportError.FAILED)
                 }
 
-                val prefsFile = File(context.filesDir, PREFS_ENTRY)
+                val prefsFile = File(context.filesDir, PREFS_ENTRY).takeIf { it.exists() }
                 val mediaFiles = collectMediaFiles(context.filesDir)
                 val dbHash = sha256Hex(dbFileToArchive)
                 val hasPassword = !password.isNullOrEmpty()
@@ -194,8 +217,13 @@ object BackupManager {
                     mediaCount = mediaFiles.size,
                 )
 
+                val manifestBytesSize = json.encodeToString(manifest).toByteArray(Charsets.UTF_8).size.toLong()
+                if (exceedsArchiveLimits(manifestBytesSize, dbFileToArchive, prefsFile, mediaFiles)) {
+                    return@withContext BackupExportResult(success = false, error = BackupExportError.TOO_LARGE)
+                }
+
                 val outStream = openTruncatedOutputStream(context, destinationUri)
-                    ?: return@runCatching false
+                    ?: return@withContext BackupExportResult(success = false, error = BackupExportError.FAILED)
 
                 outStream.use { stream ->
                     if (!password.isNullOrEmpty()) {
@@ -203,7 +231,7 @@ object BackupManager {
                             outputStream = stream,
                             manifest = manifest,
                             dbFile = dbFileToArchive,
-                            prefsFile = prefsFile.takeIf { it.exists() },
+                            prefsFile = prefsFile,
                             mediaEntries = mediaFiles,
                             password = password,
                             scratchZipFile = tempZipFile,
@@ -213,13 +241,17 @@ object BackupManager {
                             outputStream = stream,
                             manifest = manifest,
                             dbFile = dbFileToArchive,
-                            prefsFile = prefsFile.takeIf { it.exists() },
+                            prefsFile = prefsFile,
                             mediaEntries = mediaFiles,
                         )
                     }
                 }
-                true
-            }.getOrDefault(false)
+                BackupExportResult(success = true, error = BackupExportError.NONE)
+            } catch (_: BackupTooLargeException) {
+                BackupExportResult(success = false, error = BackupExportError.TOO_LARGE)
+            } catch (_: Throwable) {
+                BackupExportResult(success = false, error = BackupExportError.FAILED)
+            }
         } finally {
             snapshotFile.delete()
             tempZipFile.delete()
@@ -426,16 +458,52 @@ object BackupManager {
         }
     }
 
+    internal fun exceedsArchiveLimits(
+        manifestBytesSize: Long,
+        dbFile: File?,
+        prefsFile: File?,
+        mediaEntries: List<Pair<String, File>>,
+        maxTotalBytes: Long = MAX_TOTAL_EXTRACTED_BYTES,
+        maxEntries: Int = MAX_ARCHIVE_ENTRIES,
+    ): Boolean {
+        var entryCount = 1
+        if (entryCount > maxEntries || manifestBytesSize > maxTotalBytes) return true
+        var totalBytes = manifestBytesSize
+
+        fun addSize(file: File?): Boolean {
+            if (file == null || !file.isFile) return false
+            entryCount += 1
+            if (entryCount > maxEntries) return true
+            val size = file.length().coerceAtLeast(0L)
+            if (size > maxTotalBytes - totalBytes) return true
+            totalBytes += size
+            return false
+        }
+
+        if (addSize(dbFile)) return true
+        if (addSize(prefsFile)) return true
+        for ((_, file) in mediaEntries) {
+            if (addSize(file)) return true
+        }
+        return false
+    }
+
     internal fun writeMeworiArchive(
         outputStream: OutputStream,
         manifest: MeworiBackupManifest,
         dbFile: File?,
         prefsFile: File?,
         mediaEntries: List<Pair<String, File>>,
+        maxTotalBytes: Long = MAX_TOTAL_EXTRACTED_BYTES,
+        maxEntries: Int = MAX_ARCHIVE_ENTRIES,
     ) {
+        val manifestBytes = json.encodeToString(manifest).toByteArray(Charsets.UTF_8)
+        if (exceedsArchiveLimits(manifestBytes.size.toLong(), dbFile, prefsFile, mediaEntries, maxTotalBytes, maxEntries)) {
+            throw BackupTooLargeException("Backup exceeds maximum archive size or entry count")
+        }
         BufferedOutputStream(outputStream).use { buffered ->
             buffered.write(MAGIC_HEADER)
-            writeZipPayload(buffered, manifest, dbFile, prefsFile, mediaEntries)
+            writeZipPayload(buffered, manifestBytes, dbFile, prefsFile, mediaEntries, maxTotalBytes, maxEntries)
         }
     }
 
@@ -449,12 +517,18 @@ object BackupManager {
         scratchZipFile: File,
         iterations: Int = V2_DEFAULT_PBKDF2_ITERATIONS,
         chunkSize: Int = V2_DEFAULT_CHUNK_SIZE,
+        maxTotalBytes: Long = MAX_TOTAL_EXTRACTED_BYTES,
+        maxEntries: Int = MAX_ARCHIVE_ENTRIES,
     ) {
         require(password.isNotEmpty()) { "Backup encryption password cannot be empty" }
         require(chunkSize in V2_MIN_CHUNK_SIZE..V2_MAX_CHUNK_SIZE) { "Invalid v2 chunk size" }
+        val manifestBytes = json.encodeToString(manifest).toByteArray(Charsets.UTF_8)
+        if (exceedsArchiveLimits(manifestBytes.size.toLong(), dbFile, prefsFile, mediaEntries, maxTotalBytes, maxEntries)) {
+            throw BackupTooLargeException("Backup exceeds maximum archive size or entry count")
+        }
         FileOutputStream(scratchZipFile).use { fos ->
             BufferedOutputStream(fos).use { bufferedZip ->
-                writeZipPayload(bufferedZip, manifest, dbFile, prefsFile, mediaEntries)
+                writeZipPayload(bufferedZip, manifestBytes, dbFile, prefsFile, mediaEntries, maxTotalBytes, maxEntries)
             }
         }
         var remaining = scratchZipFile.length()
@@ -503,26 +577,41 @@ object BackupManager {
 
     private fun writeZipPayload(
         outputStream: OutputStream,
-        manifest: MeworiBackupManifest,
+        manifestBytes: ByteArray,
         dbFile: File?,
         prefsFile: File?,
         mediaEntries: List<Pair<String, File>>,
+        maxTotalBytes: Long,
+        maxEntries: Int,
     ) {
         ZipOutputStream(outputStream).use { zip ->
-            val manifestBytes = json.encodeToString(manifest).toByteArray(Charsets.UTF_8)
+            var entryCount = 1
+            var totalBytes = manifestBytes.size.toLong()
+            if (entryCount > maxEntries || totalBytes > maxTotalBytes) {
+                throw BackupTooLargeException("Backup exceeds maximum archive size or entry count")
+            }
             zip.putNextEntry(ZipEntry(MANIFEST_ENTRY))
             zip.write(manifestBytes)
             zip.closeEntry()
 
-            if (dbFile != null && dbFile.exists()) {
-                addFileToZip(zip, dbFile, DB_ENTRY)
+            fun writeFile(file: File, entryName: String) {
+                entryCount += 1
+                if (entryCount > maxEntries) {
+                    throw BackupTooLargeException("Backup exceeds maximum entry count")
+                }
+                val written = addFileToZip(zip, file, entryName, maxTotalBytes - totalBytes)
+                totalBytes += written
             }
-            if (prefsFile != null && prefsFile.exists()) {
-                addFileToZip(zip, prefsFile, PREFS_ENTRY)
+
+            if (dbFile != null && dbFile.isFile) {
+                writeFile(dbFile, DB_ENTRY)
+            }
+            if (prefsFile != null && prefsFile.isFile) {
+                writeFile(prefsFile, PREFS_ENTRY)
             }
             mediaEntries.forEach { (entryName, file) ->
                 if (file.isFile) {
-                    addFileToZip(zip, file, entryName)
+                    writeFile(file, entryName)
                 }
             }
             zip.finish()
@@ -541,127 +630,249 @@ object BackupManager {
         inputStream: InputStream,
         stagingDir: File,
         password: String? = null,
+        maxTotalExtractedBytes: Long = MAX_TOTAL_EXTRACTED_BYTES,
+        maxArchiveEntries: Int = MAX_ARCHIVE_ENTRIES,
     ): BackupImportError {
-        PushbackInputStream(BufferedInputStream(inputStream), MAGIC_HEADER.size).use { pushback ->
-            val header = ByteArray(MAGIC_HEADER.size)
-            val readCount = readFully(pushback, header)
-            if (readCount < 4) return BackupImportError.INVALID_ARCHIVE
+        var result = BackupImportError.INVALID_ARCHIVE
+        try {
+            PushbackInputStream(BufferedInputStream(inputStream), MAGIC_HEADER.size).use { pushback ->
+                val header = ByteArray(MAGIC_HEADER.size)
+                val readCount = readFully(pushback, header)
+                if (readCount < 4) return BackupImportError.INVALID_ARCHIVE
 
-            val isMeworiV2 = readCount == MAGIC_HEADER_V2.size && header.contentEquals(MAGIC_HEADER_V2)
-            if (isMeworiV2) {
-                if (password.isNullOrEmpty()) {
-                    return BackupImportError.PASSWORD_REQUIRED
-                }
-                val salt = ByteArray(V2_SALT_BYTES)
-                if (readFully(pushback, salt) != V2_SALT_BYTES) return BackupImportError.INVALID_ARCHIVE
-                val baseIv = ByteArray(V2_IV_BYTES)
-                if (readFully(pushback, baseIv) != V2_IV_BYTES) return BackupImportError.INVALID_ARCHIVE
-                val iterBytes = ByteArray(4)
-                if (readFully(pushback, iterBytes) != 4) return BackupImportError.INVALID_ARCHIVE
-                val iterations = decodeBigEndianInt(iterBytes)
-                if (iterations !in V2_MIN_ITERATIONS..V2_MAX_ITERATIONS) {
-                    return BackupImportError.INVALID_ARCHIVE
-                }
-                val chunkSizeBytes = ByteArray(4)
-                if (readFully(pushback, chunkSizeBytes) != 4) return BackupImportError.INVALID_ARCHIVE
-                val chunkSize = decodeBigEndianInt(chunkSizeBytes)
-                if (chunkSize !in V2_MIN_CHUNK_SIZE..V2_MAX_CHUNK_SIZE) {
-                    return BackupImportError.INVALID_ARCHIVE
-                }
-                val v2Header = buildV2Header(salt, baseIv, iterations, chunkSize)
-                val decryptedZip = File(stagingDir, "decrypted_payload_${System.currentTimeMillis()}.zip")
-                val keyBytes = deriveAesKeyBytes(password.toCharArray(), salt, iterations)
-                try {
-                    val decryptError = FileOutputStream(decryptedZip).use { fos ->
-                        var chunkIndex = 0L
-                        var totalDecrypted = 0L
-                        val frameHeader = ByteArray(5)
-                        val keySpec = SecretKeySpec(keyBytes, "AES")
-                        while (true) {
-                            if (readFully(pushback, frameHeader) != frameHeader.size) {
-                                return@use BackupImportError.INVALID_ARCHIVE
+                val isMeworiV2 = readCount == MAGIC_HEADER_V2.size && header.contentEquals(MAGIC_HEADER_V2)
+                if (isMeworiV2) {
+                    if (password.isNullOrEmpty()) {
+                        result = BackupImportError.PASSWORD_REQUIRED
+                        return result
+                    }
+                    val salt = ByteArray(V2_SALT_BYTES)
+                    if (readFully(pushback, salt) != V2_SALT_BYTES) return BackupImportError.INVALID_ARCHIVE
+                    val baseIv = ByteArray(V2_IV_BYTES)
+                    if (readFully(pushback, baseIv) != V2_IV_BYTES) return BackupImportError.INVALID_ARCHIVE
+                    val iterBytes = ByteArray(4)
+                    if (readFully(pushback, iterBytes) != 4) return BackupImportError.INVALID_ARCHIVE
+                    val iterations = decodeBigEndianInt(iterBytes)
+                    if (iterations !in V2_MIN_ITERATIONS..V2_MAX_ITERATIONS) {
+                        return BackupImportError.INVALID_ARCHIVE
+                    }
+                    val chunkSizeBytes = ByteArray(4)
+                    if (readFully(pushback, chunkSizeBytes) != 4) return BackupImportError.INVALID_ARCHIVE
+                    val chunkSize = decodeBigEndianInt(chunkSizeBytes)
+                    if (chunkSize !in V2_MIN_CHUNK_SIZE..V2_MAX_CHUNK_SIZE) {
+                        return BackupImportError.INVALID_ARCHIVE
+                    }
+                    val v2Header = buildV2Header(salt, baseIv, iterations, chunkSize)
+                    val keyBytes = deriveAesKeyBytes(password.toCharArray(), salt, iterations)
+                    try {
+                        val decryptStream = V2DecryptingInputStream(
+                            source = pushback,
+                            keySpec = SecretKeySpec(keyBytes, "AES"),
+                            v2Header = v2Header,
+                            baseIv = baseIv,
+                            chunkSize = chunkSize,
+                            maxDecryptedBytes = computeMaxDecryptedPayloadBytes(maxTotalExtractedBytes),
+                        )
+                        result = decryptStream.use { stream ->
+                            val nonClosing = object : FilterInputStream(stream) {
+                                override fun close() = Unit
                             }
-                            val plainLen = decodeBigEndianInt(frameHeader)
-                            val flags = frameHeader[4]
-                            if (plainLen !in 1..chunkSize ||
-                                (flags != V2_CHUNK_FLAG_MORE && flags != V2_CHUNK_FLAG_FINAL)
-                            ) {
-                                return@use BackupImportError.INVALID_ARCHIVE
+                            val extractStatus = try {
+                                extractZipStreamAndVerify(
+                                    zipStreamSource = nonClosing,
+                                    stagingDir = stagingDir,
+                                    maxTotalExtractedBytes = maxTotalExtractedBytes,
+                                    maxArchiveEntries = maxArchiveEntries,
+                                )
+                            } catch (e: V2DecryptException) {
+                                return@use e.error
+                            } catch (e: SecurityException) {
+                                throw e
+                            } catch (_: Throwable) {
+                                return@use stream.error ?: BackupImportError.INVALID_ARCHIVE
                             }
-                            if (totalDecrypted + plainLen > MAX_TOTAL_EXTRACTED_BYTES) {
-                                return@use BackupImportError.INVALID_ARCHIVE
+                            if (extractStatus != BackupImportError.NONE) {
+                                return@use stream.error ?: extractStatus
                             }
-                            val cipherBuf = ByteArray(plainLen + V2_GCM_TAG_BYTES)
-                            if (readFully(pushback, cipherBuf) != cipherBuf.size) {
-                                return@use BackupImportError.INVALID_ARCHIVE
+                            try {
+                                stream.verifyRemainingAndEof()
+                                BackupImportError.NONE
+                            } catch (e: V2DecryptException) {
+                                e.error
                             }
-                            val plainChunk = try {
-                                val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
-                                    init(
-                                        Cipher.DECRYPT_MODE,
-                                        keySpec,
-                                        GCMParameterSpec(V2_GCM_TAG_BITS, deriveChunkIv(baseIv, chunkIndex)),
-                                    )
-                                    updateAAD(buildChunkAad(v2Header, chunkIndex, flags))
-                                }
-                                cipher.doFinal(cipherBuf)
-                            } catch (_: AEADBadTagException) {
-                                return@use if (chunkIndex == 0L) {
-                                    BackupImportError.WRONG_PASSWORD
-                                } else {
-                                    BackupImportError.INVALID_ARCHIVE
-                                }
-                            } catch (_: BadPaddingException) {
-                                return@use if (chunkIndex == 0L) {
-                                    BackupImportError.WRONG_PASSWORD
-                                } else {
-                                    BackupImportError.INVALID_ARCHIVE
-                                }
-                            }
-                            if (plainChunk.size != plainLen) {
-                                return@use BackupImportError.INVALID_ARCHIVE
-                            }
-                            fos.write(plainChunk)
-                            totalDecrypted += plainChunk.size
-                            if (flags == V2_CHUNK_FLAG_FINAL) {
-                                break
-                            }
-                            chunkIndex++
                         }
-                        if (pushback.read() != -1) {
-                            BackupImportError.INVALID_ARCHIVE
-                        } else {
-                            BackupImportError.NONE
-                        }
+                        return result
+                    } finally {
+                        keyBytes.fill(0)
                     }
-                    if (decryptError != BackupImportError.NONE) {
-                        return decryptError
-                    }
-                    val ok = FileInputStream(decryptedZip).use { zipFis ->
-                        extractZipStreamAndVerify(zipFis, stagingDir)
-                    }
-                    return if (ok) BackupImportError.NONE else BackupImportError.INVALID_ARCHIVE
-                } finally {
-                    keyBytes.fill(0)
-                    decryptedZip.delete()
                 }
-            }
 
-            val isMeworiV1 = readCount == MAGIC_HEADER.size && header.contentEquals(MAGIC_HEADER)
-            val isLegacyZip = header[0] == 'P'.code.toByte() && header[1] == 'K'.code.toByte()
-            if (!isMeworiV1) {
-                if (!isLegacyZip) return BackupImportError.INVALID_ARCHIVE
-                pushback.unread(header, 0, readCount)
+                val isMeworiV1 = readCount == MAGIC_HEADER.size && header.contentEquals(MAGIC_HEADER)
+                val isLegacyZip = header[0] == 'P'.code.toByte() && header[1] == 'K'.code.toByte()
+                if (!isMeworiV1) {
+                    if (!isLegacyZip) return BackupImportError.INVALID_ARCHIVE
+                    pushback.unread(header, 0, readCount)
+                }
+                result = extractZipStreamAndVerify(
+                    zipStreamSource = pushback,
+                    stagingDir = stagingDir,
+                    maxTotalExtractedBytes = maxTotalExtractedBytes,
+                    maxArchiveEntries = maxArchiveEntries,
+                )
+                return result
             }
-            val ok = extractZipStreamAndVerify(pushback, stagingDir)
-            return if (ok) BackupImportError.NONE else BackupImportError.INVALID_ARCHIVE
+        } finally {
+            if (result != BackupImportError.NONE) {
+                clearDirectoryContents(stagingDir)
+            }
+        }
+    }
+
+    private fun computeMaxDecryptedPayloadBytes(maxTotalExtractedBytes: Long): Long {
+        val overhead = minOf(16L * 1024L * 1024L, maxOf(64L * 1024L, maxTotalExtractedBytes / 16L))
+        return if (maxTotalExtractedBytes > Long.MAX_VALUE - overhead) {
+            Long.MAX_VALUE
+        } else {
+            maxTotalExtractedBytes + overhead
+        }
+    }
+
+    private fun clearDirectoryContents(dir: File) {
+        dir.listFiles()?.forEach { it.deleteRecursively() }
+    }
+
+    private class V2DecryptException(val error: BackupImportError) : IOException(error.name)
+
+    private class V2DecryptingInputStream(
+        private val source: InputStream,
+        private val keySpec: SecretKeySpec,
+        private val v2Header: ByteArray,
+        private val baseIv: ByteArray,
+        private val chunkSize: Int,
+        private val maxDecryptedBytes: Long,
+    ) : InputStream() {
+        private val frameHeader = ByteArray(5)
+        private var chunkIndex = 0L
+        private var totalDecrypted = 0L
+        private var currentChunk: ByteArray? = null
+        private var currentOffset = 0
+        private var reachedFinalChunk = false
+        var error: BackupImportError? = null
+            private set
+
+        private fun fail(err: BackupImportError): Nothing {
+            error = err
+            throw V2DecryptException(err)
+        }
+
+        private fun ensureChunkLoaded(): Boolean {
+            val existing = currentChunk
+            if (existing != null && currentOffset < existing.size) {
+                return true
+            }
+            if (existing != null) {
+                existing.fill(0)
+                currentChunk = null
+                currentOffset = 0
+            }
+            if (reachedFinalChunk) {
+                return false
+            }
+            if (readFully(source, frameHeader) != frameHeader.size) {
+                fail(BackupImportError.INVALID_ARCHIVE)
+            }
+            val plainLen = decodeBigEndianInt(frameHeader)
+            val flags = frameHeader[4]
+            if (plainLen !in 1..chunkSize ||
+                (flags != V2_CHUNK_FLAG_MORE && flags != V2_CHUNK_FLAG_FINAL)
+            ) {
+                fail(BackupImportError.INVALID_ARCHIVE)
+            }
+            if (plainLen.toLong() > maxDecryptedBytes - totalDecrypted) {
+                fail(BackupImportError.TOO_LARGE)
+            }
+            val cipherBuf = ByteArray(plainLen + V2_GCM_TAG_BYTES)
+            if (readFully(source, cipherBuf) != cipherBuf.size) {
+                fail(BackupImportError.INVALID_ARCHIVE)
+            }
+            val plainChunk = try {
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
+                    init(
+                        Cipher.DECRYPT_MODE,
+                        keySpec,
+                        GCMParameterSpec(V2_GCM_TAG_BITS, deriveChunkIv(baseIv, chunkIndex)),
+                    )
+                    updateAAD(buildChunkAad(v2Header, chunkIndex, flags))
+                }
+                cipher.doFinal(cipherBuf)
+            } catch (_: AEADBadTagException) {
+                fail(if (chunkIndex == 0L) BackupImportError.WRONG_PASSWORD else BackupImportError.INVALID_ARCHIVE)
+            } catch (_: BadPaddingException) {
+                fail(if (chunkIndex == 0L) BackupImportError.WRONG_PASSWORD else BackupImportError.INVALID_ARCHIVE)
+            }
+            if (plainChunk.size != plainLen) {
+                plainChunk.fill(0)
+                fail(BackupImportError.INVALID_ARCHIVE)
+            }
+            totalDecrypted += plainChunk.size
+            if (flags == V2_CHUNK_FLAG_FINAL) {
+                if (source.read() != -1) {
+                    plainChunk.fill(0)
+                    fail(BackupImportError.INVALID_ARCHIVE)
+                }
+                reachedFinalChunk = true
+            }
+            chunkIndex++
+            currentChunk = plainChunk
+            currentOffset = 0
+            return true
+        }
+
+        override fun read(): Int {
+            val single = ByteArray(1)
+            val count = read(single, 0, 1)
+            return if (count == -1) -1 else (single[0].toInt() and 0xFF)
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (len == 0) return 0
+            if (!ensureChunkLoaded()) return -1
+            val chunk = currentChunk ?: return -1
+            val available = chunk.size - currentOffset
+            val toCopy = minOf(len, available)
+            System.arraycopy(chunk, currentOffset, b, off, toCopy)
+            currentOffset += toCopy
+            if (currentOffset >= chunk.size) {
+                chunk.fill(0)
+                currentChunk = null
+                currentOffset = 0
+            }
+            return toCopy
+        }
+
+        fun verifyRemainingAndEof() {
+            val sink = ByteArray(8192)
+            while (read(sink, 0, sink.size) != -1) {
+                // Drain remaining chunks (e.g. ZIP central directory) to authenticate every chunk and EOF
+            }
+            if (!reachedFinalChunk) {
+                fail(BackupImportError.INVALID_ARCHIVE)
+            }
+        }
+
+        override fun close() {
+            currentChunk?.fill(0)
+            currentChunk = null
+            currentOffset = 0
         }
     }
 
     private fun extractZipStreamAndVerify(
         zipStreamSource: InputStream,
         stagingDir: File,
-    ): Boolean {
+        maxTotalExtractedBytes: Long = MAX_TOTAL_EXTRACTED_BYTES,
+        maxArchiveEntries: Int = MAX_ARCHIVE_ENTRIES,
+    ): BackupImportError {
         val canonicalStaging = stagingDir.canonicalPath
         ZipInputStream(zipStreamSource).use { zip ->
             val buffer = ByteArray(8192)
@@ -670,8 +881,8 @@ object BackupManager {
             var entry = zip.nextEntry
             while (entry != null) {
                 entryCount += 1
-                if (entryCount > MAX_ARCHIVE_ENTRIES) {
-                    throw SecurityException("Archive exceeds maximum entry count")
+                if (entryCount > maxArchiveEntries) {
+                    return BackupImportError.TOO_LARGE
                 }
                 if (!entry.isDirectory) {
                     val outFile = File(stagingDir, entry.name)
@@ -683,10 +894,10 @@ object BackupManager {
                         while (true) {
                             val read = zip.read(buffer)
                             if (read <= 0) break
-                            totalExtractedBytes += read
-                            if (totalExtractedBytes > MAX_TOTAL_EXTRACTED_BYTES) {
-                                throw SecurityException("Archive exceeds maximum extracted size")
+                            if (read.toLong() > maxTotalExtractedBytes - totalExtractedBytes) {
+                                return BackupImportError.TOO_LARGE
                             }
+                            totalExtractedBytes += read
                             fos.write(buffer, 0, read)
                         }
                     }
@@ -697,36 +908,36 @@ object BackupManager {
         }
 
         val restoredDb = File(stagingDir, DB_ENTRY)
-        val headerUserVersion = readSqliteUserVersion(restoredDb) ?: return false
+        val headerUserVersion = readSqliteUserVersion(restoredDb) ?: return BackupImportError.INVALID_ARCHIVE
         if (headerUserVersion !in 1..CURRENT_DB_SCHEMA_VERSION) {
-            return false
+            return BackupImportError.INVALID_ARCHIVE
         }
 
         val manifestFile = File(stagingDir, MANIFEST_ENTRY)
         if (manifestFile.exists()) {
             if (manifestFile.length() > MAX_MANIFEST_BYTES) {
-                return false
+                return BackupImportError.INVALID_ARCHIVE
             }
             val manifest = runCatching {
                 json.decodeFromString<MeworiBackupManifest>(manifestFile.readText(Charsets.UTF_8))
-            }.getOrNull() ?: return false
+            }.getOrNull() ?: return BackupImportError.INVALID_ARCHIVE
             if (manifest.formatVersion !in 1..CURRENT_FORMAT_VERSION) {
-                return false
+                return BackupImportError.INVALID_ARCHIVE
             }
             if (manifest.dbSchemaVersion <= 0 || manifest.dbSchemaVersion > CURRENT_DB_SCHEMA_VERSION) {
-                return false
+                return BackupImportError.INVALID_ARCHIVE
             }
             if (manifest.dbSchemaVersion != headerUserVersion) {
-                return false
+                return BackupImportError.INVALID_ARCHIVE
             }
             if (manifest.dbSha256.isNotBlank()) {
                 val actualHash = sha256Hex(restoredDb)
                 if (!actualHash.equals(manifest.dbSha256, ignoreCase = true)) {
-                    return false
+                    return BackupImportError.INVALID_ARCHIVE
                 }
             }
         }
-        return true
+        return BackupImportError.NONE
     }
 
     private fun deriveAesKeyBytes(
@@ -933,12 +1144,13 @@ object BackupManager {
     }
 
     internal fun rebindMediaPath(rawPath: String?, currentFilesDir: File): String? {
-        if (rawPath.isNullOrBlank()) return rawPath
+        if (rawPath.isNullOrBlank()) return null
         val trimmed = rawPath.trim()
+        if (trimmed.contains('\u0000')) return null
         if (trimmed.startsWith("content://", ignoreCase = true) ||
             trimmed.startsWith("android.resource://", ignoreCase = true)
         ) {
-            return rawPath
+            return trimmed
         }
         val stripped = if (trimmed.startsWith("file://", ignoreCase = true)) {
             trimmed.substring(7)
@@ -954,11 +1166,20 @@ object BackupManager {
                 else -> continue
             }
             if (fileName.isBlank() || fileName == "." || fileName == ".." || fileName.contains('/')) {
-                return rawPath
+                return null
             }
-            return File(File(currentFilesDir, folder), fileName).absolutePath
+            val folderDir = File(currentFilesDir, folder)
+            val targetFile = File(folderDir, fileName)
+            val isContained = runCatching {
+                val canonicalFolder = folderDir.canonicalPath + File.separator
+                targetFile.canonicalPath.startsWith(canonicalFolder)
+            }.getOrDefault(false)
+            if (!isContained) {
+                return null
+            }
+            return targetFile.absolutePath
         }
-        return rawPath
+        return null
     }
 
     internal fun rebindRestoredMediaPaths(dbFile: File, currentFilesDir: File): Boolean {
@@ -971,11 +1192,11 @@ object BackupManager {
             try {
                 db.beginTransaction()
                 try {
-                    rebindColumn(db, "daily_pages", "epoch_day", "background_image_uri", currentFilesDir)
-                    rebindColumn(db, "media_attachments", "id", "file_path", currentFilesDir)
-                    rebindColumn(db, "media_attachments", "id", "thumbnail_path", currentFilesDir)
-                    rebindColumn(db, "voice_notes", "id", "file_path", currentFilesDir)
-                    rebindColumn(db, "tasks", "id", "sound_uri", currentFilesDir)
+                    rebindColumn(db, "daily_pages", "epoch_day", "background_image_uri", currentFilesDir, deleteRowOnInvalid = false)
+                    rebindColumn(db, "media_attachments", "id", "file_path", currentFilesDir, deleteRowOnInvalid = true)
+                    rebindColumn(db, "media_attachments", "id", "thumbnail_path", currentFilesDir, deleteRowOnInvalid = false)
+                    rebindColumn(db, "voice_notes", "id", "file_path", currentFilesDir, deleteRowOnInvalid = true)
+                    rebindColumn(db, "tasks", "id", "sound_uri", currentFilesDir, deleteRowOnInvalid = false)
                     db.setTransactionSuccessful()
                 } finally {
                     db.endTransaction()
@@ -1015,11 +1236,13 @@ object BackupManager {
         idColumn: String,
         pathColumn: String,
         currentFilesDir: File,
+        deleteRowOnInvalid: Boolean,
     ) {
         if (!hasTableColumn(db, table, idColumn) || !hasTableColumn(db, table, pathColumn)) {
             return
         }
         val pendingUpdates = mutableListOf<Pair<Long, String>>()
+        val invalidRowIds = mutableListOf<Long>()
         db.rawQuery(
             "SELECT $idColumn, $pathColumn FROM $table WHERE $pathColumn IS NOT NULL AND $pathColumn != ''",
             null,
@@ -1028,7 +1251,9 @@ object BackupManager {
                 val rowId = cursor.getLong(0)
                 val raw = cursor.getString(1)
                 val rebound = rebindMediaPath(raw, currentFilesDir)
-                if (rebound != null && rebound != raw) {
+                if (rebound == null) {
+                    invalidRowIds += rowId
+                } else if (rebound != raw) {
                     pendingUpdates += rowId to rebound
                 }
             }
@@ -1038,6 +1263,19 @@ object BackupManager {
                 "UPDATE $table SET $pathColumn = ? WHERE $idColumn = ?",
                 arrayOf<Any>(rebound, rowId),
             )
+        }
+        invalidRowIds.forEach { rowId ->
+            if (deleteRowOnInvalid) {
+                db.execSQL(
+                    "DELETE FROM $table WHERE $idColumn = ?",
+                    arrayOf<Any>(rowId),
+                )
+            } else {
+                db.execSQL(
+                    "UPDATE $table SET $pathColumn = NULL WHERE $idColumn = ?",
+                    arrayOf<Any>(rowId),
+                )
+            }
         }
     }
 
@@ -1049,11 +1287,27 @@ object BackupManager {
         }
     }
 
-    private fun addFileToZip(zip: ZipOutputStream, file: File, entryName: String) {
+    private fun addFileToZip(
+        zip: ZipOutputStream,
+        file: File,
+        entryName: String,
+        maxBytesRemaining: Long,
+    ): Long {
         zip.putNextEntry(ZipEntry(entryName))
+        var copied = 0L
         FileInputStream(file).use { input ->
-            input.copyTo(zip)
+            val buffer = ByteArray(8192)
+            while (true) {
+                val read = input.read(buffer)
+                if (read <= 0) break
+                if (read.toLong() > maxBytesRemaining - copied) {
+                    throw BackupTooLargeException("Backup exceeds maximum archive size")
+                }
+                zip.write(buffer, 0, read)
+                copied += read
+            }
         }
         zip.closeEntry()
+        return copied
     }
 }

@@ -211,7 +211,7 @@ class TaskRepositoryImpl @Inject constructor(
         if (!LocalPhotoStorage.isOwnedAlarmSoundPath(appContext, soundUri)) return
         val sound = soundUri ?: return
         if (taskDao.countTasksUsingSound(sound, excludeTaskId) == 0) {
-            LocalPhotoStorage.deleteLocalFiles(sound)
+            LocalPhotoStorage.deleteLocalFiles(appContext, sound)
         }
     }
 

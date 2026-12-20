@@ -263,12 +263,12 @@ fun DiaryEntryScreen(
                         )
                     }
                 } finally {
-                    LocalPhotoStorage.deleteLocalImage(tempFile?.absolutePath)
+                    LocalPhotoStorage.deleteLocalImage(context, tempFile?.absolutePath)
                 }
             }
         } else {
             tempFile?.let { file ->
-                scope.launch { LocalPhotoStorage.deleteLocalImage(file.absolutePath) }
+                scope.launch { LocalPhotoStorage.deleteLocalImage(context, file.absolutePath) }
             }
         }
     }
@@ -295,12 +295,12 @@ fun DiaryEntryScreen(
                         )
                     }
                 } finally {
-                    LocalPhotoStorage.deleteLocalImage(tempFile?.absolutePath)
+                    LocalPhotoStorage.deleteLocalImage(context, tempFile?.absolutePath)
                 }
             }
         } else {
             tempFile?.let { file ->
-                scope.launch { LocalPhotoStorage.deleteLocalImage(file.absolutePath) }
+                scope.launch { LocalPhotoStorage.deleteLocalImage(context, file.absolutePath) }
             }
         }
     }
@@ -309,7 +309,7 @@ fun DiaryEntryScreen(
         pendingCameraModeName = mode.name
         pendingCameraEpochDay = uiState.epochDay
         pendingCameraFilePath?.let { stalePath ->
-            scope.launch { LocalPhotoStorage.deleteLocalImage(stalePath) }
+            scope.launch { LocalPhotoStorage.deleteLocalImage(context, stalePath) }
         }
         if (mode == DiaryCameraMode.VIDEO) {
             val (uri, file) = LocalPhotoStorage.createCameraVideoUri(context)
