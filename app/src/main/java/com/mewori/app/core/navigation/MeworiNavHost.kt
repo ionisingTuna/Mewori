@@ -73,29 +73,31 @@ fun MeworiNavHost(
     LaunchedEffect(pendingWidgetDestination, pendingWidgetNonce) {
         val dest = pendingWidgetDestination ?: return@LaunchedEffect
         val todayEpoch = LocalDate.now().toEpochDay()
+        val startDestId = navController.graph.findStartDestination().id
         when (dest) {
             MeworiWidgetRouter.DEST_TODAY -> {
-                val popExistingDaily = navController.currentBackStackEntry?.destination?.hasRoute<DailyPageRoute>() == true
                 navController.navigate(DailyPageRoute(epochDay = todayEpoch)) {
-                    if (popExistingDaily) {
-                        popUpTo<DailyPageRoute> { inclusive = true }
-                    }
+                    popUpTo(startDestId) { saveState = false }
+                    launchSingleTop = true
                 }
             }
             MeworiWidgetRouter.DEST_UPCOMING,
             MeworiWidgetRouter.DEST_CYCLE,
-            -> navigateTopTab(UpcomingRoute)
+            -> {
+                navController.navigate(UpcomingRoute) {
+                    popUpTo(startDestId) { saveState = false }
+                    launchSingleTop = true
+                }
+            }
             MeworiWidgetRouter.DEST_SETTINGS -> {
                 navController.navigate(SettingsRoute) {
                     launchSingleTop = true
                 }
             }
             MeworiWidgetRouter.DEST_DIARY_TODAY -> {
-                val popExistingDiary = navController.currentBackStackEntry?.destination?.hasRoute<DiaryEntryRoute>() == true
                 navController.navigate(DiaryEntryRoute(epochDay = todayEpoch)) {
-                    if (popExistingDiary) {
-                        popUpTo<DiaryEntryRoute> { inclusive = true }
-                    }
+                    popUpTo(startDestId) { saveState = false }
+                    launchSingleTop = true
                 }
             }
         }

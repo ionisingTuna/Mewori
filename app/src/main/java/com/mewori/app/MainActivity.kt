@@ -99,7 +99,6 @@ class MainActivity : ComponentActivity() {
     private var authCancellationSignal: CancellationSignal? = null
     private var pendingAutoImportBackup by mutableStateOf<RemoteSyncBackupInfo?>(null)
     private var hasCheckedAutoImportThisSession = false
-    private var isRunningAutoSync = false
 
     private val legacyCredentialLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -115,7 +114,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putBoolean(STATE_IS_UNLOCKED, isUnlocked)
+        // Persist unlock state only across configuration changes so API 26-27 backgrounding
+        // (where onSaveInstanceState runs before onStop) can never bypass AppLock on recreation.
+        outState.putBoolean(STATE_IS_UNLOCKED, isUnlocked && isChangingConfigurations)
+        pendingWidgetRequest?.let { req ->
+            outState.putString(STATE_WIDGET_DESTINATION, req.destination)
+            outState.putLong(STATE_WIDGET_NONCE, req.nonce)
+        }
     }
 
     override fun onResume() {
@@ -137,27 +142,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun triggerAutoBackupExportIfNeeded() {
-        if (isRunningAutoSync) return
-        lifecycleScope.launch {
-            val prefs = runCatching { userPreferencesDataStore.preferencesFlow.first() }.getOrNull() ?: return@launch
-            if (!prefs.autoBackupEnabled || prefs.autoBackupFolderUri.isNullOrBlank()) return@launch
-            if (!AutoBackupSyncManager.hasLocalDatabaseChangedSince(applicationContext, prefs.autoBackupLastExportedAtMillis)) {
-                return@launch
-            }
-            isRunningAutoSync = true
-            try {
-                val result = AutoBackupSyncManager.exportToSyncFolder(
-                    context = applicationContext,
-                    database = database,
-                    treeUriString = prefs.autoBackupFolderUri,
-                )
-                if (result.success) {
-                    userPreferencesDataStore.recordAutoBackupSync(result.exportedAtMillis, result.signature)
-                }
-            } finally {
-                isRunningAutoSync = false
-            }
-        }
+        AutoBackupSyncManager.triggerAutoBackupIfNeeded(
+            context = applicationContext,
+            database = database,
+            userPreferencesDataStore = userPreferencesDataStore,
+        )
     }
 
     private fun triggerAppLockAuth() {
@@ -200,7 +189,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         isUnlocked = savedInstanceState?.getBoolean(STATE_IS_UNLOCKED, false) ?: false
         volumeControlStream = AudioManager.STREAM_MUSIC
-        if (savedInstanceState == null) {
+        val restoredWidgetDest = savedInstanceState?.getString(STATE_WIDGET_DESTINATION)
+        if (!restoredWidgetDest.isNullOrBlank()) {
+            pendingWidgetRequest = WidgetNavRequest(
+                destination = restoredWidgetDest,
+                nonce = savedInstanceState.getLong(STATE_WIDGET_NONCE, System.nanoTime()),
+            )
+        } else if (savedInstanceState == null) {
             intent?.getStringExtra(MeworiWidgetRouter.EXTRA_WIDGET_DESTINATION)?.let { dest ->
                 pendingWidgetRequest = WidgetNavRequest(dest, System.nanoTime())
             }
@@ -332,79 +327,82 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                pendingAutoImportBackup?.let { remoteBackup ->
-                    val dialogColors = MeworiThemeTokens.colors
-                    val currentLocale = androidx.compose.ui.text.intl.Locale.current.platformLocale
-                    val formattedTime = remember(
-                        remoteBackup.lastModifiedMillis,
-                        currentLocale,
-                        prefs.calendarSystem,
-                        prefs.use24HourTime,
-                    ) {
-                        MeworiDateFormatter.formatDateTime(
-                            instant = Instant.ofEpochMilli(remoteBackup.lastModifiedMillis),
-                            zoneId = ZoneId.systemDefault(),
-                            calendarSystem = prefs.calendarSystem,
-                            locale = currentLocale,
-                            use24Hour = prefs.use24HourTime,
-                        )
-                    }
-                    AlertDialog(
-                        onDismissRequest = { pendingAutoImportBackup = null },
-                        containerColor = dialogColors.paperSurface,
-                        title = {
-                            Text(
-                                text = stringResource(id = R.string.auto_import_prompt_title),
-                                color = dialogColors.inkPrimary,
+                if (!needsLock) {
+                    pendingAutoImportBackup?.let { remoteBackup ->
+                        val dialogColors = MeworiThemeTokens.colors
+                        val currentLocale = androidx.compose.ui.text.intl.Locale.current.platformLocale
+                        val formattedTime = remember(
+                            remoteBackup.lastModifiedMillis,
+                            currentLocale,
+                            prefs.calendarSystem,
+                            prefs.use24HourTime,
+                        ) {
+                            MeworiDateFormatter.formatDateTime(
+                                instant = Instant.ofEpochMilli(remoteBackup.lastModifiedMillis),
+                                zoneId = ZoneId.systemDefault(),
+                                calendarSystem = prefs.calendarSystem,
+                                locale = currentLocale,
+                                use24Hour = prefs.use24HourTime,
                             )
-                        },
-                        text = {
-                            Text(
-                                text = stringResource(id = R.string.auto_import_prompt_message, formattedTime),
-                                color = dialogColors.inkSecondary,
-                            )
-                        },
-                        confirmButton = {
-                            TextButton(
-                                onClick = {
-                                    pendingAutoImportBackup = null
-                                    mainScope.launch {
-                                        userPreferencesDataStore.acknowledgeAutoImportSignature(remoteBackup.signature)
-                                        val result = BackupManager.importBackupWithResult(
-                                            context = applicationContext,
-                                            database = database,
-                                            sourceUri = remoteBackup.documentUri,
-                                            alarmScheduler = alarmScheduler,
-                                            password = null,
-                                        )
-                                        if (result.requiresRestart) {
-                                            BackupManager.restartApp(applicationContext)
-                                        }
-                                    }
-                                },
-                            ) {
+                        }
+                        AlertDialog(
+                            onDismissRequest = { pendingAutoImportBackup = null },
+                            containerColor = dialogColors.paperSurface,
+                            title = {
                                 Text(
-                                    text = stringResource(id = R.string.auto_import_action_restore),
-                                    color = dialogColors.sakuraDeep,
+                                    text = stringResource(id = R.string.auto_import_prompt_title),
+                                    color = dialogColors.inkPrimary,
                                 )
-                            }
-                        },
-                        dismissButton = {
-                            TextButton(
-                                onClick = {
-                                    pendingAutoImportBackup = null
-                                    mainScope.launch {
-                                        userPreferencesDataStore.acknowledgeAutoImportSignature(remoteBackup.signature)
-                                    }
-                                },
-                            ) {
+                            },
+                            text = {
                                 Text(
-                                    text = stringResource(id = R.string.auto_import_action_ignore),
+                                    text = stringResource(id = R.string.auto_import_prompt_message, formattedTime),
                                     color = dialogColors.inkSecondary,
                                 )
-                            }
-                        },
-                    )
+                            },
+                            confirmButton = {
+                                TextButton(
+                                    onClick = {
+                                        pendingAutoImportBackup = null
+                                        mainScope.launch {
+                                            val result = BackupManager.importBackupWithResult(
+                                                context = applicationContext,
+                                                database = database,
+                                                sourceUri = remoteBackup.documentUri,
+                                                alarmScheduler = alarmScheduler,
+                                                password = null,
+                                                acknowledgedSyncSignature = remoteBackup.signature,
+                                                acknowledgedExportedAtMillis = remoteBackup.lastModifiedMillis,
+                                            )
+                                            if (result.requiresRestart) {
+                                                BackupManager.restartApp(applicationContext)
+                                            }
+                                        }
+                                    },
+                                ) {
+                                    Text(
+                                        text = stringResource(id = R.string.auto_import_action_restore),
+                                        color = dialogColors.sakuraDeep,
+                                    )
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(
+                                    onClick = {
+                                        pendingAutoImportBackup = null
+                                        mainScope.launch {
+                                            userPreferencesDataStore.acknowledgeAutoImportSignature(remoteBackup.signature)
+                                        }
+                                    },
+                                ) {
+                                    Text(
+                                        text = stringResource(id = R.string.auto_import_action_ignore),
+                                        color = dialogColors.inkSecondary,
+                                    )
+                                }
+                            },
+                        )
+                    }
                 }
             }
             }
@@ -418,6 +416,8 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val STATE_IS_UNLOCKED = "mewori_is_unlocked"
+        private const val STATE_WIDGET_DESTINATION = "mewori_widget_dest"
+        private const val STATE_WIDGET_NONCE = "mewori_widget_nonce"
     }
 }
 
