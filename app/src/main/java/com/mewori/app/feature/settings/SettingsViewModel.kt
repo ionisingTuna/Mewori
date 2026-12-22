@@ -75,6 +75,8 @@ class SettingsViewModel @Inject constructor(
                     showCornerCat = cached.showCornerCat,
                     appIconShowCat = cached.appIconShowCat,
                     alarmSnoozeMinutes = ThemePrefsCache.readSnoozeMinutes(appContext),
+                    calendarSystem = ThemePrefsCache.readCalendarSystem(appContext),
+                    use24HourTime = ThemePrefsCache.readUse24HourTime(appContext),
                 )
             },
         )
@@ -282,6 +284,13 @@ class SettingsViewModel @Inject constructor(
     fun onCalendarSystemChange(calendarSystem: CalendarSystem) {
         viewModelScope.launch {
             userPreferencesDataStore.setCalendarSystem(calendarSystem)
+            MeworiWidgetProvider.requestUpdate(appContext)
+        }
+    }
+
+    fun onUse24HourTimeChange(use24Hour: Boolean) {
+        viewModelScope.launch {
+            userPreferencesDataStore.setUse24HourTime(use24Hour)
             MeworiWidgetProvider.requestUpdate(appContext)
         }
     }

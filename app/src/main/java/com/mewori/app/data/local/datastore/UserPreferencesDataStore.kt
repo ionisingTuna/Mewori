@@ -51,6 +51,9 @@ class UserPreferencesDataStore @Inject constructor(
             if (ThemePrefsCache.readCalendarSystem(appContext) != parsed.calendarSystem) {
                 ThemePrefsCache.saveCalendarSystem(appContext, parsed.calendarSystem)
             }
+            if (ThemePrefsCache.readUse24HourTime(appContext) != parsed.use24HourTime) {
+                ThemePrefsCache.saveUse24HourTime(appContext, parsed.use24HourTime)
+            }
             parsed
         }
 
@@ -75,6 +78,11 @@ class UserPreferencesDataStore @Inject constructor(
     suspend fun setCalendarSystem(calendarSystem: CalendarSystem) {
         ThemePrefsCache.saveCalendarSystem(appContext, calendarSystem)
         dataStore.edit { prefs -> prefs[Keys.CALENDAR_SYSTEM] = calendarSystem.name }
+    }
+
+    suspend fun setUse24HourTime(use24Hour: Boolean) {
+        ThemePrefsCache.saveUse24HourTime(appContext, use24Hour)
+        dataStore.edit { prefs -> prefs[Keys.USE_24_HOUR_TIME] = use24Hour }
     }
 
     suspend fun setBatteryGuideDismissed(dismissed: Boolean) {
@@ -315,6 +323,7 @@ class UserPreferencesDataStore @Inject constructor(
             val DEFAULT_FONT_ASSET_NAME = stringPreferencesKey("default_font_asset_name")
             val WEEK_STARTS_ON_MONDAY = booleanPreferencesKey("week_starts_on_monday")
             val CALENDAR_SYSTEM = stringPreferencesKey("calendar_system")
+            val USE_24_HOUR_TIME = booleanPreferencesKey("use_24_hour_time")
             val BATTERY_GUIDE_DISMISSED = booleanPreferencesKey("battery_guide_dismissed")
             val PAGE_TURN_STYLE = stringPreferencesKey("page_turn_style")
             val PAGE_TURN_SOUND_ENABLED = booleanPreferencesKey("page_turn_sound_enabled")
@@ -370,6 +379,7 @@ class UserPreferencesDataStore @Inject constructor(
                 defaultFontAssetName = prefs[Keys.DEFAULT_FONT_ASSET_NAME],
                 weekStartsOnMonday = prefs[Keys.WEEK_STARTS_ON_MONDAY] ?: true,
                 calendarSystem = CalendarSystem.fromName(prefs[Keys.CALENDAR_SYSTEM]),
+                use24HourTime = prefs[Keys.USE_24_HOUR_TIME] ?: true,
                 batteryGuideDismissed = prefs[Keys.BATTERY_GUIDE_DISMISSED] ?: false,
                 pageTurnStyle = style,
                 pageTurnSoundEnabled = prefs[Keys.PAGE_TURN_SOUND_ENABLED] ?: true,

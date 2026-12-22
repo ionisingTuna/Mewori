@@ -1,5 +1,6 @@
 package com.mewori.app.domain.model
 
+import com.mewori.app.core.util.MeworiDateFormatter
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -47,11 +48,15 @@ data class TaskItem(
         get() = repeatRule != SpecialDayRepeat.NONE
 
     val formattedAlarmTime: String?
-        get() = if (alarmEnabled && alarmHour != null && alarmMinute != null) {
-            "%02d:%02d".format(alarmHour, alarmMinute)
+        get() = formattedAlarmTime(use24Hour = true)
+
+    fun formattedAlarmTime(use24Hour: Boolean): String? {
+        return if (alarmEnabled && alarmHour != null && alarmMinute != null) {
+            MeworiDateFormatter.formatTime(alarmHour, alarmMinute, use24Hour)
         } else {
             null
         }
+    }
 
     val effectiveWeekdayMask: Int
         get() = when (repeatRule) {

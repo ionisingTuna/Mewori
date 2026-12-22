@@ -19,6 +19,8 @@ import androidx.core.content.ContextCompat
 import com.mewori.app.MainActivity
 import com.mewori.app.R
 import com.mewori.app.core.util.AppLocaleManager
+import com.mewori.app.core.util.MeworiDateFormatter
+import com.mewori.app.core.util.ThemePrefsCache
 import com.mewori.app.domain.model.VoiceNoteItem
 import com.mewori.app.domain.repository.VoiceNoteRepository
 import dagger.hilt.android.AndroidEntryPoint
@@ -32,7 +34,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalTime
-import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 
 data class ActiveVoiceRecording(
@@ -149,7 +150,10 @@ class VoiceRecordingService : Service() {
             shutdown(lastStartId)
             return
         }
-        val timeLabel = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
+        val timeLabel = MeworiDateFormatter.formatTime(
+            time = LocalTime.now(),
+            use24Hour = ThemePrefsCache.readUse24HourTime(this),
+        )
         val item = VoiceNoteItem(
             epochDay = recording.epochDay,
             pageIndex = recording.pageIndex,

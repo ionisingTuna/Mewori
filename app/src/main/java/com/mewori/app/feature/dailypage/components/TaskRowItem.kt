@@ -57,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mewori.app.R
+import com.mewori.app.core.util.LocalUse24HourTime
 import com.mewori.app.domain.model.PlanItemType
 import com.mewori.app.domain.model.TaskItem
 import com.mewori.app.ui.theme.MeworiThemeTokens
@@ -162,7 +163,8 @@ fun TaskRowItem(
                 )
             }
 
-            if (task.formattedAlarmTime != null || repeatText.isNotEmpty() || task.itemType == PlanItemType.REMINDER) {
+            val formattedAlarm = task.formattedAlarmTime(LocalUse24HourTime.current)
+            if (formattedAlarm != null || repeatText.isNotEmpty() || task.itemType == PlanItemType.REMINDER) {
                 Spacer(modifier = Modifier.height(4.dp))
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -179,7 +181,7 @@ fun TaskRowItem(
                                 .padding(horizontal = 7.dp, vertical = 2.dp),
                         )
                     }
-                    task.formattedAlarmTime?.let { alarmTime ->
+                    formattedAlarm?.let { alarmTime ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),

@@ -221,6 +221,7 @@ data class UserPreferences(
     val defaultFontAssetName: String? = null,
     val weekStartsOnMonday: Boolean = true,
     val calendarSystem: CalendarSystem = CalendarSystem.GREGORIAN,
+    val use24HourTime: Boolean = true,
     val batteryGuideDismissed: Boolean = false,
     val pageTurnStyle: PageTurnStyle = PageTurnStyle.HORIZONTAL_FLIP,
     val pageTurnSoundEnabled: Boolean = true,

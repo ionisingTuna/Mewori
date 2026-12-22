@@ -233,10 +233,10 @@
         <item quantity="other">Noch %1$d Tage</item>
     </plurals>
     <string name="special_day_passed">Vorbei</string>
-    <string name="special_day_remind_same_day">Am selben Tag um %1$02d:%2$02d</string>
+    <string name="special_day_remind_same_day">Am selben Tag um %1$s</string>
     <plurals name="special_day_remind_days_before">
-        <item quantity="one">%1$d Tag vorher um %2$02d:%3$02d</item>
-        <item quantity="other">%1$d Tage vorher um %2$02d:%3$02d</item>
+        <item quantity="one">%1$d Tag vorher um %2$s</item>
+        <item quantity="other">%1$d Tage vorher um %2$s</item>
     </plurals>
 
     <string name="task_editor_new_title">Neue Aufgabe</string>
@@ -753,4 +753,7 @@
     <string name="channel_voice_playback_desc">Wird angezeigt, während eine Sprachnotiz abgespielt wird.</string>
     <string name="voice_playback_notification_title">Sprachnotiz wird abgespielt</string>
     <string name="voice_playback_paused">Pausiert</string>
+
+    <string name="settings_time_format_12h_title">12-Stunden-Format (AM/PM)</string>
+    <string name="settings_time_format_12h_desc">Uhrzeiten und Wecker im 12-Stunden-Format (AM/PM) statt im 24-Stunden-Format anzeigen und wählen.</string>
 </resources>

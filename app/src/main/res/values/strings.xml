@@ -233,10 +233,10 @@
         <item quantity="other">%1$d days left</item>
     </plurals>
     <string name="special_day_passed">Passed</string>
-    <string name="special_day_remind_same_day">On the day at %1$02d:%2$02d</string>
+    <string name="special_day_remind_same_day">On the day at %1$s</string>
     <plurals name="special_day_remind_days_before">
-        <item quantity="one">%1$d day before at %2$02d:%3$02d</item>
-        <item quantity="other">%1$d days before at %2$02d:%3$02d</item>
+        <item quantity="one">%1$d day before at %2$s</item>
+        <item quantity="other">%1$d days before at %2$s</item>
     </plurals>
 
     <string name="task_editor_new_title">New Task</string>
@@ -753,4 +753,7 @@
     <string name="channel_voice_playback_desc">Shown while a voice note is playing.</string>
     <string name="voice_playback_notification_title">Playing voice note</string>
     <string name="voice_playback_paused">Paused</string>
+
+    <string name="settings_time_format_12h_title">12-hour time format (AM/PM)</string>
+    <string name="settings_time_format_12h_desc">Display and pick times in 12-hour (AM/PM) format instead of 24-hour.</string>
 </resources>

@@ -233,10 +233,10 @@
         <item quantity="other">%1$d gün kaldı</item>
     </plurals>
     <string name="special_day_passed">Geçti</string>
-    <string name="special_day_remind_same_day">O gün %1$02d:%2$02d</string>
+    <string name="special_day_remind_same_day">O gün %1$s</string>
     <plurals name="special_day_remind_days_before">
-        <item quantity="one">%1$d gün önceden %2$02d:%3$02d</item>
-        <item quantity="other">%1$d gün önceden %2$02d:%3$02d</item>
+        <item quantity="one">%1$d gün önceden %2$s</item>
+        <item quantity="other">%1$d gün önceden %2$s</item>
     </plurals>
 
     <string name="task_editor_new_title">Yeni Görev</string>
@@ -753,4 +753,7 @@
     <string name="channel_voice_playback_desc">Sesli not oynatılırken gösterilir.</string>
     <string name="voice_playback_notification_title">Sesli not oynatılıyor</string>
     <string name="voice_playback_paused">Duraklatıldı</string>
+
+    <string name="settings_time_format_12h_title">12 saat biçimi (AM/PM)</string>
+    <string name="settings_time_format_12h_desc">Saat ve alarmları 24 saat yerine 12 saat (AM/PM) biçiminde göster ve seç.</string>
 </resources>

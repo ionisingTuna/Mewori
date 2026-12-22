@@ -107,6 +107,7 @@ import com.mewori.app.core.util.CyclePhase
 import com.mewori.app.core.util.CycleStatus
 import com.mewori.app.core.util.LocalCalendarSystem
 import com.mewori.app.core.util.LocalPhotoStorage
+import com.mewori.app.core.util.LocalUse24HourTime
 import com.mewori.app.core.util.MeworiDateFormatter
 import com.mewori.app.domain.model.CycleLog
 import com.mewori.app.domain.model.PlanItemType
@@ -201,6 +202,7 @@ fun UpcomingEventsScreen(
 
     val currentLocale = androidx.compose.ui.text.intl.Locale.current.platformLocale
     val calendarSystem = LocalCalendarSystem.current
+    val use24HourTime = LocalUse24HourTime.current
     val formatFullDateWithDay: (Long) -> String = { dayEpoch ->
         MeworiDateFormatter.formatFullDateWithWeekday(
             LocalDate.ofEpochDay(dayEpoch),
@@ -376,7 +378,7 @@ fun UpcomingEventsScreen(
                             val subtitleParts = buildList {
                                 add(nextDateLabel)
                                 add(typeLabel)
-                                task.formattedAlarmTime?.let { add(it) }
+                                task.formattedAlarmTime(use24HourTime)?.let { add(it) }
                                 if (repeatDisplay.isNotEmpty()) add(repeatDisplay)
                             }.joinToString(" • ")
 
@@ -1581,11 +1583,10 @@ private fun PlannedEventEditorDialog(
                         border = BorderStroke(1.dp, colors.sakuraPink),
                     ) {
                         Text(
-                            text = String.format(
-                                androidx.compose.ui.text.intl.Locale.current.platformLocale,
-                                "%02d:%02d",
-                                state.remindHour,
-                                state.remindMinute,
+                            text = MeworiDateFormatter.formatTime(
+                                hour = state.remindHour,
+                                minute = state.remindMinute,
+                                use24Hour = LocalUse24HourTime.current,
                             ),
                             color = colors.sakuraDeep,
                         )
@@ -1765,7 +1766,7 @@ private fun PlannedEventEditorDialog(
         val timePickerState = rememberTimePickerState(
             initialHour = state.remindHour,
             initialMinute = state.remindMinute,
-            is24Hour = true,
+            is24Hour = LocalUse24HourTime.current,
         )
         AlertDialog(
             onDismissRequest = { showTimePicker = false },

@@ -63,6 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mewori.app.R
 import com.mewori.app.core.util.LocalCalendarSystem
+import com.mewori.app.core.util.LocalUse24HourTime
 import com.mewori.app.core.util.MeworiDateFormatter
 import com.mewori.app.domain.model.DiaryEntry
 import com.mewori.app.domain.model.SpecialDay
@@ -336,7 +337,7 @@ private fun AgendaTaskRow(
                 .weight(1f)
                 .padding(end = 8.dp),
         )
-        task.formattedAlarmTime?.let { time ->
+        task.formattedAlarmTime(LocalUse24HourTime.current)?.let { time ->
             Text(
                 text = time,
                 style = MaterialTheme.typography.labelSmall,
@@ -404,7 +405,7 @@ private fun AgendaReminderRow(
                 modifier = Modifier.size(18.dp),
             )
         }
-        reminder.formattedAlarmTime?.let { time ->
+        reminder.formattedAlarmTime(LocalUse24HourTime.current)?.let { time ->
             Text(
                 text = time,
                 style = MaterialTheme.typography.labelMedium,

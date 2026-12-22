@@ -60,6 +60,7 @@ import com.mewori.app.core.alarm.AlarmExtras
 import com.mewori.app.core.alarm.AlarmReceiver
 import com.mewori.app.core.util.AppIconManager
 import com.mewori.app.core.util.AppLocaleManager
+import com.mewori.app.core.util.MeworiDateFormatter
 import com.mewori.app.core.util.ThemePrefsCache
 import com.mewori.app.data.local.datastore.AppIconVariant
 import com.mewori.app.data.local.datastore.ThemeMode
@@ -71,7 +72,6 @@ import com.mewori.app.ui.theme.MeworiTheme
 import com.mewori.app.ui.theme.MeworiThemeTokens
 import dagger.hilt.android.AndroidEntryPoint
 import java.time.LocalTime
-import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -128,6 +128,7 @@ class AlarmAlertActivity : ComponentActivity() {
         configureLockScreenDisplay()
         val cachedTheme = ThemePrefsCache.read(this)
         val cachedSnoozeMinutes = ThemePrefsCache.readSnoozeMinutes(this)
+        val cachedUse24HourTime = ThemePrefsCache.readUse24HourTime(this)
         AppIconManager.applyTaskDescription(this, cachedTheme.resolvedAppIconVariant)
         val initialPrefs = UserPreferences(
             themeMode = cachedTheme.themeMode,
@@ -136,6 +137,7 @@ class AlarmAlertActivity : ComponentActivity() {
             alarmSnoozeMinutes = cachedSnoozeMinutes,
             showCornerCat = cachedTheme.showCornerCat,
             appIconShowCat = cachedTheme.appIconShowCat,
+            use24HourTime = cachedUse24HourTime,
         )
         val systemDarkNow = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
@@ -211,6 +213,7 @@ class AlarmAlertActivity : ComponentActivity() {
                     title = alarmTitle,
                     notes = alarmNotes,
                     snoozeMinutes = prefs.alarmSnoozeMinutes,
+                    use24HourTime = prefs.use24HourTime,
                     showCornerCat = prefs.showCornerCat,
                     cornerCatStickerId = prefs.cornerCatStickerId,
                     appIconVariant = resolvedIconVariant,
@@ -305,6 +308,7 @@ private fun AlarmAlertScreen(
     title: String,
     notes: String,
     snoozeMinutes: Int,
+    use24HourTime: Boolean,
     showCornerCat: Boolean,
     cornerCatStickerId: String,
     appIconVariant: AppIconVariant,
@@ -315,8 +319,8 @@ private fun AlarmAlertScreen(
         // Require explicit Dismiss or Snooze while alarm is ringing.
     }
     val colors = MeworiThemeTokens.colors
-    val currentTime = remember {
-        LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
+    val currentTime = remember(use24HourTime) {
+        MeworiDateFormatter.formatTime(LocalTime.now(), use24HourTime)
     }
 
     Box(

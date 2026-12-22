@@ -5,6 +5,7 @@ import com.mewori.app.data.local.datastore.CalendarSystem
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.chrono.HijrahDate
@@ -14,6 +15,7 @@ import java.time.temporal.ChronoField
 import java.util.Locale
 
 val LocalCalendarSystem = staticCompositionLocalOf { CalendarSystem.GREGORIAN }
+val LocalUse24HourTime = staticCompositionLocalOf { true }
 
 data class SolarHijriDate(
     val year: Int,
@@ -589,14 +591,39 @@ object MeworiDateFormatter {
         }
     }
 
+    fun formatTime(
+        hour: Int,
+        minute: Int,
+        use24Hour: Boolean = true,
+    ): String {
+        val clampedHour = hour.coerceIn(0, 23)
+        val clampedMinute = minute.coerceIn(0, 59)
+        return if (use24Hour) {
+            String.format(Locale.US, "%02d:%02d", clampedHour, clampedMinute)
+        } else {
+            val period = if (clampedHour < 12) "AM" else "PM"
+            val hour12 = when (val mod = clampedHour % 12) {
+                0 -> 12
+                else -> mod
+            }
+            String.format(Locale.US, "%d:%02d %s", hour12, clampedMinute, period)
+        }
+    }
+
+    fun formatTime(
+        time: LocalTime,
+        use24Hour: Boolean = true,
+    ): String = formatTime(time.hour, time.minute, use24Hour)
+
     fun formatDateTime(
         instant: Instant,
         zoneId: ZoneId,
         calendarSystem: CalendarSystem,
         locale: Locale,
+        use24Hour: Boolean = true,
     ): String {
         val zoned = instant.atZone(zoneId)
-        val timeText = zoned.toLocalTime().format(DateTimeFormatter.ofPattern("HH:mm", locale))
+        val timeText = formatTime(zoned.toLocalTime(), use24Hour)
         return "${formatFullDate(zoned.toLocalDate(), calendarSystem, locale)}, $timeText"
     }
 

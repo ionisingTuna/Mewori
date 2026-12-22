@@ -90,6 +90,7 @@ open class MeworiWidgetProvider : AppWidgetProvider() {
             val epochDay = today.toEpochDay()
             val locale = AppLocaleManager.resolveWidgetLocale(localizedContext)
             val calendarSystem = ThemePrefsCache.readCalendarSystem(appContext)
+            val use24HourTime = ThemePrefsCache.readUse24HourTime(appContext)
             val dateText = MeworiDateFormatter.formatShortDayMonthWeekday(today, calendarSystem, locale)
 
             return try {
@@ -148,11 +149,11 @@ open class MeworiWidgetProvider : AppWidgetProvider() {
                 val displayLines = buildList {
                     todaySpecials.forEach { add("★ ${it.title}") }
                     nonCheckableReminders.forEach { rem ->
-                        val timePrefix = rem.formattedAlarmTime?.let { "$it " }.orEmpty()
+                        val timePrefix = rem.formattedAlarmTime(use24HourTime)?.let { "$it " }.orEmpty()
                         add("🔔 $timePrefix${rem.title}")
                     }
                     pendingCheckable.forEach { task ->
-                        val timePrefix = task.formattedAlarmTime?.let { "$it " }.orEmpty()
+                        val timePrefix = task.formattedAlarmTime(use24HourTime)?.let { "$it " }.orEmpty()
                         add("• $timePrefix${task.title}")
                     }
                 }

@@ -84,6 +84,7 @@ import com.mewori.app.R
 import com.mewori.app.core.media.PageTurnSoundPlayer
 import com.mewori.app.core.permission.AlarmPermissionHelper
 import com.mewori.app.core.permission.BatteryOptimizationHelper
+import com.mewori.app.core.util.LocalUse24HourTime
 import com.mewori.app.domain.model.PlanItemType
 import com.mewori.app.feature.calendar.components.CalendarDayAgendaCard
 import com.mewori.app.feature.calendar.components.CalendarDayCell
@@ -536,7 +537,7 @@ fun CalendarScreen(
                                 }
                                 is CalendarUpcomingItem.PlannedTask -> {
                                     titleText = item.task.title
-                                    subtitleText = item.task.formattedAlarmTime
+                                    subtitleText = item.task.formattedAlarmTime(LocalUse24HourTime.current)
                                     iconVector = if (item.task.itemType == PlanItemType.REMINDER) {
                                         Icons.Outlined.NotificationsActive
                                     } else {

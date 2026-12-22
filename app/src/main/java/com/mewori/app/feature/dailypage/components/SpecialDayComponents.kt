@@ -69,6 +69,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mewori.app.R
 import com.mewori.app.core.util.LocalCalendarSystem
+import com.mewori.app.core.util.LocalUse24HourTime
 import com.mewori.app.core.util.MeworiDateFormatter
 import com.mewori.app.domain.model.SpecialDay
 import com.mewori.app.domain.model.SpecialDayRepeat
@@ -300,20 +301,24 @@ fun SpecialDayCountdownCard(
                             modifier = Modifier.size(13.dp),
                         )
                     }
+                    val use24HourTime = LocalUse24HourTime.current
                     val reminderInfo = if (specialDay.remindMe) {
+                        val formattedRemindTime = MeworiDateFormatter.formatTime(
+                            hour = specialDay.remindHour,
+                            minute = specialDay.remindMinute,
+                            use24Hour = use24HourTime,
+                        )
                         if (specialDay.remindDaysBefore == 0) {
                             " • " + stringResource(
                                 id = R.string.special_day_remind_same_day,
-                                specialDay.remindHour,
-                                specialDay.remindMinute,
+                                formattedRemindTime,
                             )
                         } else {
                             " • " + pluralStringResource(
                                 R.plurals.special_day_remind_days_before,
                                 specialDay.remindDaysBefore,
                                 specialDay.remindDaysBefore,
-                                specialDay.remindHour,
-                                specialDay.remindMinute,
+                                formattedRemindTime,
                             )
                         }
                     } else {
@@ -375,6 +380,7 @@ fun SpecialDayEditorDialog(
     }
     val currentLocale = androidx.compose.ui.text.intl.Locale.current.platformLocale
     val calendarSystem = LocalCalendarSystem.current
+    val use24HourTime = LocalUse24HourTime.current
 
     AlertDialog(
         onDismissRequest = requestDismiss,
@@ -521,7 +527,11 @@ fun SpecialDayEditorDialog(
                                 color = colors.inkPrimary,
                             )
                             Text(
-                                text = "%02d:%02d".format(state.remindHour, state.remindMinute),
+                                text = MeworiDateFormatter.formatTime(
+                                    hour = state.remindHour,
+                                    minute = state.remindMinute,
+                                    use24Hour = use24HourTime,
+                                ),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = colors.sakuraDeep,
                             )
@@ -615,7 +625,7 @@ fun SpecialDayEditorDialog(
         val pickerState = rememberTimePickerState(
             initialHour = state.remindHour,
             initialMinute = state.remindMinute,
-            is24Hour = true,
+            is24Hour = use24HourTime,
         )
         AlertDialog(
             onDismissRequest = { showTimePicker = false },

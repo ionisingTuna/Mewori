@@ -1,6 +1,5 @@
 package com.mewori.app.feature.dailypage.components
 
-import android.text.format.DateFormat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -68,11 +67,12 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.mewori.app.R
 import com.mewori.app.core.alarm.AlarmSoundPreviewPlayer
+import com.mewori.app.core.util.LocalUse24HourTime
+import com.mewori.app.core.util.MeworiDateFormatter
 import com.mewori.app.domain.model.PlanItemType
 import com.mewori.app.domain.model.SpecialDayRepeat
 import com.mewori.app.feature.dailypage.TaskEditorState
 import com.mewori.app.ui.theme.MeworiThemeTokens
-import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -390,7 +390,11 @@ fun TaskEditorBottomSheet(
                                     color = colors.inkPrimary,
                                 )
                                 Text(
-                                    text = String.format(Locale.US, "%02d:%02d", state.alarmHour, state.alarmMinute),
+                                    text = MeworiDateFormatter.formatTime(
+                                        hour = state.alarmHour,
+                                        minute = state.alarmMinute,
+                                        use24Hour = LocalUse24HourTime.current,
+                                    ),
                                     style = MaterialTheme.typography.titleMedium,
                                     color = colors.sakuraDeep,
                                 )
@@ -579,7 +583,7 @@ fun TaskEditorBottomSheet(
         val timePickerState = rememberTimePickerState(
             initialHour = state.alarmHour,
             initialMinute = state.alarmMinute,
-            is24Hour = DateFormat.is24HourFormat(context),
+            is24Hour = LocalUse24HourTime.current,
         )
         AlertDialog(
             onDismissRequest = { showTimePicker = false },

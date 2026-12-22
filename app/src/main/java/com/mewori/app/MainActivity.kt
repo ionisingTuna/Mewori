@@ -47,6 +47,7 @@ import com.mewori.app.core.alarm.AlarmScheduler
 import com.mewori.app.core.util.AutoBackupSyncManager
 import com.mewori.app.core.util.BackupManager
 import com.mewori.app.core.util.LocalCalendarSystem
+import com.mewori.app.core.util.LocalUse24HourTime
 import com.mewori.app.core.util.MeworiDateFormatter
 import com.mewori.app.core.util.RemoteSyncBackupInfo
 import com.mewori.app.data.local.db.MeworiDatabase
@@ -216,6 +217,7 @@ class MainActivity : ComponentActivity() {
             cornerCatStickerId = cachedTheme.cornerCatStickerId,
             appIconShowCat = cachedTheme.appIconShowCat,
             calendarSystem = ThemePrefsCache.readCalendarSystem(this),
+            use24HourTime = ThemePrefsCache.readUse24HourTime(this),
         )
         val systemDarkNow = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
@@ -298,7 +300,10 @@ class MainActivity : ComponentActivity() {
 
             val mainScope = rememberCoroutineScope()
 
-            CompositionLocalProvider(LocalCalendarSystem provides prefs.calendarSystem) {
+            CompositionLocalProvider(
+                LocalCalendarSystem provides prefs.calendarSystem,
+                LocalUse24HourTime provides prefs.use24HourTime,
+            ) {
             MeworiTheme(
                 darkTheme = darkTheme,
                 amoledBlack = amoledBlack,
@@ -330,12 +335,18 @@ class MainActivity : ComponentActivity() {
                 pendingAutoImportBackup?.let { remoteBackup ->
                     val dialogColors = MeworiThemeTokens.colors
                     val currentLocale = androidx.compose.ui.text.intl.Locale.current.platformLocale
-                    val formattedTime = remember(remoteBackup.lastModifiedMillis, currentLocale, prefs.calendarSystem) {
+                    val formattedTime = remember(
+                        remoteBackup.lastModifiedMillis,
+                        currentLocale,
+                        prefs.calendarSystem,
+                        prefs.use24HourTime,
+                    ) {
                         MeworiDateFormatter.formatDateTime(
                             instant = Instant.ofEpochMilli(remoteBackup.lastModifiedMillis),
                             zoneId = ZoneId.systemDefault(),
                             calendarSystem = prefs.calendarSystem,
                             locale = currentLocale,
+                            use24Hour = prefs.use24HourTime,
                         )
                     }
                     AlertDialog(

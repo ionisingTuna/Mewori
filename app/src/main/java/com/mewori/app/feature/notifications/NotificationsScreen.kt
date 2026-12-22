@@ -42,6 +42,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mewori.app.R
 import com.mewori.app.core.util.LocalCalendarSystem
+import com.mewori.app.core.util.LocalUse24HourTime
 import com.mewori.app.core.util.MeworiDateFormatter
 import com.mewori.app.data.local.datastore.CalendarSystem
 import com.mewori.app.domain.model.AlarmHistoryItem
@@ -121,6 +122,7 @@ fun NotificationsScreen(
         } else {
             val currentLocale = androidx.compose.ui.text.intl.Locale.current.platformLocale
             val calendarSystem = LocalCalendarSystem.current
+            val use24HourTime = LocalUse24HourTime.current
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -135,6 +137,7 @@ fun NotificationsScreen(
                     NotificationHistoryCard(
                         item = entry,
                         calendarSystem = calendarSystem,
+                        use24HourTime = use24HourTime,
                         locale = currentLocale,
                         onOpenDay = { onOpenDayClick(entry.epochDay) },
                         onDelete = { pendingDeleteId = entry.id },
@@ -172,17 +175,19 @@ fun NotificationsScreen(
 private fun NotificationHistoryCard(
     item: AlarmHistoryItem,
     calendarSystem: CalendarSystem,
+    use24HourTime: Boolean,
     locale: java.util.Locale,
     onOpenDay: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val colors = MeworiThemeTokens.colors
-    val formattedTimestamp = remember(item.triggeredAtMillis, calendarSystem, locale) {
+    val formattedTimestamp = remember(item.triggeredAtMillis, calendarSystem, use24HourTime, locale) {
         MeworiDateFormatter.formatDateTime(
             instant = Instant.ofEpochMilli(item.triggeredAtMillis),
             zoneId = ZoneId.systemDefault(),
             calendarSystem = calendarSystem,
             locale = locale,
+            use24Hour = use24HourTime,
         )
     }
 

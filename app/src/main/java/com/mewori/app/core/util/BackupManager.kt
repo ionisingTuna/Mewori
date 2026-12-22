@@ -413,6 +413,9 @@ object BackupManager {
                         alarmSnoozeMinutes = parsedRestoredPrefs.alarmSnoozeMinutes,
                         showCornerCat = parsedRestoredPrefs.showCornerCat,
                         appIconShowCat = parsedRestoredPrefs.appIconShowCat,
+                        cornerCatStickerId = parsedRestoredPrefs.cornerCatStickerId,
+                        calendarSystem = parsedRestoredPrefs.calendarSystem,
+                        use24HourTime = parsedRestoredPrefs.use24HourTime,
                     )
                     AppIconManager.applyIcon(context, parsedRestoredPrefs.resolvedAppIconVariant)
                     AppLocaleManager.syncRestoredLanguage(context, parsedRestoredPrefs.appLanguage.tag)

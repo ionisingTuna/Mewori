@@ -956,6 +956,15 @@ fun SettingsScreen(
 
                 HorizontalDivider(color = colors.paperLine)
 
+                ToggleSettingRow(
+                    title = stringResource(id = R.string.settings_time_format_12h_title),
+                    description = stringResource(id = R.string.settings_time_format_12h_desc),
+                    checked = !prefs.use24HourTime,
+                    onCheckedChange = { use12Hour -> viewModel.onUse24HourTimeChange(!use12Hour) },
+                )
+
+                HorizontalDivider(color = colors.paperLine)
+
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         text = stringResource(id = R.string.settings_calendar_system_title),
@@ -1291,6 +1300,7 @@ fun SettingsScreen(
                             zoneId = ZoneId.systemDefault(),
                             calendarSystem = prefs.calendarSystem,
                             locale = backupDateLocale,
+                            use24Hour = prefs.use24HourTime,
                         )
                         stringResource(id = R.string.settings_backup_last_date, formatted)
                     } ?: stringResource(id = R.string.settings_backup_never)
