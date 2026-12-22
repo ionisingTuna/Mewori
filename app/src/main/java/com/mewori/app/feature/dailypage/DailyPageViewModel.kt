@@ -1,6 +1,7 @@
 package com.mewori.app.feature.dailypage
 
 import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -8,6 +9,7 @@ import androidx.navigation.toRoute
 import com.mewori.app.R
 import com.mewori.app.core.alarm.AlarmScheduler
 import com.mewori.app.core.navigation.DailyPageRoute
+import com.mewori.app.core.util.LocalPhotoStorage
 import com.mewori.app.core.util.ThemePrefsCache
 import com.mewori.app.data.local.datastore.PageTurnStyle
 import com.mewori.app.data.local.datastore.UserPreferences
@@ -38,6 +40,7 @@ import com.mewori.app.domain.repository.StickerRepository
 import com.mewori.app.domain.repository.TaskRepository
 import com.mewori.app.domain.repository.VoiceNoteRepository
 import com.mewori.app.feature.widget.MeworiWidgetProvider
+import com.mewori.app.ui.components.runCameraImportWithCleanup
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -57,6 +60,12 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
+
+enum class DailyPageCameraTarget {
+    PAGE_BACKGROUND,
+    NOTE_PHOTO,
+    NOTE_VIDEO,
+}
 
 data class TaskEditorState(
     val isVisible: Boolean = false,
@@ -445,6 +454,84 @@ class DailyPageViewModel @Inject constructor(
         }
     }
 
+    fun onImportCapturedMedia(
+        target: DailyPageCameraTarget,
+        uri: Uri,
+        tempFilePath: String?,
+        targetEpochDay: Long,
+        targetPageIndex: Int,
+    ) {
+        mediaImportScope.launch {
+            when (target) {
+                DailyPageCameraTarget.PAGE_BACKGROUND -> {
+                    runCameraImportWithCleanup(
+                        tempFilePath = tempFilePath,
+                        importMedia = {
+                            LocalPhotoStorage.importPickedImage(appContext, uri, targetEpochDay)
+                                ?.let { savedPath -> savedPath to listOf(savedPath) }
+                        },
+                        persistMedia = { savedPath ->
+                            dailyPageRepository.updateBackgroundImage(targetEpochDay, savedPath)
+                        },
+                        deleteTempFile = { path -> LocalPhotoStorage.deleteLocalImage(appContext, path) },
+                        deleteOrphanFiles = { paths ->
+                            LocalPhotoStorage.deleteLocalFiles(appContext, *paths.toTypedArray())
+                        },
+                    )
+                }
+
+                DailyPageCameraTarget.NOTE_PHOTO -> {
+                    runCameraImportWithCleanup(
+                        tempFilePath = tempFilePath,
+                        importMedia = {
+                            LocalPhotoStorage.importNotePhoto(appContext, uri, targetEpochDay)
+                                ?.let { savedPath -> savedPath to listOf(savedPath) }
+                        },
+                        persistMedia = { savedPath ->
+                            mediaAttachmentRepository.addAttachment(
+                                MediaAttachment(
+                                    epochDay = targetEpochDay,
+                                    pageIndex = targetPageIndex,
+                                    type = MediaType.PHOTO,
+                                    filePath = savedPath,
+                                ),
+                            )
+                        },
+                        deleteTempFile = { path -> LocalPhotoStorage.deleteLocalImage(appContext, path) },
+                        deleteOrphanFiles = { paths ->
+                            LocalPhotoStorage.deleteLocalFiles(appContext, *paths.toTypedArray())
+                        },
+                    )
+                }
+
+                DailyPageCameraTarget.NOTE_VIDEO -> {
+                    runCameraImportWithCleanup(
+                        tempFilePath = tempFilePath,
+                        importMedia = {
+                            LocalPhotoStorage.importNoteVideo(appContext, uri, targetEpochDay)
+                                ?.let { imported -> imported to listOf(imported.first, imported.second) }
+                        },
+                        persistMedia = { imported ->
+                            mediaAttachmentRepository.addAttachment(
+                                MediaAttachment(
+                                    epochDay = targetEpochDay,
+                                    pageIndex = targetPageIndex,
+                                    type = MediaType.VIDEO,
+                                    filePath = imported.first,
+                                    thumbnailPath = imported.second,
+                                ),
+                            )
+                        },
+                        deleteTempFile = { path -> LocalPhotoStorage.deleteLocalImage(appContext, path) },
+                        deleteOrphanFiles = { paths ->
+                            LocalPhotoStorage.deleteLocalFiles(appContext, *paths.toTypedArray())
+                        },
+                    )
+                }
+            }
+        }
+    }
+
     fun onSelectFont(fontId: String?) {
         val epochDay = selectedEpochDayFlow.value
         viewModelScope.launch {
@@ -496,6 +583,10 @@ class DailyPageViewModel @Inject constructor(
         @OptIn(ExperimentalCoroutinesApi::class)
         private val stickerPersistScope = CoroutineScope(
             SupervisorJob() + Dispatchers.IO.limitedParallelism(1),
+        )
+
+        private val mediaImportScope = CoroutineScope(
+            SupervisorJob() + Dispatchers.IO,
         )
 
         internal fun reorderTaskIds(

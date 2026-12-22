@@ -3,7 +3,6 @@ package com.mewori.app.feature.dailypage
 import android.Manifest
 import android.app.Activity
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -123,22 +122,16 @@ import com.mewori.app.feature.dailypage.components.TaskRowItem
 import com.mewori.app.feature.dailypage.components.TodoNotebookHeader
 import com.mewori.app.feature.dailypage.components.VoiceNotesSection
 import com.mewori.app.domain.model.VoiceNoteItem
+import com.mewori.app.ui.components.CameraCaptureMode
 import com.mewori.app.ui.components.ConfirmDeleteDialog
 import com.mewori.app.ui.components.RepeatingTaskDeleteDialog
+import com.mewori.app.ui.components.rememberCameraCaptureController
 import com.mewori.app.ui.theme.MeworiThemeTokens
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 import java.util.Locale
 import kotlin.math.abs
-
-private enum class PendingCameraTarget {
-    PAGE_BACKGROUND,
-    NOTE_PHOTO,
-    NOTE_VIDEO,
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -165,12 +158,6 @@ fun DailyPageScreen(
     val playback by VoicePlaybackSession.active.collectAsStateWithLifecycle()
     val voicePlayer = playback?.player
     val playingVoiceNoteId = playback?.voiceNoteId
-
-    var pendingCameraUriString by rememberSaveable { mutableStateOf<String?>(null) }
-    var pendingCameraFilePath by rememberSaveable { mutableStateOf<String?>(null) }
-    var pendingCameraEpochDay by rememberSaveable { mutableStateOf<Long?>(null) }
-    var pendingCameraPageIndex by rememberSaveable { mutableIntStateOf(0) }
-    var pendingCameraTargetName by rememberSaveable { mutableStateOf(PendingCameraTarget.PAGE_BACKGROUND.name) }
 
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
         viewModel.onRefreshToday()
@@ -390,167 +377,35 @@ fun DailyPageScreen(
         }
     }
 
-    val takePictureLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.TakePicture(),
-    ) { success ->
-        val uri = pendingCameraUriString?.let { Uri.parse(it) }
-        val tempFile = pendingCameraFilePath?.let { File(it) }
-        val target = runCatching { PendingCameraTarget.valueOf(pendingCameraTargetName) }
-            .getOrDefault(PendingCameraTarget.PAGE_BACKGROUND)
-        val targetEpochDay = pendingCameraEpochDay ?: uiState.epochDay
-        val targetPageIndex = pendingCameraPageIndex
-        pendingCameraUriString = null
-        pendingCameraFilePath = null
-        pendingCameraEpochDay = null
-        if (success && uri != null) {
-            scope.launch {
-                var attached = false
-                var importedPaths: List<String?> = emptyList()
-                try {
-                    when (target) {
-                        PendingCameraTarget.PAGE_BACKGROUND -> {
-                            val savedPath = LocalPhotoStorage.importPickedImage(context, uri, targetEpochDay)
-                            if (savedPath != null) {
-                                importedPaths = listOf(savedPath)
-                                viewModel.onBackgroundImageChanged(targetEpochDay, savedPath)
-                                attached = true
-                            }
-                        }
-
-                        PendingCameraTarget.NOTE_PHOTO -> {
-                            val savedPath = LocalPhotoStorage.importNotePhoto(context, uri, targetEpochDay)
-                            if (savedPath != null) {
-                                importedPaths = listOf(savedPath)
-                                viewModel.onAddMediaAttachment(
-                                    targetEpochDay = targetEpochDay,
-                                    targetPageIndex = targetPageIndex,
-                                    type = MediaType.PHOTO,
-                                    filePath = savedPath,
-                                )
-                                attached = true
-                            }
-                        }
-
-                        PendingCameraTarget.NOTE_VIDEO -> Unit
-                    }
-                } finally {
-                    withContext(NonCancellable) {
-                        LocalPhotoStorage.deleteLocalImage(context, tempFile?.absolutePath)
-                        if (!attached && importedPaths.isNotEmpty()) {
-                            LocalPhotoStorage.deleteLocalFiles(context, *importedPaths.toTypedArray())
-                        }
-                    }
-                }
-            }
-        } else {
-            tempFile?.let { file ->
-                scope.launch {
-                    withContext(NonCancellable) {
-                        LocalPhotoStorage.deleteLocalImage(context, file.absolutePath)
-                    }
-                }
-            }
-        }
+    val cameraController = rememberCameraCaptureController(
+        fallbackEpochDay = uiState.epochDay,
+    ) { result ->
+        val target = runCatching { DailyPageCameraTarget.valueOf(result.targetTag) }
+            .getOrDefault(DailyPageCameraTarget.PAGE_BACKGROUND)
+        viewModel.onImportCapturedMedia(
+            target = target,
+            uri = result.uri,
+            tempFilePath = result.tempFilePath,
+            targetEpochDay = result.epochDay,
+            targetPageIndex = result.pageIndex,
+        )
     }
 
-    val captureVideoLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CaptureVideo(),
-    ) { success ->
-        val uri = pendingCameraUriString?.let { Uri.parse(it) }
-        val tempFile = pendingCameraFilePath?.let { File(it) }
-        val targetEpochDay = pendingCameraEpochDay ?: uiState.epochDay
-        val targetPageIndex = pendingCameraPageIndex
-        pendingCameraUriString = null
-        pendingCameraFilePath = null
-        pendingCameraEpochDay = null
-        if (success && uri != null) {
-            scope.launch {
-                var attached = false
-                var importedPaths: List<String?> = emptyList()
-                try {
-                    val imported = LocalPhotoStorage.importNoteVideo(context, uri, targetEpochDay)
-                    if (imported != null) {
-                        importedPaths = listOf(imported.first, imported.second)
-                        viewModel.onAddMediaAttachment(
-                            targetEpochDay = targetEpochDay,
-                            targetPageIndex = targetPageIndex,
-                            type = MediaType.VIDEO,
-                            filePath = imported.first,
-                            thumbnailPath = imported.second,
-                        )
-                        attached = true
-                    }
-                } finally {
-                    withContext(NonCancellable) {
-                        LocalPhotoStorage.deleteLocalImage(context, tempFile?.absolutePath)
-                        if (!attached && importedPaths.isNotEmpty()) {
-                            LocalPhotoStorage.deleteLocalFiles(context, *importedPaths.toTypedArray())
-                        }
-                    }
-                }
-            }
+    fun requestCameraAndLaunch(target: DailyPageCameraTarget) {
+        val mode = if (target == DailyPageCameraTarget.NOTE_VIDEO) {
+            CameraCaptureMode.VIDEO
         } else {
-            tempFile?.let { file ->
-                scope.launch {
-                    withContext(NonCancellable) {
-                        LocalPhotoStorage.deleteLocalImage(context, file.absolutePath)
-                    }
-                }
-            }
+            CameraCaptureMode.PHOTO
         }
+        cameraController.launch(
+            targetTag = target.name,
+            mode = mode,
+            epochDay = uiState.epochDay,
+            pageIndex = uiState.pageIndexForSlot(uiState.activePageSlot),
+        )
     }
 
-    fun launchCameraForTarget(target: PendingCameraTarget) {
-        pendingCameraTargetName = target.name
-        pendingCameraEpochDay = uiState.epochDay
-        pendingCameraPageIndex = uiState.pageIndexForSlot(uiState.activePageSlot)
-        pendingCameraFilePath?.let { stalePath ->
-            scope.launch { LocalPhotoStorage.deleteLocalImage(context, stalePath) }
-        }
-        if (target == PendingCameraTarget.NOTE_VIDEO) {
-            val (uri, file) = LocalPhotoStorage.createCameraVideoUri(context)
-            pendingCameraUriString = uri.toString()
-            pendingCameraFilePath = file.absolutePath
-            captureVideoLauncher.launch(uri)
-        } else {
-            val (uri, file) = LocalPhotoStorage.createCameraCaptureUri(context)
-            pendingCameraUriString = uri.toString()
-            pendingCameraFilePath = file.absolutePath
-            takePictureLauncher.launch(uri)
-        }
-    }
-
-    val cameraDeniedMessage = stringResource(id = R.string.permission_camera_denied)
     val micDeniedMessage = stringResource(id = R.string.permission_microphone_denied)
-
-    val cameraPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        if (granted) {
-            val target = runCatching { PendingCameraTarget.valueOf(pendingCameraTargetName) }
-                .getOrDefault(PendingCameraTarget.PAGE_BACKGROUND)
-            launchCameraForTarget(target)
-        } else {
-            android.widget.Toast.makeText(
-                context,
-                cameraDeniedMessage,
-                android.widget.Toast.LENGTH_SHORT,
-            ).show()
-        }
-    }
-
-    fun requestCameraAndLaunch(target: PendingCameraTarget) {
-        pendingCameraTargetName = target.name
-        val hasCam = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.CAMERA,
-        ) == PackageManager.PERMISSION_GRANTED
-        if (hasCam) {
-            launchCameraForTarget(target)
-        } else {
-            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-        }
-    }
 
     val micPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -955,8 +810,8 @@ fun DailyPageScreen(
                                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly),
                                     )
                                 },
-                                onCaptureNotePhoto = { requestCameraAndLaunch(PendingCameraTarget.NOTE_PHOTO) },
-                                onCaptureNoteVideo = { requestCameraAndLaunch(PendingCameraTarget.NOTE_VIDEO) },
+                                onCaptureNotePhoto = { requestCameraAndLaunch(DailyPageCameraTarget.NOTE_PHOTO) },
+                                onCaptureNoteVideo = { requestCameraAndLaunch(DailyPageCameraTarget.NOTE_VIDEO) },
                                 onOpenMedia = { viewingMedia = it },
                                 onUpdateMediaCaption = viewModel::onUpdateMediaCaption,
                                 onDeleteMedia = { item -> pendingDeleteMedia = item },
@@ -1029,8 +884,8 @@ fun DailyPageScreen(
                                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly),
                                         )
                                     },
-                                    onCaptureNotePhoto = { requestCameraAndLaunch(PendingCameraTarget.NOTE_PHOTO) },
-                                    onCaptureNoteVideo = { requestCameraAndLaunch(PendingCameraTarget.NOTE_VIDEO) },
+                                    onCaptureNotePhoto = { requestCameraAndLaunch(DailyPageCameraTarget.NOTE_PHOTO) },
+                                    onCaptureNoteVideo = { requestCameraAndLaunch(DailyPageCameraTarget.NOTE_VIDEO) },
                                     onOpenMedia = { viewingMedia = it },
                                     onUpdateMediaCaption = viewModel::onUpdateMediaCaption,
                                     onDeleteMedia = { item -> pendingDeleteMedia = item },
@@ -1179,7 +1034,7 @@ fun DailyPageScreen(
                 )
             },
             onTakeCameraPhoto = {
-                requestCameraAndLaunch(PendingCameraTarget.PAGE_BACKGROUND)
+                requestCameraAndLaunch(DailyPageCameraTarget.PAGE_BACKGROUND)
             },
             onRemovePhoto = {
                 viewModel.onBackgroundImageChanged(uiState.epochDay, null)

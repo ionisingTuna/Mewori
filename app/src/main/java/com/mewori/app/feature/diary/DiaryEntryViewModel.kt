@@ -1,6 +1,7 @@
 package com.mewori.app.feature.diary
 
 import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import com.mewori.app.feature.widget.MeworiWidgetProvider
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -8,6 +9,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import com.mewori.app.core.navigation.DiaryEntryRoute
+import com.mewori.app.core.util.LocalPhotoStorage
 import com.mewori.app.core.util.ThemePrefsCache
 import com.mewori.app.data.local.datastore.DiaryPaperStyle
 import com.mewori.app.data.local.datastore.UserPreferences
@@ -26,6 +28,8 @@ import com.mewori.app.domain.repository.DiaryRepository
 import com.mewori.app.domain.repository.MediaAttachmentRepository
 import com.mewori.app.domain.repository.StickerRepository
 import com.mewori.app.domain.repository.VoiceNoteRepository
+import com.mewori.app.ui.components.CameraCaptureMode
+import com.mewori.app.ui.components.runCameraImportWithCleanup
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -506,6 +510,66 @@ class DiaryEntryViewModel @Inject constructor(
         }
     }
 
+    fun onImportCapturedMedia(
+        mode: CameraCaptureMode,
+        uri: Uri,
+        tempFilePath: String?,
+        targetEpochDay: Long,
+    ) {
+        mediaImportScope.launch {
+            when (mode) {
+                CameraCaptureMode.PHOTO -> {
+                    runCameraImportWithCleanup(
+                        tempFilePath = tempFilePath,
+                        importMedia = {
+                            LocalPhotoStorage.importNotePhoto(appContext, uri, targetEpochDay)
+                                ?.let { savedPath -> savedPath to listOf(savedPath) }
+                        },
+                        persistMedia = { savedPath ->
+                            mediaAttachmentRepository.addAttachment(
+                                MediaAttachment(
+                                    epochDay = targetEpochDay,
+                                    pageIndex = DIARY_MEDIA_PAGE_INDEX,
+                                    type = MediaType.PHOTO,
+                                    filePath = savedPath,
+                                ),
+                            )
+                        },
+                        deleteTempFile = { path -> LocalPhotoStorage.deleteLocalImage(appContext, path) },
+                        deleteOrphanFiles = { paths ->
+                            LocalPhotoStorage.deleteLocalFiles(appContext, *paths.toTypedArray())
+                        },
+                    )
+                }
+
+                CameraCaptureMode.VIDEO -> {
+                    runCameraImportWithCleanup(
+                        tempFilePath = tempFilePath,
+                        importMedia = {
+                            LocalPhotoStorage.importNoteVideo(appContext, uri, targetEpochDay)
+                                ?.let { imported -> imported to listOf(imported.first, imported.second) }
+                        },
+                        persistMedia = { imported ->
+                            mediaAttachmentRepository.addAttachment(
+                                MediaAttachment(
+                                    epochDay = targetEpochDay,
+                                    pageIndex = DIARY_MEDIA_PAGE_INDEX,
+                                    type = MediaType.VIDEO,
+                                    filePath = imported.first,
+                                    thumbnailPath = imported.second,
+                                ),
+                            )
+                        },
+                        deleteTempFile = { path -> LocalPhotoStorage.deleteLocalImage(appContext, path) },
+                        deleteOrphanFiles = { paths ->
+                            LocalPhotoStorage.deleteLocalFiles(appContext, *paths.toTypedArray())
+                        },
+                    )
+                }
+            }
+        }
+    }
+
     fun onUpdateMediaCaption(id: Long, caption: String) {
         viewModelScope.launch {
             mediaAttachmentRepository.updateCaption(id, caption)
@@ -636,6 +700,10 @@ class DiaryEntryViewModel @Inject constructor(
         @OptIn(ExperimentalCoroutinesApi::class)
         private val stickerPersistScope = CoroutineScope(
             SupervisorJob() + Dispatchers.IO.limitedParallelism(1),
+        )
+
+        private val mediaImportScope = CoroutineScope(
+            SupervisorJob() + Dispatchers.IO,
         )
     }
 }
