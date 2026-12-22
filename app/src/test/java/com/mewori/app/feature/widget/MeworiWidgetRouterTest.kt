@@ -65,4 +65,11 @@ class MeworiWidgetRouterTest {
         assertFalse(summary.showProgress)
         assertFalse(summary.openSettingsOnClick)
     }
+
+    @Test
+    fun shouldUseExactMidnightRefresh_usesExactOnPreSOrWhenPermitted() {
+        assertTrue(MeworiWidgetRouter.shouldUseExactMidnightRefresh(sdkInt = 30, canScheduleExactAlarms = false))
+        assertTrue(MeworiWidgetRouter.shouldUseExactMidnightRefresh(sdkInt = 34, canScheduleExactAlarms = true))
+        assertFalse(MeworiWidgetRouter.shouldUseExactMidnightRefresh(sdkInt = 34, canScheduleExactAlarms = false))
+    }
 }

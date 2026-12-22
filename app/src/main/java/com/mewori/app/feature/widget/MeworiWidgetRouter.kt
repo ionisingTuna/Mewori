@@ -8,6 +8,7 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import com.mewori.app.MainActivity
 import com.mewori.app.core.util.ThemePrefsCache
 import com.mewori.app.data.local.datastore.UserPreferencesDataStore
@@ -191,16 +192,34 @@ object MeworiWidgetRouter {
         scheduleMidnightRefreshLocked(appContext)
     }
 
+    internal fun shouldUseExactMidnightRefresh(sdkInt: Int, canScheduleExactAlarms: Boolean): Boolean {
+        return sdkInt < Build.VERSION_CODES.S || canScheduleExactAlarms
+    }
+
     private fun scheduleMidnightRefreshLocked(appContext: Context) {
         val alarmManager = appContext.getSystemService(AlarmManager::class.java) ?: return
         val pi = midnightPendingIntent(appContext, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             ?: return
         val triggerAtMillis = nextMidnightTriggerMillis()
-        runCatching {
-            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
-        }.onFailure {
+        val canExact = shouldUseExactMidnightRefresh(
+            sdkInt = Build.VERSION.SDK_INT,
+            canScheduleExactAlarms = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms(),
+        )
+        val exactScheduled = if (canExact) {
             runCatching {
-                alarmManager.set(AlarmManager.RTC, triggerAtMillis, pi)
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
+                true
+            }.getOrDefault(false)
+        } else {
+            false
+        }
+        if (!exactScheduled) {
+            runCatching {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
+            }.onFailure {
+                runCatching {
+                    alarmManager.set(AlarmManager.RTC, triggerAtMillis, pi)
+                }
             }
         }
     }
