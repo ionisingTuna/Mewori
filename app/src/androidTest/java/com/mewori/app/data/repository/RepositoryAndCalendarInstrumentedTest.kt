@@ -34,7 +34,18 @@ class RepositoryAndCalendarInstrumentedTest {
     fun roomUpsertUpdate_repositoriesReturnPersistedId() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val db = Room.inMemoryDatabaseBuilder(context, MeworiDatabase::class.java).build()
-        val taskRepo = TaskRepositoryImpl(context, db, db.taskDao(), db.taskCompletionDao())
+        val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val prefsFile = File(context.cacheDir, "task_repo_test_${System.nanoTime()}.preferences_pb")
+        val dataStore = PreferenceDataStoreFactory.create(scope = scope) { prefsFile }
+        val userPrefs = UserPreferencesDataStore(context, dataStore)
+        val taskRepo = TaskRepositoryImpl(
+            context,
+            db,
+            db.taskDao(),
+            db.taskCompletionDao(),
+            db.taskExclusionDao(),
+            userPrefs,
+        )
         val specialDayRepo = SpecialDayRepositoryImpl(context, db.specialDayDao())
         val stickerRepo = StickerRepositoryImpl(db.stickerPlacementDao())
 
@@ -62,7 +73,9 @@ class RepositoryAndCalendarInstrumentedTest {
             )
             assertEquals(insertedStickerId, updatedStickerId)
         } finally {
+            scope.cancel()
             db.close()
+            prefsFile.delete()
         }
     }
 
@@ -108,7 +121,14 @@ class RepositoryAndCalendarInstrumentedTest {
         val dataStore = PreferenceDataStoreFactory.create(scope = scope) { prefsFile }
         val userPrefs = UserPreferencesDataStore(context, dataStore)
 
-        val taskRepo = TaskRepositoryImpl(context, db, db.taskDao(), db.taskCompletionDao())
+        val taskRepo = TaskRepositoryImpl(
+            context,
+            db,
+            db.taskDao(),
+            db.taskCompletionDao(),
+            db.taskExclusionDao(),
+            userPrefs,
+        )
         val extraPageRepo = ExtraPageRepositoryImpl(db, db.extraPageDao())
         val stickerRepo = StickerRepositoryImpl(db.stickerPlacementDao())
         val calendarRepo = CalendarRepositoryImpl(
