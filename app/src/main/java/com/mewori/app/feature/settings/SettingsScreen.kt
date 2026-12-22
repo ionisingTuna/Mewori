@@ -1359,13 +1359,21 @@ fun SettingsScreen(
                         BackupUiStatus.EXPORT_SUCCESS -> stringResource(id = R.string.settings_backup_export_ok)
                         BackupUiStatus.IMPORT_SUCCESS -> stringResource(id = R.string.settings_backup_import_ok)
                         BackupUiStatus.TOO_LARGE -> stringResource(id = R.string.settings_backup_too_large)
+                        BackupUiStatus.STORAGE_FULL -> stringResource(id = R.string.settings_backup_storage_full)
+                        BackupUiStatus.PERMISSION_DENIED -> stringResource(id = R.string.settings_backup_permission_denied)
+                        BackupUiStatus.IO_ERROR -> stringResource(id = R.string.settings_backup_io_error)
                         BackupUiStatus.FAILED -> stringResource(id = R.string.settings_backup_failed)
                     }
+                    val isBackupErrorStatus = backupStatus == BackupUiStatus.FAILED ||
+                        backupStatus == BackupUiStatus.TOO_LARGE ||
+                        backupStatus == BackupUiStatus.STORAGE_FULL ||
+                        backupStatus == BackupUiStatus.PERMISSION_DENIED ||
+                        backupStatus == BackupUiStatus.IO_ERROR
                     if (statusText != null) {
                         Text(
                             text = statusText,
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (backupStatus == BackupUiStatus.FAILED || backupStatus == BackupUiStatus.TOO_LARGE) {
+                            color = if (isBackupErrorStatus) {
                                 colors.alarmCoral
                             } else {
                                 colors.sakuraDeep

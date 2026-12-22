@@ -438,6 +438,9 @@
     <string name="settings_backup_import_ok">Backup restored. Restarting…</string>
     <string name="settings_backup_failed">Backup operation could not be completed.</string>
     <string name="settings_backup_too_large">Backup exceeds the 1 GB size limit.</string>
+    <string name="settings_backup_storage_full">Not enough storage space to save the backup.</string>
+    <string name="settings_backup_permission_denied">Permission denied while accessing the backup location.</string>
+    <string name="settings_backup_io_error">Could not write to the selected backup file.</string>
 
     <string name="widget_name">Mewori Today</string>
     <string name="widget_description">Shows today\'s tasks and progress on your home screen.</string>

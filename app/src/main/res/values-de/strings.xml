@@ -438,6 +438,9 @@
     <string name="settings_backup_import_ok">Sicherung wiederhergestellt. Neustart…</string>
     <string name="settings_backup_failed">Sicherungsvorgang konnte nicht abgeschlossen werden.</string>
     <string name="settings_backup_too_large">Die Sicherung überschreitet das Größenlimit von 1 GB.</string>
+    <string name="settings_backup_storage_full">Nicht genügend Speicherplatz zum Speichern der Sicherung.</string>
+    <string name="settings_backup_permission_denied">Zugriff auf den Sicherungsort wurde verweigert.</string>
+    <string name="settings_backup_io_error">In die ausgewählte Sicherungsdatei konnte nicht geschrieben werden.</string>
 
     <string name="widget_name">Mewori Heute</string>
     <string name="widget_description">Zeigt heutige Aufgaben und Fortschritt auf dem Startbildschirm.</string>

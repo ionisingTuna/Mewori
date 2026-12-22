@@ -44,6 +44,9 @@ enum class BackupUiStatus {
     EXPORT_SUCCESS,
     IMPORT_SUCCESS,
     TOO_LARGE,
+    STORAGE_FULL,
+    PERMISSION_DENIED,
+    IO_ERROR,
     FAILED,
 }
 
@@ -348,10 +351,10 @@ class SettingsViewModel @Inject constructor(
             if (!result.success) {
                 userPreferencesDataStore.setLastBackupAtMillis(previousLastBackup)
             }
-            _backupStatus.value = when {
-                result.success -> BackupUiStatus.EXPORT_SUCCESS
-                result.error == BackupExportError.TOO_LARGE -> BackupUiStatus.TOO_LARGE
-                else -> BackupUiStatus.FAILED
+            _backupStatus.value = if (result.success) {
+                BackupUiStatus.EXPORT_SUCCESS
+            } else {
+                mapExportErrorToUiStatus(result.error)
             }
             refreshStorageSummary()
         }
@@ -492,13 +495,22 @@ class SettingsViewModel @Inject constructor(
             if (result.success) {
                 userPreferencesDataStore.recordAutoBackupSync(result.exportedAtMillis, result.signature)
             }
-            _backupStatus.value = when {
-                result.success -> BackupUiStatus.EXPORT_SUCCESS
-                result.error == BackupExportError.TOO_LARGE -> BackupUiStatus.TOO_LARGE
-                else -> BackupUiStatus.FAILED
+            _backupStatus.value = if (result.success) {
+                BackupUiStatus.EXPORT_SUCCESS
+            } else {
+                mapExportErrorToUiStatus(result.error)
             }
             refreshStorageSummary()
         }
+    }
+
+    private fun mapExportErrorToUiStatus(error: BackupExportError): BackupUiStatus = when (error) {
+        BackupExportError.NONE -> BackupUiStatus.EXPORT_SUCCESS
+        BackupExportError.TOO_LARGE -> BackupUiStatus.TOO_LARGE
+        BackupExportError.INSUFFICIENT_STORAGE -> BackupUiStatus.STORAGE_FULL
+        BackupExportError.PERMISSION_DENIED -> BackupUiStatus.PERMISSION_DENIED
+        BackupExportError.IO_ERROR -> BackupUiStatus.IO_ERROR
+        BackupExportError.FAILED -> BackupUiStatus.FAILED
     }
 
     fun onAutoBackupImportFromFolder() {

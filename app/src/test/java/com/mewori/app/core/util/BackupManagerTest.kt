@@ -773,4 +773,85 @@ class BackupManagerTest {
         assertEquals("content://this-device/tree/primary%3AMeworiSync", merged[folderKey])
         assertEquals("legacy-archive-sig-42", merged[lastSyncSigKey])
     }
+
+    @Test
+    fun classifyExportFailure_distinguishesStoragePermissionIoAndSizeErrors() {
+        assertEquals(
+            BackupExportError.TOO_LARGE,
+            BackupManager.classifyExportFailure(BackupTooLargeException("too big")),
+        )
+        assertEquals(
+            BackupExportError.PERMISSION_DENIED,
+            BackupManager.classifyExportFailure(SecurityException("Permission denied")),
+        )
+        assertEquals(
+            BackupExportError.INSUFFICIENT_STORAGE,
+            BackupManager.classifyExportFailure(
+                java.io.IOException("write failed: ENOSPC (No space left on device)"),
+            ),
+        )
+        assertEquals(
+            BackupExportError.INSUFFICIENT_STORAGE,
+            BackupManager.classifyExportFailure(
+                RuntimeException("wrapper", java.io.IOException("Disk quota exceeded")),
+            ),
+        )
+        assertEquals(
+            BackupExportError.IO_ERROR,
+            BackupManager.classifyExportFailure(java.io.FileNotFoundException("missing uri")),
+        )
+        assertEquals(
+            BackupExportError.FAILED,
+            BackupManager.classifyExportFailure(IllegalStateException("unexpected")),
+        )
+    }
+
+    @Test
+    fun verifyStagedExportArchive_validatesV1AndV2AndRejectsTruncatedOrCorruptFiles() {
+        val db = createFakeSqliteDb("staged_verify.db")
+        val manifestV1 = MeworiBackupManifest(
+            formatVersion = BackupManager.FORMAT_VERSION_V1,
+            dbSchemaVersion = BackupManager.CURRENT_DB_SCHEMA_VERSION,
+            dbSha256 = BackupManager.sha256Hex(db),
+        )
+        val v1File = tempFolder.newFile("staged_v1.mewori")
+        FileOutputStream(v1File).use { out ->
+            BackupManager.writeMeworiArchive(out, manifestV1, db, null, emptyList())
+        }
+        assertTrue(BackupManager.verifyStagedExportArchive(v1File, encrypted = false))
+        assertFalse(BackupManager.verifyStagedExportArchive(v1File, encrypted = true))
+
+        val truncatedV1 = tempFolder.newFile("staged_v1_trunc.mewori").apply {
+            writeBytes(v1File.readBytes().copyOf(v1File.length().toInt() / 2))
+        }
+        assertFalse(BackupManager.verifyStagedExportArchive(truncatedV1, encrypted = false))
+
+        val v2File = tempFolder.newFile("staged_v2.mewori")
+        val scratch = tempFolder.newFile("staged_v2_scratch.zip")
+        FileOutputStream(v2File).use { out ->
+            BackupManager.writeEncryptedMeworiArchive(
+                outputStream = out,
+                manifest = manifestV1.copy(formatVersion = BackupManager.FORMAT_VERSION_V2),
+                dbFile = db,
+                prefsFile = null,
+                mediaEntries = emptyList(),
+                password = "verify-password",
+                scratchZipFile = scratch,
+                iterations = BackupManager.V2_MIN_ITERATIONS,
+                chunkSize = BackupManager.V2_MIN_CHUNK_SIZE,
+            )
+        }
+        assertTrue(BackupManager.verifyStagedExportArchive(v2File, encrypted = true))
+        assertFalse(BackupManager.verifyStagedExportArchive(v2File, encrypted = false))
+
+        val truncatedV2 = tempFolder.newFile("staged_v2_trunc.mewori").apply {
+            writeBytes(v2File.readBytes().copyOf(v2File.length().toInt() - 4))
+        }
+        assertFalse(BackupManager.verifyStagedExportArchive(truncatedV2, encrypted = true))
+
+        val trailingV2 = tempFolder.newFile("staged_v2_trailing.mewori").apply {
+            writeBytes(v2File.readBytes() + byteArrayOf(0x01))
+        }
+        assertFalse(BackupManager.verifyStagedExportArchive(trailingV2, encrypted = true))
+    }
 }

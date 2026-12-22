@@ -69,6 +69,9 @@ enum class BackupImportError {
 enum class BackupExportError {
     NONE,
     TOO_LARGE,
+    INSUFFICIENT_STORAGE,
+    PERMISSION_DENIED,
+    IO_ERROR,
     FAILED,
 }
 
@@ -185,16 +188,20 @@ object BackupManager {
                 if (!staged.success) {
                     return@withLock staged
                 }
+                if (!verifyStagedExportArchive(tempArchiveFile, encrypted = !password.isNullOrEmpty())) {
+                    return@withLock BackupExportResult(success = false, error = BackupExportError.FAILED)
+                }
                 val outStream = openTruncatedOutputStream(context, destinationUri)
-                    ?: return@withLock BackupExportResult(success = false, error = BackupExportError.FAILED)
+                    ?: return@withLock BackupExportResult(success = false, error = BackupExportError.IO_ERROR)
                 outStream.use { out ->
                     FileInputStream(tempArchiveFile).use { input ->
                         input.copyTo(out)
                     }
+                    out.flush()
                 }
                 BackupExportResult(success = true, error = BackupExportError.NONE)
-            } catch (_: Throwable) {
-                BackupExportResult(success = false, error = BackupExportError.FAILED)
+            } catch (t: Throwable) {
+                BackupExportResult(success = false, error = classifyExportFailure(t))
             } finally {
                 tempArchiveFile.delete()
             }
@@ -347,15 +354,117 @@ object BackupManager {
             } catch (_: BackupTooLargeException) {
                 destinationFile.delete()
                 BackupExportResult(success = false, error = BackupExportError.TOO_LARGE)
-            } catch (_: Throwable) {
+            } catch (t: Throwable) {
                 destinationFile.delete()
-                BackupExportResult(success = false, error = BackupExportError.FAILED)
+                BackupExportResult(success = false, error = classifyExportFailure(t))
             }
         } finally {
             snapshotFile.delete()
             tempZipFile.delete()
             activeBackupOperations.decrementAndGet()
         }
+    }
+
+    internal fun classifyExportFailure(throwable: Throwable): BackupExportError {
+        val chain = generateSequence(throwable) { it.cause }
+        for (t in chain) {
+            if (t is BackupTooLargeException) return BackupExportError.TOO_LARGE
+            if (t is SecurityException) return BackupExportError.PERMISSION_DENIED
+            if (isInsufficientStorageThrowable(t)) return BackupExportError.INSUFFICIENT_STORAGE
+        }
+        if (chain.any { it is IOException }) {
+            return BackupExportError.IO_ERROR
+        }
+        return BackupExportError.FAILED
+    }
+
+    private fun isInsufficientStorageThrowable(t: Throwable): Boolean {
+        val errnoField = runCatching {
+            if (t.javaClass.name == "android.system.ErrnoException") {
+                t.javaClass.getField("errno").getInt(t)
+            } else {
+                null
+            }
+        }.getOrNull()
+        if (errnoField != null && (errnoField == 28 || errnoField == 122)) { // ENOSPC / EDQUOT
+            return true
+        }
+        val msg = t.message.orEmpty()
+        return msg.contains("ENOSPC", ignoreCase = true) ||
+            msg.contains("No space left", ignoreCase = true) ||
+            msg.contains("EDQUOT", ignoreCase = true) ||
+            msg.contains("Disk quota", ignoreCase = true) ||
+            msg.contains("not enough space", ignoreCase = true)
+    }
+
+    internal fun verifyStagedExportArchive(archiveFile: File, encrypted: Boolean): Boolean {
+        if (!archiveFile.isFile || archiveFile.length() <= MAGIC_HEADER.size) return false
+        return runCatching {
+            BufferedInputStream(FileInputStream(archiveFile)).use { input ->
+                val expectedMagic = if (encrypted) MAGIC_HEADER_V2 else MAGIC_HEADER
+                val header = ByteArray(expectedMagic.size)
+                if (readFully(input, header) != expectedMagic.size || !header.contentEquals(expectedMagic)) {
+                    return@runCatching false
+                }
+                if (encrypted) {
+                    val saltAndIv = ByteArray(V2_SALT_BYTES + V2_IV_BYTES)
+                    if (readFully(input, saltAndIv) != saltAndIv.size) return@runCatching false
+                    val iterBytes = ByteArray(4)
+                    if (readFully(input, iterBytes) != 4) return@runCatching false
+                    val iterations = decodeBigEndianInt(iterBytes)
+                    if (iterations !in V2_MIN_ITERATIONS..V2_MAX_ITERATIONS) return@runCatching false
+                    val chunkSizeBytes = ByteArray(4)
+                    if (readFully(input, chunkSizeBytes) != 4) return@runCatching false
+                    val chunkSize = decodeBigEndianInt(chunkSizeBytes)
+                    if (chunkSize !in V2_MIN_CHUNK_SIZE..V2_MAX_CHUNK_SIZE) return@runCatching false
+
+                    val frameHeader = ByteArray(5)
+                    val sink = ByteArray(8192)
+                    var sawFinal = false
+                    while (true) {
+                        if (readFully(input, frameHeader) != frameHeader.size) return@runCatching false
+                        val plainLen = decodeBigEndianInt(frameHeader)
+                        val flags = frameHeader[4]
+                        if (plainLen !in 1..chunkSize ||
+                            (flags != V2_CHUNK_FLAG_MORE && flags != V2_CHUNK_FLAG_FINAL)
+                        ) {
+                            return@runCatching false
+                        }
+                        var remaining = plainLen.toLong() + V2_GCM_TAG_BYTES
+                        while (remaining > 0L) {
+                            val toRead = minOf(remaining, sink.size.toLong()).toInt()
+                            val read = input.read(sink, 0, toRead)
+                            if (read <= 0) return@runCatching false
+                            remaining -= read
+                        }
+                        if (flags == V2_CHUNK_FLAG_FINAL) {
+                            sawFinal = true
+                            break
+                        }
+                    }
+                    sawFinal && input.read() == -1
+                } else {
+                    var sawManifest = false
+                    var sawDb = false
+                    ZipInputStream(input).use { zip ->
+                        val sink = ByteArray(8192)
+                        var entry = zip.nextEntry
+                        while (entry != null) {
+                            when (entry.name) {
+                                MANIFEST_ENTRY -> sawManifest = true
+                                DB_ENTRY -> sawDb = true
+                            }
+                            while (zip.read(sink) > 0) {
+                                // Validate ZIP stream CRC/framing
+                            }
+                            zip.closeEntry()
+                            entry = zip.nextEntry
+                        }
+                    }
+                    sawManifest && sawDb
+                }
+            }
+        }.getOrDefault(false)
     }
 
     private fun openTruncatedOutputStream(context: Context, uri: Uri): OutputStream? {
