@@ -9,6 +9,8 @@ import androidx.datastore.preferences.core.PreferencesFileSerializer
 import com.mewori.app.BuildConfig
 import com.mewori.app.MainActivity
 import com.mewori.app.core.alarm.AlarmScheduler
+import com.mewori.app.core.media.VoicePlaybackService
+import com.mewori.app.core.media.VoiceRecordingService
 import com.mewori.app.data.local.datastore.UserPreferences
 import com.mewori.app.data.local.datastore.UserPreferencesDataStore
 import com.mewori.app.data.local.db.MeworiDatabase
@@ -334,6 +336,8 @@ object BackupManager {
             val targetDb = context.getDatabasePath(MeworiDatabase.DATABASE_NAME)
             val targetPrefs = File(context.filesDir, PREFS_ENTRY)
 
+            VoiceRecordingService.stop(context)
+            VoicePlaybackService.stop(context)
             runCatching {
                 database.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(TRUNCATE)").use { cursor ->
                     cursor.moveToFirst()

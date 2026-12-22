@@ -9,6 +9,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.mewori.app.MainActivity
 import com.mewori.app.R
+import com.mewori.app.core.util.AppLocaleManager
 import com.mewori.app.core.util.ThemePrefsCache
 import com.mewori.app.data.local.datastore.UserPreferences
 import com.mewori.app.domain.model.AlarmHistoryStatus
@@ -232,18 +233,19 @@ class AlarmReceiver : BroadcastReceiver() {
             soundUri = soundUri,
         )
 
+        val localizedContext = AppLocaleManager.wrapForWidgets(context)
         val snoozeMinutes = ThemePrefsCache.readSnoozeMinutes(context)
         val notification = NotificationCompat.Builder(context, AlarmNotificationChannels.MISSED_ALARM_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_alarm_notification)
-            .setContentTitle(title.ifBlank { context.getString(R.string.app_name) })
-            .setContentText(notes.ifBlank { context.getString(R.string.alarm_notification_default_text) })
+            .setContentTitle(title.ifBlank { localizedContext.getString(R.string.app_name) })
+            .setContentText(notes.ifBlank { localizedContext.getString(R.string.alarm_notification_default_text) })
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
             .setContentIntent(contentIntent)
-            .addAction(0, context.getString(R.string.alarm_action_dismiss), dismissIntent)
-            .addAction(0, context.getString(R.string.alarm_action_snooze, snoozeMinutes), snoozeIntent)
+            .addAction(0, localizedContext.getString(R.string.alarm_action_dismiss), dismissIntent)
+            .addAction(0, localizedContext.getString(R.string.alarm_action_snooze, snoozeMinutes), snoozeIntent)
             .build()
 
         runCatching {

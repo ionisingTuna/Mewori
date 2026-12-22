@@ -148,4 +148,15 @@ class LocalPhotoStorageTest {
             rootDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun resolveAudioExtension_mapsCommonAudioMimeTypesAndFallsBackToM4a() {
+        assertEquals("mp3", LocalPhotoStorage.resolveAudioExtension("audio/mpeg"))
+        assertEquals("mp3", LocalPhotoStorage.resolveAudioExtension("audio/mp3"))
+        assertEquals("ogg", LocalPhotoStorage.resolveAudioExtension("audio/ogg"))
+        assertEquals("wav", LocalPhotoStorage.resolveAudioExtension("audio/wav"))
+        assertEquals("flac", LocalPhotoStorage.resolveAudioExtension("audio/flac"))
+        assertEquals("m4a", LocalPhotoStorage.resolveAudioExtension("audio/mp4"))
+        assertEquals("m4a", LocalPhotoStorage.resolveAudioExtension(null))
+    }
 }

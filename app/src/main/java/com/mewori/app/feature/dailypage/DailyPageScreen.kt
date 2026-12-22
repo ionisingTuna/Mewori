@@ -177,11 +177,12 @@ fun DailyPageScreen(
         peekingItem = null
     }
 
+    val initialPageSlot = uiState.activePageSlot.coerceIn(0, (uiState.totalPages - 1).coerceAtLeast(0))
     val pagerState = rememberPagerState(
-        initialPage = 0,
+        initialPage = initialPageSlot,
         pageCount = { uiState.totalPages },
     )
-    var lastSettledPage by remember { mutableIntStateOf(0) }
+    var lastSettledPage by remember { mutableIntStateOf(initialPageSlot) }
     var lastEpochDay by remember { mutableLongStateOf(uiState.epochDay) }
     var selectedStickerId by remember { mutableStateOf<Long?>(null) }
     val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
@@ -204,6 +205,15 @@ fun DailyPageScreen(
             if (playingVoiceNoteId != null) {
                 VoicePlaybackService.stop(context)
             }
+        }
+    }
+
+    LaunchedEffect(uiState.activePageSlot, uiState.totalPages, uiState.isLoading) {
+        if (uiState.isLoading) return@LaunchedEffect
+        val target = uiState.activePageSlot.coerceIn(0, (uiState.totalPages - 1).coerceAtLeast(0))
+        if (pagerState.currentPage != target && uiState.pendingPageScrollSlot == null) {
+            lastSettledPage = target
+            pagerState.scrollToPage(target)
         }
     }
 

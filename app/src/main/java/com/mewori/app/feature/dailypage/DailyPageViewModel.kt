@@ -182,9 +182,12 @@ class DailyPageViewModel @Inject constructor(
     private val alarmScheduler: AlarmScheduler,
 ) : ViewModel() {
 
-    private val initialEpochDay = savedStateHandle.toRoute<DailyPageRoute>().epochDay
-    private val selectedEpochDayFlow = MutableStateFlow(initialEpochDay)
-    private val activePageSlotFlow = MutableStateFlow(0)
+    private val selectedEpochDayFlow = restoreEpochDayFlow(
+        savedStateHandle = savedStateHandle,
+        fallbackEpochDay = savedStateHandle.toRoute<DailyPageRoute>().epochDay,
+    )
+    private val initialEpochDay = selectedEpochDayFlow.value
+    private val activePageSlotFlow = restorePageSlotFlow(savedStateHandle)
     private val pendingPageScrollSlotFlow = MutableStateFlow<Int?>(null)
     private val editorStateFlow = MutableStateFlow(TaskEditorState())
     private val specialDayEditorFlow = MutableStateFlow(SpecialDayEditorState())
@@ -437,6 +440,18 @@ class DailyPageViewModel @Inject constructor(
     }
 
     companion object {
+        internal const val KEY_SELECTED_DAY = "dailySelectedDay"
+        internal const val KEY_PAGE_SLOT = "dailyPageSlot"
+
+        internal fun restoreEpochDayFlow(
+            savedStateHandle: SavedStateHandle,
+            fallbackEpochDay: Long,
+        ) = savedStateHandle.getMutableStateFlow(KEY_SELECTED_DAY, fallbackEpochDay)
+
+        internal fun restorePageSlotFlow(
+            savedStateHandle: SavedStateHandle,
+        ) = savedStateHandle.getMutableStateFlow(KEY_PAGE_SLOT, 0)
+
         @OptIn(ExperimentalCoroutinesApi::class)
         private val notePersistScope = CoroutineScope(
             SupervisorJob() + Dispatchers.IO.limitedParallelism(1),

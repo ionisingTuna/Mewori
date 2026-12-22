@@ -41,6 +41,8 @@ object LocalPhotoStorage {
     private const val MAX_DIMENSION_PX = 1600
     private const val MAX_THUMB_PX = 480
     internal const val MAX_NOTE_VIDEO_BYTES = 100L * 1024L * 1024L
+    internal const val MAX_AUDIO_FILE_BYTES = 50L * 1024L * 1024L
+    internal const val MAX_ALARM_SOUND_BYTES = 25L * 1024L * 1024L
 
     fun createCameraCaptureUri(context: Context): Pair<Uri, File> {
         val cacheDir = File(context.cacheDir, CAMERA_CACHE_FOLDER).apply { mkdirs() }
@@ -170,19 +172,42 @@ object LocalPhotoStorage {
         return true
     }
 
+    internal fun resolveAudioExtension(mime: String?): String {
+        val value = mime.orEmpty()
+        return when {
+            value.contains("mpeg", ignoreCase = true) || value.contains("mp3", ignoreCase = true) -> "mp3"
+            value.contains("ogg", ignoreCase = true) -> "ogg"
+            value.contains("wav", ignoreCase = true) -> "wav"
+            value.contains("flac", ignoreCase = true) -> "flac"
+            else -> "m4a"
+        }
+    }
+
     suspend fun importAudioFile(
         context: Context,
         sourceUri: Uri,
         epochDay: Long,
     ): String? = withContext(Dispatchers.IO) {
+        val declaredSize = runCatching {
+            context.contentResolver.openAssetFileDescriptor(sourceUri, "r")?.use { it.length }
+        }.getOrNull()
+        if (declaredSize != null && declaredSize > MAX_AUDIO_FILE_BYTES) {
+            return@withContext null
+        }
         val dir = File(context.filesDir, VOICE_FOLDER_NAME).apply { mkdirs() }
-        val targetFile = File(dir, "audio_${epochDay}_${uniqueToken()}.m4a")
+        val mime = runCatching { context.contentResolver.getType(sourceUri) }.getOrNull()
+        val ext = resolveAudioExtension(mime)
+        val targetFile = File(dir, "audio_${epochDay}_${uniqueToken()}.$ext")
         runCatching {
-            context.contentResolver.openInputStream(sourceUri)?.use { input ->
+            val copiedWithinLimit = context.contentResolver.openInputStream(sourceUri)?.use { input ->
                 FileOutputStream(targetFile).use { output ->
-                    input.copyTo(output)
+                    copyStreamWithLimit(input, output, MAX_AUDIO_FILE_BYTES)
                 }
             } ?: return@withContext null
+            if (!copiedWithinLimit || targetFile.length() <= 0L) {
+                runCatching { if (targetFile.exists()) targetFile.delete() }
+                return@withContext null
+            }
             targetFile.absolutePath
         }.onFailure {
             runCatching { if (targetFile.exists()) targetFile.delete() }
@@ -208,24 +233,24 @@ object LocalPhotoStorage {
         context: Context,
         sourceUri: Uri,
     ): String? = withContext(Dispatchers.IO) {
-        val dir = File(context.filesDir, ALARM_SOUNDS_FOLDER).apply { mkdirs() }
-        val mime = runCatching { context.contentResolver.getType(sourceUri) }.getOrNull().orEmpty()
-        val ext = when {
-            mime.contains("mpeg", ignoreCase = true) || mime.contains("mp3", ignoreCase = true) -> "mp3"
-            mime.contains("ogg", ignoreCase = true) -> "ogg"
-            mime.contains("wav", ignoreCase = true) -> "wav"
-            mime.contains("flac", ignoreCase = true) -> "flac"
-            else -> "m4a"
+        val declaredSize = runCatching {
+            context.contentResolver.openAssetFileDescriptor(sourceUri, "r")?.use { it.length }
+        }.getOrNull()
+        if (declaredSize != null && declaredSize > MAX_ALARM_SOUND_BYTES) {
+            return@withContext null
         }
+        val dir = File(context.filesDir, ALARM_SOUNDS_FOLDER).apply { mkdirs() }
+        val mime = runCatching { context.contentResolver.getType(sourceUri) }.getOrNull()
+        val ext = resolveAudioExtension(mime)
         val targetFile = File(dir, "alarm_${uniqueToken()}.$ext")
         runCatching {
-            context.contentResolver.openInputStream(sourceUri)?.use { input ->
+            val copiedWithinLimit = context.contentResolver.openInputStream(sourceUri)?.use { input ->
                 FileOutputStream(targetFile).use { output ->
-                    input.copyTo(output)
+                    copyStreamWithLimit(input, output, MAX_ALARM_SOUND_BYTES)
                 }
             } ?: return@withContext null
-            if (targetFile.length() <= 0L) {
-                targetFile.delete()
+            if (!copiedWithinLimit || targetFile.length() <= 0L) {
+                runCatching { if (targetFile.exists()) targetFile.delete() }
                 return@withContext null
             }
             targetFile.absolutePath

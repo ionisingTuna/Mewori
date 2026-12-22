@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.Build
 import com.mewori.app.MainActivity
 import com.mewori.app.R
+import com.mewori.app.core.util.AppLocaleManager
 import com.mewori.app.domain.model.SpecialDay
 import com.mewori.app.domain.model.SpecialDayRepeat
 import com.mewori.app.domain.model.TaskItem
@@ -124,6 +125,7 @@ class AlarmScheduler @Inject constructor(
 
         val nowMillis = System.currentTimeMillis()
         val targetDate = resolveNextSpecialDayTargetDate(specialDay, fromDate, nowMillis) ?: return
+        val localizedContext = AppLocaleManager.wrapForWidgets(context)
         val daysBefore = specialDay.remindDaysBefore.coerceIn(0, MAX_SPECIAL_DAY_OFFSETS)
 
         for (offset in 0..daysBefore) {
@@ -137,16 +139,16 @@ class AlarmScheduler @Inject constructor(
             if (triggerMillis <= nowMillis) continue
 
             val countdownNote = when (offset) {
-                0 -> context.getString(
+                0 -> localizedContext.getString(
                     R.string.alarm_special_day_today,
                     specialDay.title,
                     specialDay.categoryLabel,
                 )
-                1 -> context.getString(
+                1 -> localizedContext.getString(
                     R.string.alarm_special_day_tomorrow,
                     specialDay.title,
                 )
-                else -> context.resources.getQuantityString(
+                else -> localizedContext.resources.getQuantityString(
                     R.plurals.alarm_special_day_days_left,
                     offset,
                     specialDay.title,

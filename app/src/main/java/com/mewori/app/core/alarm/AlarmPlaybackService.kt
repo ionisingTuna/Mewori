@@ -3,6 +3,7 @@ package com.mewori.app.core.alarm
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
@@ -21,6 +22,9 @@ import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.mewori.app.R
+import com.mewori.app.core.media.VoicePlaybackService
+import com.mewori.app.core.media.VoiceRecordingService
+import com.mewori.app.core.util.AppLocaleManager
 import com.mewori.app.core.util.ThemePrefsCache
 import com.mewori.app.domain.model.AlarmHistoryStatus
 import com.mewori.app.domain.repository.AlarmHistoryRepository
@@ -65,9 +69,15 @@ class AlarmPlaybackService : Service() {
         stopSelf()
     }
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLocaleManager.wrapContext(newBase))
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        VoiceRecordingService.stop(this)
+        VoicePlaybackService.stop(this)
         isDestroyed = false
         isRunning = true
         val gen = activeGeneration.incrementAndGet()
