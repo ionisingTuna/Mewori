@@ -139,24 +139,20 @@ class AlarmPlaybackService : Service() {
                     )
                 }.getOrDefault(-1L)
                 if (historyId <= 0L) return@withContext
-                val earlyStatus = pendingEarlyStatus.getAndSet(null)
-                if (earlyStatus != null) {
-                    runCatching {
-                        alarmHistoryRepository.updateStatus(historyId, earlyStatus)
+                val earlyStatus = withContext(Dispatchers.Main.immediate) {
+                    val pending = pendingEarlyStatus.getAndSet(null)
+                    if (pending != null || isDestroyed || activeGeneration.get() != gen) {
+                        return@withContext pending
                     }
-                    return@withContext
-                }
-                if (isDestroyed || activeGeneration.get() != gen) return@withContext
-                currentHistoryId = historyId
-                val updatedNotification = buildAlarmNotification(
-                    taskId = taskId,
-                    historyId = historyId,
-                    title = title,
-                    notes = notes,
-                    epochDay = epochDay,
-                    soundUri = soundUriString,
-                )
-                if (!isDestroyed && activeGeneration.get() == gen) {
+                    currentHistoryId = historyId
+                    val updatedNotification = buildAlarmNotification(
+                        taskId = taskId,
+                        historyId = historyId,
+                        title = title,
+                        notes = notes,
+                        epochDay = epochDay,
+                        soundUri = soundUriString,
+                    )
                     getSystemService(NotificationManager::class.java)
                         ?.notify(FOREGROUND_NOTIFICATION_ID, updatedNotification)
                     broadcastAlarmUpdated(
@@ -167,6 +163,12 @@ class AlarmPlaybackService : Service() {
                         epochDay = epochDay,
                         soundUri = soundUriString,
                     )
+                    null
+                }
+                if (earlyStatus != null) {
+                    runCatching {
+                        alarmHistoryRepository.updateStatus(historyId, earlyStatus)
+                    }
                 }
             }
         }
@@ -188,6 +190,9 @@ class AlarmPlaybackService : Service() {
         stopAlarmSound()
         stopVibration()
         releaseWakeLock()
+        runCatching {
+            getSystemService(NotificationManager::class.java)?.cancel(FOREGROUND_NOTIFICATION_ID)
+        }
         sendBroadcast(
             Intent(AlarmExtras.ACTION_ALARM_STOPPED).setPackage(packageName),
         )

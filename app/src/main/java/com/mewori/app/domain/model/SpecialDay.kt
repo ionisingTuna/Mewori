@@ -95,18 +95,30 @@ data class SpecialDay(
         }
     }
 
-    fun nextOccurrenceOnOrAfter(fromDate: LocalDate): LocalDate? {
+    fun activeOccurrenceStartOn(date: LocalDate): LocalDate? {
         val start = baseDate
+        if (date.isBefore(start)) return null
+        val span = spanDays
         if (repeatRule == SpecialDayRepeat.NONE) {
-            val end = effectiveEndDate
-            return when {
-                fromDate.isAfter(end) -> null
-                fromDate.isBefore(start) -> start
-                else -> fromDate
+            return if (!date.isAfter(effectiveEndDate)) start else null
+        }
+        if (span == 0L) {
+            return if (matchesStartDate(date, start)) date else null
+        }
+        val searchSpan = minOf(span, MAX_MULTI_DAY_SPAN)
+        for (offset in 0L..searchSpan) {
+            val candidateStart = date.minusDays(offset)
+            if (!candidateStart.isBefore(start) && matchesStartDate(candidateStart, start)) {
+                return candidateStart
             }
         }
-        if (isMultiDay && occursOn(fromDate)) {
-            return fromDate
+        return null
+    }
+
+    fun nextStartOccurrenceOnOrAfter(fromDate: LocalDate): LocalDate? {
+        val start = baseDate
+        if (repeatRule == SpecialDayRepeat.NONE) {
+            return if (!start.isBefore(fromDate)) start else null
         }
         val anchor = if (fromDate.isBefore(start)) start else fromDate
         return when (repeatRule) {
@@ -149,6 +161,22 @@ data class SpecialDay(
                 candidate
             }
         }
+    }
+
+    fun nextOccurrenceOnOrAfter(fromDate: LocalDate): LocalDate? {
+        val start = baseDate
+        if (repeatRule == SpecialDayRepeat.NONE) {
+            val end = effectiveEndDate
+            return when {
+                fromDate.isAfter(end) -> null
+                fromDate.isBefore(start) -> start
+                else -> fromDate
+            }
+        }
+        if (isMultiDay && occursOn(fromDate)) {
+            return fromDate
+        }
+        return nextStartOccurrenceOnOrAfter(fromDate)
     }
 
     fun occurrencesInRange(startDate: LocalDate, endDate: LocalDate): List<LocalDate> {

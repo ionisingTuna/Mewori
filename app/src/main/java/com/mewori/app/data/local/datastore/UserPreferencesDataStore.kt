@@ -13,9 +13,15 @@ import com.mewori.app.core.util.ThemePrefsCache
 import com.mewori.app.data.local.db.entity.DailyPageEntity
 import com.mewori.app.domain.model.StickerCatalog
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.shareIn
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -25,16 +31,11 @@ class UserPreferencesDataStore @Inject constructor(
     @ApplicationContext private val appContext: Context,
     private val dataStore: DataStore<Preferences>,
 ) {
+    private val prefsScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     val preferencesFlow: Flow<UserPreferences> = dataStore.data
-        .catch { exception ->
-            if (exception is IOException) {
-                emit(emptyPreferences())
-            } else {
-                throw exception
-            }
-        }
-        .map { prefs ->
-            val parsed = parsePreferences(prefs)
+        .onEach { raw ->
+            val parsed = parsePreferences(raw)
             ThemePrefsCache.saveIfChanged(
                 appContext,
                 parsed.themeMode,
@@ -54,8 +55,20 @@ class UserPreferencesDataStore @Inject constructor(
             if (ThemePrefsCache.readUse24HourTime(appContext) != parsed.use24HourTime) {
                 ThemePrefsCache.saveUse24HourTime(appContext, parsed.use24HourTime)
             }
-            parsed
         }
+        .catch { exception ->
+            if (exception is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw exception
+            }
+        }
+        .map { prefs -> parsePreferences(prefs) }
+        .shareIn(
+            scope = prefsScope,
+            started = SharingStarted.Eagerly,
+            replay = 1,
+        )
 
     suspend fun setDefaultTemplateId(templateId: String) {
         dataStore.edit { prefs -> prefs[Keys.DEFAULT_TEMPLATE_ID] = templateId }

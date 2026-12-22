@@ -102,4 +102,26 @@ class RepeatingTaskAndSpecialDayRangeTest {
             holiday.occurrencesInRange(LocalDate.of(2027, 12, 1), LocalDate.of(2027, 12, 31)).size,
         )
     }
+
+    @Test
+    fun `yearly multi-day special day resolves activeOccurrenceStartOn and nextStartOccurrenceOnOrAfter accurately`() {
+        val start = LocalDate.of(2026, 12, 24)
+        val end = LocalDate.of(2026, 12, 26)
+        val holiday = SpecialDay(
+            id = 12L,
+            epochDay = start.toEpochDay(),
+            endEpochDay = end.toEpochDay(),
+            title = "Winter Break",
+            repeatRule = SpecialDayRepeat.YEARLY,
+        )
+
+        // Mid-span in 2027 (Dec 25) must anchor back to Dec 24, 2027 (not slide to Dec 25–27)
+        assertEquals(LocalDate.of(2027, 12, 24), holiday.activeOccurrenceStartOn(LocalDate.of(2027, 12, 25)))
+        assertEquals(LocalDate.of(2027, 12, 24), holiday.activeOccurrenceStartOn(LocalDate.of(2027, 12, 26)))
+        assertNull(holiday.activeOccurrenceStartOn(LocalDate.of(2027, 12, 27)))
+
+        // Next start occurrence on or after Dec 25, 2027 must be Dec 24, 2028
+        assertEquals(LocalDate.of(2028, 12, 24), holiday.nextStartOccurrenceOnOrAfter(LocalDate.of(2027, 12, 25)))
+        assertEquals(LocalDate.of(2027, 12, 24), holiday.nextStartOccurrenceOnOrAfter(LocalDate.of(2027, 12, 24)))
+    }
 }

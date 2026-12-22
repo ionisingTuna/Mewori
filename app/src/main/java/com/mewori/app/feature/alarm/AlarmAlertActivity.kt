@@ -91,7 +91,10 @@ class AlarmAlertActivity : ComponentActivity() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
                 AlarmExtras.ACTION_ALARM_STOPPED -> finish()
-                AlarmExtras.ACTION_ALARM_UPDATED -> applyAlarmIntent(intent)
+                AlarmExtras.ACTION_ALARM_UPDATED -> {
+                    setIntent(intent)
+                    applyAlarmIntent(intent)
+                }
             }
         }
     }

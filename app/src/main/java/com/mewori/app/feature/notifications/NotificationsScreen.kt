@@ -29,6 +29,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,7 +40,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.mewori.app.R
 import com.mewori.app.core.util.LocalCalendarSystem
 import com.mewori.app.core.util.LocalUse24HourTime
@@ -66,6 +70,15 @@ fun NotificationsScreen(
     val colors = MeworiThemeTokens.colors
     var pendingDeleteId by remember { mutableStateOf<Long?>(null) }
     var showClearAllConfirm by remember { mutableStateOf(false) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val hasUnread = items.any { !it.isRead }
+    LaunchedEffect(lifecycleOwner, hasUnread) {
+        if (!hasUnread) return@LaunchedEffect
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            viewModel.markAllAsRead()
+        }
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),

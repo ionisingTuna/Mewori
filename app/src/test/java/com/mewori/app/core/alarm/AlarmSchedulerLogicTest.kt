@@ -203,4 +203,46 @@ class AlarmSchedulerLogicTest {
             ),
         )
     }
+
+    @Test
+    fun resolveNextSpecialDayTargetDate_advancesMultipleOccurrencesWhenDelayed() {
+        val originalDay = LocalDate.of(2026, 12, 10)
+        val nowMillis = ZonedDateTime.of(2026, 12, 14, 11, 0, 0, 0, zone).toInstant().toEpochMilli()
+
+        val daily = SpecialDay(
+            id = 30L,
+            epochDay = originalDay.toEpochDay(),
+            title = "Daily Sync",
+            repeatRule = SpecialDayRepeat.DAILY,
+            remindHour = 9,
+            remindMinute = 0,
+        )
+        assertEquals(
+            LocalDate.of(2026, 12, 15),
+            AlarmScheduler.resolveNextSpecialDayTargetDate(daily, originalDay, nowMillis, zone),
+        )
+    }
+
+    @Test
+    fun resolveNextSpecialDayTargetDate_usesStartDatesForOngoingMultiDayRepeatingEvent() {
+        val start = LocalDate.of(2026, 12, 24)
+        val end = LocalDate.of(2026, 12, 26)
+        val holiday = SpecialDay(
+            id = 31L,
+            epochDay = start.toEpochDay(),
+            endEpochDay = end.toEpochDay(),
+            title = "Holiday Break",
+            repeatRule = SpecialDayRepeat.YEARLY,
+            remindHour = 9,
+            remindMinute = 0,
+        )
+
+        // Queried on Dec 25 (middle of ongoing 3-day span): next reminder start must be Dec 24, 2027 (not Dec 25, 2026)
+        val dec25 = LocalDate.of(2026, 12, 25)
+        val nowMillis = ZonedDateTime.of(2026, 12, 25, 8, 0, 0, 0, zone).toInstant().toEpochMilli()
+        assertEquals(
+            LocalDate.of(2027, 12, 24),
+            AlarmScheduler.resolveNextSpecialDayTargetDate(holiday, dec25, nowMillis, zone),
+        )
+    }
 }

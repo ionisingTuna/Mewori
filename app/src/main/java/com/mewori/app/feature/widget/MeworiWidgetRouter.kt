@@ -98,7 +98,7 @@ object MeworiWidgetRouter {
                     updateKindNow(appContext, kind, widgetIds)
                 }
                 if (scheduleMidnight) {
-                    scheduleMidnightRefresh(appContext)
+                    scheduleMidnightRefreshNow(appContext)
                 }
             } finally {
                 pendingResult.finish()
@@ -144,20 +144,24 @@ object MeworiWidgetRouter {
 
     fun requestUpdateAll(context: Context) {
         val appContext = context.applicationContext
-        val manager = AppWidgetManager.getInstance(appContext)
-        var anyActive = false
-        WidgetKind.entries.forEach { kind ->
-            val ids = manager.getAppWidgetIds(ComponentName(appContext, kind.providerClass))
-            if (ids.isNotEmpty()) {
-                anyActive = true
-                dirtyFlags.getValue(kind).set(true)
-                widgetScope.launch {
-                    updateKindNow(appContext, kind)
+        widgetScope.launch {
+            val manager = AppWidgetManager.getInstance(appContext)
+            var anyActive = false
+            WidgetKind.entries.forEach { kind ->
+                val ids = manager.getAppWidgetIds(ComponentName(appContext, kind.providerClass))
+                if (ids.isNotEmpty()) {
+                    anyActive = true
+                    dirtyFlags.getValue(kind).set(true)
+                    widgetScope.launch {
+                        updateKindNow(appContext, kind)
+                    }
                 }
             }
-        }
-        if (anyActive) {
-            scheduleMidnightRefresh(appContext)
+            if (anyActive) {
+                scheduleMidnightRefreshLocked(appContext)
+            } else {
+                cancelMidnightRefresh(appContext)
+            }
         }
     }
 
@@ -171,10 +175,21 @@ object MeworiWidgetRouter {
 
     fun scheduleMidnightRefresh(context: Context) {
         val appContext = context.applicationContext
+        widgetScope.launch {
+            scheduleMidnightRefreshNow(appContext)
+        }
+    }
+
+    suspend fun scheduleMidnightRefreshNow(context: Context) = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        val appContext = context.applicationContext
         if (!hasAnyActiveWidgets(appContext)) {
             cancelMidnightRefresh(appContext)
-            return
+            return@withContext
         }
+        scheduleMidnightRefreshLocked(appContext)
+    }
+
+    private fun scheduleMidnightRefreshLocked(appContext: Context) {
         val alarmManager = appContext.getSystemService(AlarmManager::class.java) ?: return
         val pi = midnightPendingIntent(appContext, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             ?: return

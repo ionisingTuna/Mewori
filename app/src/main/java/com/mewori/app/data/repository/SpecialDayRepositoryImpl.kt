@@ -46,7 +46,10 @@ class SpecialDayRepositoryImpl @Inject constructor(
                     if (special.repeatRule == SpecialDayRepeat.NONE) {
                         special
                     } else if (special.isMultiDay) {
-                        val nextStart = nextDate.toEpochDay()
+                        val activeStart = special.activeOccurrenceStartOn(fromDate)
+                            ?: special.nextStartOccurrenceOnOrAfter(fromDate)
+                            ?: nextDate
+                        val nextStart = activeStart.toEpochDay()
                         special.copy(
                             epochDay = nextStart,
                             endEpochDay = nextStart + special.spanDays,

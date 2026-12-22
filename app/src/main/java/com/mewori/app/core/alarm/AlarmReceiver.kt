@@ -131,6 +131,10 @@ class AlarmReceiver : BroadcastReceiver() {
 
             AlarmExtras.ACTION_ALARM_DISMISS -> {
                 cancelFallbackAlarmNotification(context, taskId)
+                runCatching {
+                    context.getSystemService(NotificationManager::class.java)
+                        ?.cancel(AlarmPlaybackService.FOREGROUND_NOTIFICATION_ID)
+                }
                 val effectiveHistoryId = if (historyId > 0L) historyId else AlarmPlaybackService.currentHistoryId
                 if (effectiveHistoryId <= 0L) {
                     AlarmPlaybackService.recordPendingEarlyStatus(AlarmHistoryStatus.DISMISSED)
@@ -152,6 +156,10 @@ class AlarmReceiver : BroadcastReceiver() {
 
             AlarmExtras.ACTION_ALARM_SNOOZE -> {
                 cancelFallbackAlarmNotification(context, taskId)
+                runCatching {
+                    context.getSystemService(NotificationManager::class.java)
+                        ?.cancel(AlarmPlaybackService.FOREGROUND_NOTIFICATION_ID)
+                }
                 val effectiveHistoryId = if (historyId > 0L) historyId else AlarmPlaybackService.currentHistoryId
                 if (effectiveHistoryId <= 0L) {
                     AlarmPlaybackService.recordPendingEarlyStatus(AlarmHistoryStatus.SNOOZED)

@@ -62,7 +62,7 @@ class BootCompletedReceiver : BroadcastReceiver() {
                 withTimeoutOrNull(8_000L) {
                     MeworiWidgetRouter.updateAllNow(context)
                 }
-                MeworiWidgetRouter.scheduleMidnightRefresh(context)
+                MeworiWidgetRouter.scheduleMidnightRefreshNow(context)
             } catch (_: Throwable) {
                 // Ignore recovery errors in boot receiver
             } finally {

@@ -19,7 +19,7 @@ class WidgetMidnightRefreshReceiver : BroadcastReceiver() {
                 withTimeoutOrNull(8_000L) {
                     MeworiWidgetRouter.updateAllNow(context)
                 }
-                MeworiWidgetRouter.scheduleMidnightRefresh(context)
+                MeworiWidgetRouter.scheduleMidnightRefreshNow(context)
             } finally {
                 pendingResult.finish()
             }

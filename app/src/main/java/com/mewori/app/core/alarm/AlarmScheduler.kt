@@ -174,7 +174,9 @@ class AlarmScheduler @Inject constructor(
         triggeredEpochDay: Long = LocalDate.now().toEpochDay(),
     ) {
         if (!specialDay.remindMe || specialDay.repeatRule == SpecialDayRepeat.NONE) return
-        val nextFrom = LocalDate.ofEpochDay(triggeredEpochDay).plusDays(1)
+        val afterTriggered = LocalDate.ofEpochDay(triggeredEpochDay).plusDays(1)
+        val today = LocalDate.now()
+        val nextFrom = if (afterTriggered.isAfter(today)) afterTriggered else today
         scheduleSpecialDayReminders(
             specialDay = specialDay,
             fromDate = nextFrom,
@@ -343,16 +345,24 @@ class AlarmScheduler @Inject constructor(
             nowMillis: Long,
             zoneId: ZoneId = ZoneId.systemDefault(),
         ): LocalDate? {
-            var targetDate = specialDay.nextOccurrenceOnOrAfter(fromDate) ?: return null
-            val occurrenceTriggerMillis = targetDate
-                .atTime(specialDay.remindHour, specialDay.remindMinute)
-                .atZone(zoneId)
-                .toInstant()
-                .toEpochMilli()
-            if (occurrenceTriggerMillis <= nowMillis && specialDay.repeatRule != SpecialDayRepeat.NONE) {
-                targetDate = specialDay.nextOccurrenceOnOrAfter(targetDate.plusDays(1)) ?: return null
+            if (specialDay.repeatRule == SpecialDayRepeat.NONE) {
+                return specialDay.nextStartOccurrenceOnOrAfter(fromDate)
             }
-            return targetDate
+            var targetDate = specialDay.nextStartOccurrenceOnOrAfter(fromDate) ?: return null
+            var attempts = 0
+            while (attempts < MAX_REPEATING_SKIP_OCCURRENCES) {
+                val occurrenceTriggerMillis = targetDate
+                    .atTime(specialDay.remindHour, specialDay.remindMinute)
+                    .atZone(zoneId)
+                    .toInstant()
+                    .toEpochMilli()
+                if (occurrenceTriggerMillis > nowMillis) {
+                    return targetDate
+                }
+                targetDate = specialDay.nextStartOccurrenceOnOrAfter(targetDate.plusDays(1)) ?: return null
+                attempts++
+            }
+            return null
         }
     }
 }

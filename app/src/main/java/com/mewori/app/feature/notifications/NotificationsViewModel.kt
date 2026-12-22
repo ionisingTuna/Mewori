@@ -24,13 +24,9 @@ class NotificationsViewModel @Inject constructor(
             initialValue = emptyList(),
         )
 
-    init {
+    fun markAllAsRead() {
         viewModelScope.launch {
-            alarmHistoryRepository.observeUnreadCount().collect { unread ->
-                if (unread > 0) {
-                    alarmHistoryRepository.markAllAsRead()
-                }
-            }
+            alarmHistoryRepository.markAllAsRead()
         }
     }
 
