@@ -443,6 +443,8 @@
     <string name="settings_backup_storage_full">Yedeği kaydetmek için yeterli depolama alanı yok.</string>
     <string name="settings_backup_permission_denied">Yedek konumuna erişim izni reddedildi.</string>
     <string name="settings_backup_io_error">Seçilen yedek dosyasına yazılamadı.</string>
+    <string name="settings_backup_password_too_short">Parola en az 8 karakter olmalıdır.</string>
+    <string name="settings_backup_password_lost">Dosya seçerken uygulama yenilendiği için yedek parolası temizlendi. Lütfen tekrar dene.</string>
 
     <string name="widget_name">Mewori Bugün</string>
     <string name="widget_description">Bugünün görevlerini ve ilerlemesini ana ekranda gösterir.</string>

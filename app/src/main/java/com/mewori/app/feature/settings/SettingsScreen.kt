@@ -1364,13 +1364,15 @@ fun SettingsScreen(
                         BackupUiStatus.STORAGE_FULL -> stringResource(id = R.string.settings_backup_storage_full)
                         BackupUiStatus.PERMISSION_DENIED -> stringResource(id = R.string.settings_backup_permission_denied)
                         BackupUiStatus.IO_ERROR -> stringResource(id = R.string.settings_backup_io_error)
+                        BackupUiStatus.EXPORT_PASSWORD_LOST -> stringResource(id = R.string.settings_backup_password_lost)
                         BackupUiStatus.FAILED -> stringResource(id = R.string.settings_backup_failed)
                     }
                     val isBackupErrorStatus = backupStatus == BackupUiStatus.FAILED ||
                         backupStatus == BackupUiStatus.TOO_LARGE ||
                         backupStatus == BackupUiStatus.STORAGE_FULL ||
                         backupStatus == BackupUiStatus.PERMISSION_DENIED ||
-                        backupStatus == BackupUiStatus.IO_ERROR
+                        backupStatus == BackupUiStatus.IO_ERROR ||
+                        backupStatus == BackupUiStatus.EXPORT_PASSWORD_LOST
                     if (statusText != null) {
                         Text(
                             text = statusText,
@@ -1593,6 +1595,7 @@ fun SettingsScreen(
         var password by remember { mutableStateOf("") }
         var confirmPassword by remember { mutableStateOf("") }
         var mismatchError by remember { mutableStateOf(false) }
+        var tooShortError by remember { mutableStateOf(false) }
 
         AlertDialog(
             onDismissRequest = { showExportPasswordDialog = false },
@@ -1615,9 +1618,16 @@ fun SettingsScreen(
                         onValueChange = {
                             password = it
                             mismatchError = false
+                            tooShortError = false
                         },
                         label = { Text(text = stringResource(id = R.string.settings_backup_password_label)) },
                         singleLine = true,
+                        isError = tooShortError,
+                        supportingText = if (tooShortError) {
+                            { Text(text = stringResource(id = R.string.settings_backup_password_too_short)) }
+                        } else {
+                            null
+                        },
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         modifier = Modifier.fillMaxWidth(),
@@ -1657,6 +1667,10 @@ fun SettingsScreen(
             confirmButton = {
                 Button(
                     onClick = {
+                        if (password.isNotEmpty() && !com.mewori.app.core.util.BackupManager.isValidBackupPassword(password)) {
+                            tooShortError = true
+                            return@Button
+                        }
                         if (password.isNotEmpty() && password != confirmPassword) {
                             mismatchError = true
                             return@Button

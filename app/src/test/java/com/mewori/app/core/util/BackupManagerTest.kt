@@ -896,4 +896,59 @@ class BackupManagerTest {
             ),
         )
     }
+
+    @Test
+    fun encryptedBackupV2_enforcesMinPasswordLength600kDefaultAndOpensLegacy120kArchives() {
+        assertEquals(600_000, BackupManager.V2_DEFAULT_PBKDF2_ITERATIONS)
+        assertFalse(BackupManager.isValidBackupPassword(""))
+        assertFalse(BackupManager.isValidBackupPassword("1234567"))
+        assertTrue(BackupManager.isValidBackupPassword("12345678"))
+
+        val db = createFakeSqliteDb("pbkdf2_compat.db")
+        val scratch = tempFolder.newFile("pbkdf2_scratch.zip")
+        val manifest = MeworiBackupManifest(
+            formatVersion = BackupManager.FORMAT_VERSION_V2,
+            dbSchemaVersion = BackupManager.CURRENT_DB_SCHEMA_VERSION,
+            dbSha256 = BackupManager.sha256Hex(db),
+        )
+
+        var rejectedShort = false
+        try {
+            BackupManager.writeEncryptedMeworiArchive(
+                outputStream = ByteArrayOutputStream(),
+                manifest = manifest,
+                dbFile = db,
+                prefsFile = null,
+                mediaEntries = emptyList(),
+                password = "short7!",
+                scratchZipFile = scratch,
+                iterations = BackupManager.V2_MIN_ITERATIONS,
+            )
+        } catch (_: IllegalArgumentException) {
+            rejectedShort = true
+        }
+        assertTrue(rejectedShort)
+
+        // Legacy archive created with old 120_000 PBKDF2 iterations must still open cleanly
+        val legacyOut = ByteArrayOutputStream()
+        BackupManager.writeEncryptedMeworiArchive(
+            outputStream = legacyOut,
+            manifest = manifest,
+            dbFile = db,
+            prefsFile = null,
+            mediaEntries = emptyList(),
+            password = "legacy-valid-pass",
+            scratchZipFile = scratch,
+            iterations = 120_000,
+        )
+        val staging = tempFolder.newFolder("extract_legacy_120k")
+        assertEquals(
+            BackupImportError.NONE,
+            BackupManager.extractAndVerifyArchiveWithStatus(
+                inputStream = ByteArrayInputStream(legacyOut.toByteArray()),
+                stagingDir = staging,
+                password = "legacy-valid-pass",
+            ),
+        )
+    }
 }

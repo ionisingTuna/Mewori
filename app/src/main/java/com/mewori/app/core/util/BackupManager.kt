@@ -111,9 +111,14 @@ object BackupManager {
     internal const val V2_GCM_TAG_BITS = 128
     internal const val V2_GCM_TAG_BYTES = V2_GCM_TAG_BITS / 8
     internal const val V2_KEY_BITS = 256
-    internal const val V2_DEFAULT_PBKDF2_ITERATIONS = 120_000
+    const val MIN_BACKUP_PASSWORD_LENGTH = 8
+    internal const val V2_DEFAULT_PBKDF2_ITERATIONS = 600_000
     internal const val V2_MIN_ITERATIONS = 10_000
     internal const val V2_MAX_ITERATIONS = 1_000_000
+
+    fun isValidBackupPassword(password: String): Boolean {
+        return password.length >= MIN_BACKUP_PASSWORD_LENGTH
+    }
     internal const val V2_DEFAULT_CHUNK_SIZE = 256 * 1024
     internal const val V2_MIN_CHUNK_SIZE = 4 * 1024
     internal const val V2_MAX_CHUNK_SIZE = 4 * 1024 * 1024
@@ -315,6 +320,9 @@ object BackupManager {
                 val mediaFiles = collectMediaFiles(context.filesDir)
                 val dbHash = sha256Hex(dbFileToArchive)
                 val hasPassword = !password.isNullOrEmpty()
+                if (hasPassword && !isValidBackupPassword(password)) {
+                    return BackupExportResult(success = false, error = BackupExportError.FAILED)
+                }
 
                 val manifest = MeworiBackupManifest(
                     formatVersion = if (hasPassword) FORMAT_VERSION_V2 else FORMAT_VERSION_V1,
@@ -776,7 +784,9 @@ object BackupManager {
         maxTotalBytes: Long = MAX_TOTAL_EXTRACTED_BYTES,
         maxEntries: Int = MAX_ARCHIVE_ENTRIES,
     ) {
-        require(password.isNotEmpty()) { "Backup encryption password cannot be empty" }
+        require(isValidBackupPassword(password)) {
+            "Backup encryption password must be at least $MIN_BACKUP_PASSWORD_LENGTH characters"
+        }
         require(chunkSize in V2_MIN_CHUNK_SIZE..V2_MAX_CHUNK_SIZE) { "Invalid v2 chunk size" }
         val manifestBytes = json.encodeToString(manifest).toByteArray(Charsets.UTF_8)
         if (exceedsArchiveLimits(manifestBytes.size.toLong(), dbFile, prefsFile, mediaEntries, maxTotalBytes, maxEntries)) {

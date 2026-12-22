@@ -47,6 +47,7 @@ enum class BackupUiStatus {
     STORAGE_FULL,
     PERMISSION_DENIED,
     IO_ERROR,
+    EXPORT_PASSWORD_LOST,
     FAILED,
 }
 
@@ -320,7 +321,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun prepareBackupExport(password: String?) {
-        pendingExportPassword = password?.takeIf { it.isNotEmpty() }
+        pendingExportPassword = password?.takeIf { BackupManager.isValidBackupPassword(it) }
     }
 
     fun clearPendingExportPassword() {
@@ -331,7 +332,7 @@ class SettingsViewModel @Inject constructor(
         val password = pendingExportPassword
         pendingExportPassword = null
         if (requiresEncryption && password.isNullOrEmpty()) {
-            _backupStatus.value = BackupUiStatus.FAILED
+            _backupStatus.value = BackupUiStatus.EXPORT_PASSWORD_LOST
             return false
         }
         onExportBackup(appContext, destinationUri, password)
