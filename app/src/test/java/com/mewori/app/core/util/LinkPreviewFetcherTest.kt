@@ -79,4 +79,51 @@ class LinkPreviewFetcherTest {
         assertFalse(LinkPreviewFetcher.isSafePublicUrl("http://192.168.0.1/"))
         assertTrue(LinkPreviewFetcher.isSafePublicUrl("https://1.1.1.1/"))
     }
+
+    @Test
+    fun extractUrls_preservesBalancedParenthesesAndStripsOuterEnclosingDelimiters() {
+        val text = """
+            Wiki: https://en.wikipedia.org/wiki/Kotlin_(programming_language)
+            Wrapped: (see https://en.wikipedia.org/wiki/Android_(operating_system)).
+            Markdown: [docs](https://example.com/path_(1)/page)
+        """.trimIndent()
+
+        assertEquals(
+            listOf(
+                "https://en.wikipedia.org/wiki/Kotlin_(programming_language)",
+                "https://en.wikipedia.org/wiki/Android_(operating_system)",
+                "https://example.com/path_(1)/page",
+            ),
+            LinkPreviewFetcher.extractUrls(text, maxCount = 5),
+        )
+    }
+
+    @Test
+    fun normalizePreviewFetchUrl_upgradesCleartextHttpToHttps() {
+        assertEquals(
+            "https://example.com/article?a=1",
+            LinkPreviewFetcher.normalizePreviewFetchUrl("http://example.com/article?a=1"),
+        )
+        assertEquals(
+            "https://example.com/secure",
+            LinkPreviewFetcher.normalizePreviewFetchUrl("https://example.com/secure"),
+        )
+    }
+
+    @Test
+    fun buildPinnedIpUrl_pinsValidatedIpv4AndIpv6AddressesWithoutSecondDnsLookup() {
+        val original = java.net.URL("https://example.com:8443/post?id=7")
+        val v4Pinned = LinkPreviewFetcher.buildPinnedIpUrl(original, InetAddress.getByName("93.184.216.34"))
+        assertEquals("https://93.184.216.34:8443/post?id=7", v4Pinned.toString())
+
+        val v6Pinned = LinkPreviewFetcher.buildPinnedIpUrl(
+            java.net.URL("https://example.com/wiki"),
+            InetAddress.getByName("2606:4700:4700::1111"),
+        )
+        assertEquals("https://[2606:4700:4700:0:0:0:0:1111]/wiki", v6Pinned.toString())
+
+        assertTrue(LinkPreviewFetcher.isIpLiteral("1.1.1.1"))
+        assertTrue(LinkPreviewFetcher.isIpLiteral("2606:4700::1111"))
+        assertFalse(LinkPreviewFetcher.isIpLiteral("example.com"))
+    }
 }

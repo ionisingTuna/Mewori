@@ -9,10 +9,17 @@ import kotlinx.coroutines.withContext
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
+import java.net.Inet6Address
 import java.net.InetAddress
+import java.net.Socket
 import java.net.URL
 import java.nio.charset.Charset
 import java.util.Locale
+import javax.net.ssl.HostnameVerifier
+import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SNIHostName
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.SSLSocketFactory
 
 data class LinkPreviewData(
     val url: String,
@@ -31,7 +38,8 @@ internal data class ParsedLinkMetadata(
 
 object LinkPreviewFetcher {
 
-    private val urlRegex = Regex("""https?://[^\s<>"'\)\]]+""", RegexOption.IGNORE_CASE)
+    private val urlRegex = Regex("""https?://[^\s<>"']+""", RegexOption.IGNORE_CASE)
+    private val ipv4LiteralRegex = Regex("""^\d{1,3}(?:\.\d{1,3}){3}$""")
     private val metaTagRegex = Regex("""<meta\b[^>]*>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
     private val linkTagRegex = Regex("""<link\b[^>]*>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
     private val attrRegex = Regex(
@@ -57,10 +65,39 @@ object LinkPreviewFetcher {
     fun extractUrls(text: String, maxCount: Int = 3): List<String> {
         if (text.isBlank()) return emptyList()
         return urlRegex.findAll(text)
-            .map { it.value.trimEnd('.', ',', ';', '!', '?') }
+            .map { sanitizeExtractedUrl(it.value) }
+            .filter { it.length > 8 }
             .distinct()
             .take(maxCount)
             .toList()
+    }
+
+    internal fun sanitizeExtractedUrl(raw: String): String {
+        var result = raw
+        while (result.isNotEmpty()) {
+            val last = result.last()
+            when {
+                last in charArrayOf('.', ',', ';', '!', '?', ':') -> {
+                    result = result.dropLast(1)
+                }
+                last == ')' && result.count { it == ')' } > result.count { it == '(' } -> {
+                    result = result.dropLast(1)
+                }
+                last == ']' && result.count { it == ']' } > result.count { it == '[' } -> {
+                    result = result.dropLast(1)
+                }
+                else -> break
+            }
+        }
+        return result
+    }
+
+    internal fun normalizePreviewFetchUrl(url: String): String {
+        return if (url.startsWith("http://", ignoreCase = true)) {
+            "https://${url.substring(7)}"
+        } else {
+            url
+        }
     }
 
     suspend fun fetchPreview(
@@ -209,26 +246,109 @@ object LinkPreviewFetcher {
         return true
     }
 
-    internal fun isSafePublicUrl(urlString: String): Boolean {
-        val parsed = runCatching { URL(urlString) }.getOrNull() ?: return false
+    internal data class ResolvedPublicTarget(
+        val url: URL,
+        val originalHost: String,
+        val pinnedAddress: InetAddress,
+    )
+
+    internal fun isIpLiteral(host: String): Boolean {
+        val stripped = host.trim('[', ']')
+        return ipv4LiteralRegex.matches(stripped) || stripped.contains(':')
+    }
+
+    internal fun resolveSafePublicTarget(urlString: String): ResolvedPublicTarget? {
+        val parsed = runCatching { URL(urlString) }.getOrNull() ?: return null
         val scheme = parsed.protocol.lowercase(Locale.ROOT)
-        if (scheme != "http" && scheme != "https") return false
+        if (scheme != "http" && scheme != "https") return null
         val host = parsed.host
-        if (host.isNullOrBlank()) return false
-        val addresses = runCatching { InetAddress.getAllByName(host) }.getOrNull() ?: return false
-        if (addresses.isEmpty()) return false
-        return addresses.all { isPublicAddress(it) }
+        if (host.isNullOrBlank()) return null
+        val addresses = runCatching { InetAddress.getAllByName(host) }.getOrNull() ?: return null
+        if (addresses.isEmpty() || !addresses.all { isPublicAddress(it) }) return null
+        val preferred = addresses.firstOrNull { it !is Inet6Address } ?: addresses.first()
+        return ResolvedPublicTarget(url = parsed, originalHost = host, pinnedAddress = preferred)
+    }
+
+    internal fun buildPinnedIpUrl(originalUrl: URL, pinnedAddress: InetAddress): URL {
+        val ipLiteral = pinnedAddress.hostAddress?.substringBefore('%').orEmpty()
+        val formattedHost = if (pinnedAddress is Inet6Address || ipLiteral.contains(':')) {
+            "[$ipLiteral]"
+        } else {
+            ipLiteral
+        }
+        return URL(originalUrl.protocol, formattedHost, originalUrl.port, originalUrl.file)
+    }
+
+    internal fun isSafePublicUrl(urlString: String): Boolean {
+        return resolveSafePublicTarget(urlString) != null
+    }
+
+    private fun openPinnedConnection(target: ResolvedPublicTarget): HttpURLConnection {
+        val pinnedUrl = buildPinnedIpUrl(target.url, target.pinnedAddress)
+        val conn = (pinnedUrl.openConnection() as HttpURLConnection).apply {
+            connectTimeout = 5500
+            readTimeout = 5500
+            instanceFollowRedirects = false
+            val hostHeader = if (target.url.port != -1 && target.url.port != target.url.defaultPort) {
+                "${target.originalHost}:${target.url.port}"
+            } else {
+                target.originalHost
+            }
+            setRequestProperty("Host", hostHeader)
+            setRequestProperty("User-Agent", BROWSER_USER_AGENT)
+        }
+        if (conn is HttpsURLConnection) {
+            val host = target.originalHost
+            if (!isIpLiteral(host)) {
+                conn.sslSocketFactory = SniPinnedSslSocketFactory(
+                    sniHost = host,
+                    delegate = HttpsURLConnection.getDefaultSSLSocketFactory(),
+                )
+            }
+            conn.hostnameVerifier = HostnameVerifier { _, session ->
+                HttpsURLConnection.getDefaultHostnameVerifier().verify(host, session)
+            }
+        }
+        return conn
+    }
+
+    private class SniPinnedSslSocketFactory(
+        private val sniHost: String,
+        private val delegate: SSLSocketFactory,
+    ) : SSLSocketFactory() {
+        override fun getDefaultCipherSuites(): Array<String> = delegate.defaultCipherSuites
+        override fun getSupportedCipherSuites(): Array<String> = delegate.supportedCipherSuites
+
+        private fun applySni(socket: Socket): Socket {
+            if (socket is SSLSocket) {
+                val params = socket.sslParameters
+                params.serverNames = listOf(SNIHostName(sniHost))
+                socket.sslParameters = params
+            }
+            return socket
+        }
+
+        override fun createSocket(s: Socket, host: String, port: Int, autoClose: Boolean): Socket =
+            applySni(delegate.createSocket(s, sniHost, port, autoClose))
+
+        override fun createSocket(host: String, port: Int): Socket =
+            applySni(delegate.createSocket(host, port))
+
+        override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int): Socket =
+            applySni(delegate.createSocket(host, port, localHost, localPort))
+
+        override fun createSocket(host: InetAddress, port: Int): Socket =
+            applySni(delegate.createSocket(host, port))
+
+        override fun createSocket(address: InetAddress, port: Int, localAddress: InetAddress, localPort: Int): Socket =
+            applySni(delegate.createSocket(address, port, localAddress, localPort))
     }
 
     private fun fetchHtmlWithRedirects(startUrl: String): Pair<String, String>? {
-        var currentUrl = startUrl
+        var currentUrl = normalizePreviewFetchUrl(startUrl)
         repeat(MAX_REDIRECTS + 1) {
-            if (!isSafePublicUrl(currentUrl)) return null
-            val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 5500
-                readTimeout = 5500
-                instanceFollowRedirects = false
-                setRequestProperty("User-Agent", BROWSER_USER_AGENT)
+            val target = resolveSafePublicTarget(currentUrl) ?: return null
+            val conn = openPinnedConnection(target).apply {
                 setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
                 setRequestProperty("Accept-Language", Locale.getDefault().toLanguageTag() + ",en;q=0.8")
             }
@@ -236,7 +356,7 @@ object LinkPreviewFetcher {
                 val code = conn.responseCode
                 if (code in 300..399) {
                     val location = conn.getHeaderField("Location") ?: return null
-                    currentUrl = resolveUrl(currentUrl, location)
+                    currentUrl = normalizePreviewFetchUrl(resolveUrl(currentUrl, location))
                     return@repeat
                 }
                 if (code !in 200..299) return null
@@ -290,14 +410,10 @@ object LinkPreviewFetcher {
 
     private fun downloadPreviewBitmap(imageUrl: String, referer: String): Bitmap? {
         return runCatching {
-            var currentUrl = imageUrl
+            var currentUrl = normalizePreviewFetchUrl(imageUrl)
             repeat(MAX_REDIRECTS + 1) {
-                if (!isSafePublicUrl(currentUrl)) return@runCatching null
-                val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 5500
-                    readTimeout = 5500
-                    instanceFollowRedirects = false
-                    setRequestProperty("User-Agent", BROWSER_USER_AGENT)
+                val target = resolveSafePublicTarget(currentUrl) ?: return@runCatching null
+                val conn = openPinnedConnection(target).apply {
                     setRequestProperty("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
                     setRequestProperty("Referer", referer)
                 }
@@ -305,7 +421,7 @@ object LinkPreviewFetcher {
                     val code = conn.responseCode
                     if (code in 300..399) {
                         val location = conn.getHeaderField("Location") ?: return@runCatching null
-                        currentUrl = resolveUrl(currentUrl, location)
+                        currentUrl = normalizePreviewFetchUrl(resolveUrl(currentUrl, location))
                         return@repeat
                     }
                     if (code !in 200..299) return@runCatching null
