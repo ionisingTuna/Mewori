@@ -14,6 +14,7 @@ import com.mewori.app.data.local.db.dao.DailyPageDao
 import com.mewori.app.data.local.db.dao.DiaryEntryDao
 import com.mewori.app.data.local.db.dao.DiaryExtraPageDao
 import com.mewori.app.data.local.db.dao.ExtraPageDao
+import com.mewori.app.data.local.db.dao.ExtraPageSearchRow
 import com.mewori.app.data.local.db.dao.MediaAttachmentDao
 import com.mewori.app.data.local.db.dao.SpecialDayDao
 import com.mewori.app.data.local.db.dao.TaskDao
@@ -85,7 +86,7 @@ private data class SearchPagesBundle(
     val pages: List<com.mewori.app.data.local.db.entity.DailyPageEntity>,
     val diaryEntries: List<com.mewori.app.data.local.db.entity.DiaryEntryEntity>,
     val diaryExtraPages: List<com.mewori.app.data.local.db.entity.DiaryExtraPageEntity>,
-    val extraPages: List<com.mewori.app.data.local.db.entity.ExtraPageEntity>,
+    val extraPages: List<ExtraPageSearchRow>,
 )
 
 private data class SearchDataIndex(
@@ -94,7 +95,7 @@ private data class SearchDataIndex(
     val pages: List<com.mewori.app.data.local.db.entity.DailyPageEntity>,
     val diaryEntries: List<com.mewori.app.data.local.db.entity.DiaryEntryEntity>,
     val diaryExtraPages: List<com.mewori.app.data.local.db.entity.DiaryExtraPageEntity>,
-    val extraPages: List<com.mewori.app.data.local.db.entity.ExtraPageEntity>,
+    val extraPages: List<ExtraPageSearchRow>,
     val tasks: List<com.mewori.app.data.local.db.entity.TaskEntity>,
     val specialDays: List<com.mewori.app.data.local.db.entity.SpecialDayEntity>,
     val mediaItems: List<com.mewori.app.data.local.db.entity.MediaAttachmentEntity>,
@@ -129,7 +130,7 @@ class SearchViewModel @Inject constructor(
             dailyPageDao.observeAll(),
             diaryEntryDao.observeAll(),
             diaryExtraPageDao.observeAll(),
-            extraPageDao.observeAll(),
+            extraPageDao.observeSearchRows(),
         ) { pages, diaryEntries, diaryExtraPages, extraPages ->
             SearchPagesBundle(pages, diaryEntries, diaryExtraPages, extraPages)
         },
@@ -299,13 +300,7 @@ class SearchViewModel @Inject constructor(
 
                 extraPages.forEach { ep ->
                     if (ep.noteText.isNotBlank() && matches(ep.noteText, ep.epochDay)) {
-                        results += SearchResultItem(
-                            key = "extra_${ep.id}",
-                            epochDay = ep.epochDay,
-                            type = SearchResultType.NOTE,
-                            title = ep.noteText.lineSequence().firstOrNull { it.isNotBlank() }?.take(60) ?: "",
-                            snippet = ep.noteText.trim().take(120),
-                        )
+                        results += mapExtraPageSearchRow(ep)
                     }
                 }
             }
@@ -415,6 +410,16 @@ class SearchViewModel @Inject constructor(
 
         internal fun matchesHashtag(text: String, activeTagLower: String, locale: Locale): Boolean {
             return TAG_REGEX.findAll(text).any { it.value.lowercase(locale) == activeTagLower }
+        }
+
+        internal fun mapExtraPageSearchRow(row: ExtraPageSearchRow): SearchResultItem {
+            return SearchResultItem(
+                key = "extra_${row.id}",
+                epochDay = row.epochDay,
+                type = SearchResultType.NOTE,
+                title = row.noteText.lineSequence().firstOrNull { it.isNotBlank() }?.take(60) ?: "",
+                snippet = row.noteText.trim().take(120),
+            )
         }
     }
 }

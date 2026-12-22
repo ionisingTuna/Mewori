@@ -1,5 +1,7 @@
 package com.mewori.app.feature.search
 
+import com.mewori.app.data.local.db.dao.ExtraPageSearchRow
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -30,5 +32,21 @@ class SearchHashtagTest {
         val activeTagLower = decomposed.lowercase(locale)
         assertTrue(SearchViewModel.matchesHashtag("Notes $decomposed done", activeTagLower, locale))
         assertTrue(SearchViewModel.matchesHashtag("Notes #coffee", "#Coffee".lowercase(locale), locale))
+    }
+
+    @Test
+    fun mapExtraPageSearchRow_producesIdenticalTitleSnippetAndKeyWithoutStrokes() {
+        val row = ExtraPageSearchRow(
+            id = 42L,
+            epochDay = 20_500L,
+            noteText = "\n  First heading line  \nSecond detail line #plan",
+        )
+        val item = SearchViewModel.mapExtraPageSearchRow(row)
+        assertEquals("extra_42", item.key)
+        assertEquals(20_500L, item.epochDay)
+        assertEquals(SearchResultType.NOTE, item.type)
+        assertEquals("  First heading line  ", item.title)
+        assertEquals("First heading line  \nSecond detail line #plan", item.snippet)
+        assertFalse(item.openInDiary)
     }
 }
