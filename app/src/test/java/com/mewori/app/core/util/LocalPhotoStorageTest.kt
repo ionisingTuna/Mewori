@@ -1,5 +1,12 @@
 package com.mewori.app.core.util
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -158,5 +165,41 @@ class LocalPhotoStorageTest {
         assertEquals("flac", LocalPhotoStorage.resolveAudioExtension("audio/flac"))
         assertEquals("m4a", LocalPhotoStorage.resolveAudioExtension("audio/mp4"))
         assertEquals("m4a", LocalPhotoStorage.resolveAudioExtension(null))
+    }
+
+    @Test
+    fun nonCancellableFinallyCleanup_deletesCameraTempFileEvenWhenParentCoroutineIsCancelled() = runBlocking {
+        val rootDir = Files.createTempDirectory("mewori_noncancellable_cleanup").toFile()
+        try {
+            val filesDir = File(rootDir, "files").apply { mkdirs() }
+            val cacheDir = File(rootDir, "cache").apply { mkdirs() }
+            val camTemp = File(File(cacheDir, "camera_captures").apply { mkdirs() }, "cam_temp.jpg").apply {
+                writeText("raw-capture")
+            }
+
+            val job = launch(Dispatchers.Default) {
+                try {
+                    delay(5_000L)
+                } finally {
+                    withContext(NonCancellable) {
+                        withContext(Dispatchers.IO) {
+                            LocalPhotoStorage.deleteFileIfOwned(
+                                filesDir = filesDir,
+                                cacheDir = cacheDir,
+                                path = camTemp.absolutePath,
+                                allowCameraCache = true,
+                            )
+                        }
+                    }
+                }
+            }
+            delay(30L)
+            job.cancel(CancellationException("screen left"))
+            job.join()
+
+            assertFalse(camTemp.exists())
+        } finally {
+            rootDir.deleteRecursively()
+        }
     }
 }

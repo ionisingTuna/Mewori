@@ -127,6 +127,7 @@ import com.mewori.app.ui.components.ConfirmDeleteDialog
 import com.mewori.app.ui.components.RepeatingTaskDeleteDialog
 import com.mewori.app.ui.theme.MeworiThemeTokens
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -403,36 +404,51 @@ fun DailyPageScreen(
         pendingCameraEpochDay = null
         if (success && uri != null) {
             scope.launch {
+                var attached = false
+                var importedPaths: List<String?> = emptyList()
                 try {
                     when (target) {
                         PendingCameraTarget.PAGE_BACKGROUND -> {
                             val savedPath = LocalPhotoStorage.importPickedImage(context, uri, targetEpochDay)
                             if (savedPath != null) {
+                                importedPaths = listOf(savedPath)
                                 viewModel.onBackgroundImageChanged(targetEpochDay, savedPath)
+                                attached = true
                             }
                         }
 
                         PendingCameraTarget.NOTE_PHOTO -> {
                             val savedPath = LocalPhotoStorage.importNotePhoto(context, uri, targetEpochDay)
                             if (savedPath != null) {
+                                importedPaths = listOf(savedPath)
                                 viewModel.onAddMediaAttachment(
                                     targetEpochDay = targetEpochDay,
                                     targetPageIndex = targetPageIndex,
                                     type = MediaType.PHOTO,
                                     filePath = savedPath,
                                 )
+                                attached = true
                             }
                         }
 
                         PendingCameraTarget.NOTE_VIDEO -> Unit
                     }
                 } finally {
-                    LocalPhotoStorage.deleteLocalImage(context, tempFile?.absolutePath)
+                    withContext(NonCancellable) {
+                        LocalPhotoStorage.deleteLocalImage(context, tempFile?.absolutePath)
+                        if (!attached && importedPaths.isNotEmpty()) {
+                            LocalPhotoStorage.deleteLocalFiles(context, *importedPaths.toTypedArray())
+                        }
+                    }
                 }
             }
         } else {
             tempFile?.let { file ->
-                scope.launch { LocalPhotoStorage.deleteLocalImage(context, file.absolutePath) }
+                scope.launch {
+                    withContext(NonCancellable) {
+                        LocalPhotoStorage.deleteLocalImage(context, file.absolutePath)
+                    }
+                }
             }
         }
     }
@@ -449,9 +465,12 @@ fun DailyPageScreen(
         pendingCameraEpochDay = null
         if (success && uri != null) {
             scope.launch {
+                var attached = false
+                var importedPaths: List<String?> = emptyList()
                 try {
                     val imported = LocalPhotoStorage.importNoteVideo(context, uri, targetEpochDay)
                     if (imported != null) {
+                        importedPaths = listOf(imported.first, imported.second)
                         viewModel.onAddMediaAttachment(
                             targetEpochDay = targetEpochDay,
                             targetPageIndex = targetPageIndex,
@@ -459,14 +478,24 @@ fun DailyPageScreen(
                             filePath = imported.first,
                             thumbnailPath = imported.second,
                         )
+                        attached = true
                     }
                 } finally {
-                    LocalPhotoStorage.deleteLocalImage(context, tempFile?.absolutePath)
+                    withContext(NonCancellable) {
+                        LocalPhotoStorage.deleteLocalImage(context, tempFile?.absolutePath)
+                        if (!attached && importedPaths.isNotEmpty()) {
+                            LocalPhotoStorage.deleteLocalFiles(context, *importedPaths.toTypedArray())
+                        }
+                    }
                 }
             }
         } else {
             tempFile?.let { file ->
-                scope.launch { LocalPhotoStorage.deleteLocalImage(context, file.absolutePath) }
+                scope.launch {
+                    withContext(NonCancellable) {
+                        LocalPhotoStorage.deleteLocalImage(context, file.absolutePath)
+                    }
+                }
             }
         }
     }
