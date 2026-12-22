@@ -97,3 +97,8 @@ jobs:
           script: |
             chmod +x gradlew
             ./gradlew connectedDebugAndroidTest --no-daemon
+
+      - name: Print instrumented test failures
+        if: failure()
+        run: |
+          find app/build/outputs/androidTest-results -name '*.xml' -print -exec cat {} \; || true
