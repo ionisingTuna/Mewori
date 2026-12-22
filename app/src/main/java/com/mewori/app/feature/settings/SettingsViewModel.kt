@@ -28,6 +28,8 @@ import com.mewori.app.feature.widget.MeworiWidgetProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -462,7 +464,10 @@ class SettingsViewModel @Inject constructor(
         }
         refreshStorageSummary()
         if (result.requiresRestart) {
-            BackupManager.restartApp(appContext)
+            withContext(NonCancellable) {
+                delay(RESTORE_RESTART_DELAY_MS)
+                BackupManager.restartApp(appContext)
+            }
         } else if (result.success) {
             MeworiWidgetProvider.requestUpdate(appContext)
         }
@@ -532,5 +537,9 @@ class SettingsViewModel @Inject constructor(
                 syncExportedAtMillis = remote.lastModifiedMillis,
             )
         }
+    }
+
+    companion object {
+        internal const val RESTORE_RESTART_DELAY_MS = 1_200L
     }
 }
