@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.mewori.app.core.util.CycleCalculator
 import com.mewori.app.core.util.ThemePrefsCache
 import com.mewori.app.data.local.db.entity.DailyPageEntity
 import com.mewori.app.domain.model.StickerCatalog
@@ -211,7 +212,7 @@ class UserPreferencesDataStore @Inject constructor(
     }
 
     suspend fun setCycleLengthDays(days: Int) {
-        dataStore.edit { prefs -> prefs[Keys.CYCLE_LENGTH_DAYS] = days.coerceIn(21, 45) }
+        dataStore.edit { prefs -> prefs[Keys.CYCLE_LENGTH_DAYS] = CycleCalculator.clampCycleLengthDays(days) }
     }
 
     suspend fun setPeriodDurationDays(days: Int) {
@@ -411,7 +412,7 @@ class UserPreferencesDataStore @Inject constructor(
                 onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
                 cycleTrackingEnabled = prefs[Keys.CYCLE_TRACKING_ENABLED] ?: false,
                 lastPeriodStartEpochDay = prefs[Keys.LAST_PERIOD_START_EPOCH_DAY],
-                cycleLengthDays = (prefs[Keys.CYCLE_LENGTH_DAYS] ?: 28).coerceIn(21, 45),
+                cycleLengthDays = CycleCalculator.clampCycleLengthDays(prefs[Keys.CYCLE_LENGTH_DAYS] ?: 28),
                 periodDurationDays = (prefs[Keys.PERIOD_DURATION_DAYS] ?: 5).coerceIn(2, 10),
                 cycleColorArgb = prefs[Keys.CYCLE_COLOR_ARGB] ?: UserPreferences.DEFAULT_CYCLE_COLOR_ARGB,
                 fertileColorArgb = prefs[Keys.FERTILE_COLOR_ARGB] ?: UserPreferences.DEFAULT_FERTILE_COLOR_ARGB,

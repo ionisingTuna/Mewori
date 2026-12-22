@@ -997,6 +997,7 @@ private fun CycleTrackerCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
                         onClick = { onCycleLengthChange(cycleLengthDays - 1) },
+                        enabled = cycleLengthDays > com.mewori.app.core.util.CycleCalculator.MIN_CYCLE_LENGTH_DAYS,
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Remove,
@@ -1007,6 +1008,7 @@ private fun CycleTrackerCard(
                     }
                     IconButton(
                         onClick = { onCycleLengthChange(cycleLengthDays + 1) },
+                        enabled = cycleLengthDays < com.mewori.app.core.util.CycleCalculator.MAX_CYCLE_LENGTH_DAYS,
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Add,

@@ -35,6 +35,12 @@ data class CyclePeriodWindow(
 
 object CycleCalculator {
 
+    const val MIN_CYCLE_LENGTH_DAYS = 21
+    const val MAX_CYCLE_LENGTH_DAYS = 60
+    val CYCLE_LENGTH_RANGE = MIN_CYCLE_LENGTH_DAYS..MAX_CYCLE_LENGTH_DAYS
+
+    fun clampCycleLengthDays(days: Int): Int = days.coerceIn(MIN_CYCLE_LENGTH_DAYS, MAX_CYCLE_LENGTH_DAYS)
+
     private fun ovulationOffsetDays(cycleLen: Int, duration: Int): Int {
         return (cycleLen - 14).coerceAtLeast(duration + 2)
     }
@@ -46,7 +52,7 @@ object CycleCalculator {
         today: LocalDate,
     ): CycleStatus? {
         if (lastStartEpochDay == null) return null
-        val cycleLen = cycleLengthDays.coerceIn(21, 45)
+        val cycleLen = clampCycleLengthDays(cycleLengthDays)
         val duration = periodDurationDays.coerceIn(2, 10)
         val todayEpoch = today.toEpochDay()
         val elapsed = (todayEpoch - lastStartEpochDay).toInt()
@@ -125,9 +131,9 @@ object CycleCalculator {
         val sorted = logs.sortedBy { it.startEpochDay }
         if (sorted.size < 2) return null
         val diffs = sorted.zipWithNext { prev, curr -> curr.startEpochDay - prev.startEpochDay }
-            .filter { it in 18L..60L }
+            .filter { it in MIN_CYCLE_LENGTH_DAYS.toLong()..MAX_CYCLE_LENGTH_DAYS.toLong() }
         if (diffs.isEmpty()) return null
-        return diffs.average().roundToInt().coerceIn(21, 45)
+        return clampCycleLengthDays(diffs.average().roundToInt())
     }
 
     fun computeCycleIntervalsByLogId(logs: List<CycleLog>): Map<Long, Int> {
@@ -136,7 +142,7 @@ object CycleCalculator {
         return buildMap {
             sorted.zipWithNext { prev, curr ->
                 val diff = curr.startEpochDay - prev.startEpochDay
-                if (diff in 18L..60L) {
+                if (diff in MIN_CYCLE_LENGTH_DAYS.toLong()..MAX_CYCLE_LENGTH_DAYS.toLong()) {
                     put(curr.id, diff.toInt())
                 }
             }
@@ -151,7 +157,7 @@ object CycleCalculator {
         rangeEndEpochDay: Long,
     ): Set<Long> {
         if (lastStartEpochDay == null || rangeEndEpochDay < rangeStartEpochDay) return emptySet()
-        val cycleLen = cycleLengthDays.coerceIn(21, 45).toLong()
+        val cycleLen = clampCycleLengthDays(cycleLengthDays).toLong()
         val duration = periodDurationDays.coerceIn(2, 10).toLong()
         val result = mutableSetOf<Long>()
 
@@ -185,7 +191,7 @@ object CycleCalculator {
         periodDurationDays: Int = 5,
     ): Set<Long> {
         if (lastStartEpochDay == null || rangeEndEpochDay < rangeStartEpochDay) return emptySet()
-        val cycleLen = cycleLengthDays.coerceIn(21, 45)
+        val cycleLen = clampCycleLengthDays(cycleLengthDays)
         val duration = periodDurationDays.coerceIn(2, 10)
         val cycleLenLong = cycleLen.toLong()
         val ovulationOffset = ovulationOffsetDays(cycleLen, duration).toLong()
@@ -225,7 +231,7 @@ object CycleCalculator {
         count: Int = 3,
     ): List<CyclePeriodWindow> {
         if (lastStartEpochDay == null || count <= 0) return emptyList()
-        val cycleLen = cycleLengthDays.coerceIn(21, 45).toLong()
+        val cycleLen = clampCycleLengthDays(cycleLengthDays).toLong()
         val duration = periodDurationDays.coerceIn(2, 10).toLong()
         val fromEpoch = fromDate.toEpochDay()
 

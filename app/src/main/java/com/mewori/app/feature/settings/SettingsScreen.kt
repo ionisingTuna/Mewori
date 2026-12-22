@@ -829,6 +829,7 @@ fun SettingsScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(
                                 onClick = { viewModel.onCycleLengthChange(prefs.cycleLengthDays - 1) },
+                                enabled = prefs.cycleLengthDays > com.mewori.app.core.util.CycleCalculator.MIN_CYCLE_LENGTH_DAYS,
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Remove,
@@ -839,6 +840,7 @@ fun SettingsScreen(
                             }
                             IconButton(
                                 onClick = { viewModel.onCycleLengthChange(prefs.cycleLengthDays + 1) },
+                                enabled = prefs.cycleLengthDays < com.mewori.app.core.util.CycleCalculator.MAX_CYCLE_LENGTH_DAYS,
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Add,

@@ -160,4 +160,42 @@ class CycleCalculatorTest {
         assertEquals(log3.startEpochDay, CycleCalculator.effectiveLastStartEpochDay(listOf(log1, log3, log2), null))
         assertEquals(4, CycleCalculator.effectivePeriodDurationDays(listOf(log1, log2), 5))
     }
+
+    @Test
+    fun longCycle46To60Days_isNotClampedTo45AcrossAverageStatusAndPredictions() {
+        val start1 = LocalDate.of(2026, 1, 1)
+        val start2 = start1.plusDays(54)
+        val logs = listOf(
+            CycleLog(id = 1L, startEpochDay = start1.toEpochDay(), durationDays = 5),
+            CycleLog(id = 2L, startEpochDay = start2.toEpochDay(), durationDays = 5),
+        )
+
+        val avg = CycleCalculator.computeAverageCycleLengthDays(logs)
+        assertEquals(54, avg)
+        assertEquals(CycleCalculator.MIN_CYCLE_LENGTH_DAYS, CycleCalculator.clampCycleLengthDays(15))
+        assertEquals(54, CycleCalculator.clampCycleLengthDays(54))
+        assertEquals(CycleCalculator.MAX_CYCLE_LENGTH_DAYS, CycleCalculator.clampCycleLengthDays(75))
+
+        // On day 50 of a 54-day cycle, should NOT be LATE (old 45-day clamp falsely marked it LATE)
+        val statusDay50 = CycleCalculator.currentStatus(
+            lastStartEpochDay = start2.toEpochDay(),
+            cycleLengthDays = 54,
+            periodDurationDays = 5,
+            today = start2.plusDays(49),
+        )!!
+        assertEquals(54, statusDay50.cycleLengthDays)
+        assertEquals(50, statusDay50.cycleDay)
+        assertEquals(5L, statusDay50.daysUntilNextPeriod)
+        assertEquals(0L, statusDay50.lateDays)
+        assertEquals(CyclePhase.LUTEAL, statusDay50.phase)
+
+        val nextWindows = CycleCalculator.upcomingPredictedWindows(
+            lastStartEpochDay = start2.toEpochDay(),
+            cycleLengthDays = 54,
+            periodDurationDays = 5,
+            fromDate = start2.plusDays(10),
+            count = 1,
+        )
+        assertEquals(start2.plusDays(54).toEpochDay(), nextWindows.single().startEpochDay)
+    }
 }
