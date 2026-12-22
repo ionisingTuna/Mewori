@@ -268,6 +268,8 @@
     <string name="alarm_notification_default_text">Zeit für deine geplante Aufgabe.</string>
     <string name="alarm_missed_notification_title">Verpasster Alarm: %1$s</string>
     <string name="alarm_missed_notification_text">Diese Erinnerung wurde nicht bestätigt.</string>
+    <string name="permission_camera_denied">Kameraberechtigung ist erforderlich, um Fotos oder Videos aufzunehmen.</string>
+    <string name="permission_microphone_denied">Mikrofonberechtigung ist erforderlich, um Sprachmemos aufzunehmen.</string>
     <string name="alarm_action_dismiss">Schließen</string>
     <string name="alarm_action_snooze">%1$d Min. schlummern</string>
 

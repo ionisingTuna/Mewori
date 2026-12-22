@@ -527,6 +527,12 @@ fun DailyPageScreen(
             val target = runCatching { PendingCameraTarget.valueOf(pendingCameraTargetName) }
                 .getOrDefault(PendingCameraTarget.PAGE_BACKGROUND)
             launchCameraForTarget(target)
+        } else {
+            android.widget.Toast.makeText(
+                context,
+                context.getString(R.string.permission_camera_denied),
+                android.widget.Toast.LENGTH_SHORT,
+            ).show()
         }
     }
 
@@ -548,6 +554,12 @@ fun DailyPageScreen(
     ) { granted ->
         if (granted) {
             VoiceRecordingService.start(context, uiState.epochDay, uiState.pageIndexForSlot(uiState.activePageSlot))
+        } else {
+            android.widget.Toast.makeText(
+                context,
+                context.getString(R.string.permission_microphone_denied),
+                android.widget.Toast.LENGTH_SHORT,
+            ).show()
         }
     }
 

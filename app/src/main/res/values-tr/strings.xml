@@ -268,6 +268,8 @@
     <string name="alarm_notification_default_text">Planladığın görev zamanı geldi.</string>
     <string name="alarm_missed_notification_title">Kaçırılan alarm: %1$s</string>
     <string name="alarm_missed_notification_text">Bu hatırlatma yanıtlanmadan sonlandı.</string>
+    <string name="permission_camera_denied">Fotoğraf veya video çekmek için kamera izni gerekli.</string>
+    <string name="permission_microphone_denied">Sesli not kaydetmek için mikrofon izni gerekli.</string>
     <string name="alarm_action_dismiss">Kapat</string>
     <string name="alarm_action_snooze">%1$d dk Ertele</string>
 

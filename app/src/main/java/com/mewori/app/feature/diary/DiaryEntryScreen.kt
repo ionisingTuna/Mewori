@@ -375,6 +375,12 @@ fun DiaryEntryScreen(
             val mode = runCatching { DiaryCameraMode.valueOf(pendingCameraModeName) }
                 .getOrDefault(DiaryCameraMode.PHOTO)
             launchCamera(mode)
+        } else {
+            android.widget.Toast.makeText(
+                context,
+                context.getString(R.string.permission_camera_denied),
+                android.widget.Toast.LENGTH_SHORT,
+            ).show()
         }
     }
 
@@ -396,6 +402,12 @@ fun DiaryEntryScreen(
     ) { granted ->
         if (granted) {
             VoiceRecordingService.start(context, uiState.epochDay, DiaryEntryViewModel.DIARY_MEDIA_PAGE_INDEX)
+        } else {
+            android.widget.Toast.makeText(
+                context,
+                context.getString(R.string.permission_microphone_denied),
+                android.widget.Toast.LENGTH_SHORT,
+            ).show()
         }
     }
 
