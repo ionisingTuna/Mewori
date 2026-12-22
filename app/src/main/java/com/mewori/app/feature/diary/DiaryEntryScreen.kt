@@ -93,9 +93,11 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mewori.app.R
 import com.mewori.app.core.alarm.AlarmSoundPickerHelper
-import com.mewori.app.core.media.VoiceNotePlayer
+import com.mewori.app.core.media.VoicePlaybackService
+import com.mewori.app.core.media.VoicePlaybackSession
 import com.mewori.app.core.media.PageTurnSoundPlayer
-import com.mewori.app.core.media.VoiceNoteRecorder
+import com.mewori.app.core.media.VoiceRecordingService
+import com.mewori.app.core.media.VoiceRecordingSession
 import com.mewori.app.core.util.AssetFontLoader
 import com.mewori.app.core.util.LocalCalendarSystem
 import com.mewori.app.core.util.LocalPhotoStorage
@@ -124,8 +126,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
-import java.time.LocalTime
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private enum class DiaryCameraMode {
@@ -146,12 +146,12 @@ fun DiaryEntryScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    val voiceRecorder = remember { VoiceNoteRecorder(context) }
     val soundPlayer = remember(context) { PageTurnSoundPlayer.get(context) }
-    val voicePlayer = remember { VoiceNotePlayer() }
-    var isRecording by remember { mutableStateOf(false) }
-    var recordingEpochDay by remember { mutableStateOf<Long?>(null) }
-    var playingVoiceNoteId by remember { mutableStateOf<Long?>(null) }
+    val recording by VoiceRecordingSession.active.collectAsStateWithLifecycle()
+    val isRecording = recording != null
+    val playback by VoicePlaybackSession.active.collectAsStateWithLifecycle()
+    val voicePlayer = playback?.player
+    val playingVoiceNoteId = playback?.voiceNoteId
     var viewingMedia by remember { mutableStateOf<MediaAttachment?>(null) }
     var peekingItem by remember { mutableStateOf<PeekPreviewItem?>(null) }
     var showReferencePicker by remember { mutableStateOf(false) }
@@ -197,28 +197,11 @@ fun DiaryEntryScreen(
     var pendingCameraModeName by rememberSaveable { mutableStateOf(DiaryCameraMode.PHOTO.name) }
 
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) {
-        if (isRecording) {
-            voiceRecorder.stopAndRelease()
-            isRecording = false
-            recordingEpochDay = null
-        }
-        if (playingVoiceNoteId != null) {
-            voicePlayer.stop()
-            playingVoiceNoteId = null
-        }
         peekingItem = null
-    }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            voiceRecorder.stopAndRelease()
-            voicePlayer.stop()
-        }
     }
 
     val currentLocale = androidx.compose.ui.text.intl.Locale.current.platformLocale
     val calendarSystem = LocalCalendarSystem.current
-    val voiceNoteDefaultTitleFormat = stringResource(id = R.string.voice_note_default_title, "%1\$s")
     val dayNumberText = remember(uiState.date, calendarSystem) {
         MeworiDateFormatter.formatDayNumber(uiState.date, calendarSystem)
     }
@@ -382,12 +365,7 @@ fun DiaryEntryScreen(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
         if (granted) {
-            val targetEpochDay = uiState.epochDay
-            val started = voiceRecorder.startRecording(targetEpochDay)
-            if (started) {
-                recordingEpochDay = targetEpochDay
-                isRecording = true
-            }
+            VoiceRecordingService.start(context, uiState.epochDay, DiaryEntryViewModel.DIARY_MEDIA_PAGE_INDEX)
         }
     }
 
@@ -613,10 +591,7 @@ fun DiaryEntryScreen(
         localContent.trim().split(DIARY_WHITESPACE_REGEX).count { it.isNotBlank() }
     }
 
-    val scrollState = rememberScrollState()
-    LaunchedEffect(uiState.epochDay) {
-        scrollState.scrollTo(0)
-    }
+    val scrollState = androidx.compose.runtime.key(uiState.epochDay) { rememberScrollState() }
 
     Box(modifier = modifier.fillMaxSize()) {
     Scaffold(
@@ -1346,41 +1321,24 @@ fun DiaryEntryScreen(
                         voicePlayer = voicePlayer,
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                         onPeekStart = { item ->
-                            if (playingVoiceNoteId != null) {
-                                voicePlayer.stop()
-                                playingVoiceNoteId = null
+                            if (!isRecording) {
+                                if (playingVoiceNoteId != null) {
+                                    VoicePlaybackService.stop(context)
+                                }
+                                peekingItem = PeekPreviewItem.Voice(item)
                             }
-                            peekingItem = PeekPreviewItem.Voice(item)
                         },
                         onPeekEnd = { peekingItem = null },
                         onToggleRecord = {
                             if (isRecording) {
-                                val targetEpochDay = recordingEpochDay ?: uiState.epochDay
-                                val result = voiceRecorder.stopRecording()
-                                isRecording = false
-                                recordingEpochDay = null
-                                if (result != null) {
-                                    val timeLabel = LocalTime.now()
-                                        .format(DateTimeFormatter.ofPattern("HH:mm"))
-                                    viewModel.onAddVoiceNote(
-                                        targetEpochDay = targetEpochDay,
-                                        title = String.format(currentLocale, voiceNoteDefaultTitleFormat, timeLabel),
-                                        filePath = result.filePath,
-                                        durationMillis = result.durationMillis,
-                                    )
-                                }
+                                VoiceRecordingService.stop(context)
                             } else {
                                 val hasMic = ContextCompat.checkSelfPermission(
                                     context,
                                     Manifest.permission.RECORD_AUDIO,
                                 ) == PackageManager.PERMISSION_GRANTED
                                 if (hasMic) {
-                                    val targetEpochDay = uiState.epochDay
-                                    val started = voiceRecorder.startRecording(targetEpochDay)
-                                    if (started) {
-                                        recordingEpochDay = targetEpochDay
-                                        isRecording = true
-                                    }
+                                    VoiceRecordingService.start(context, uiState.epochDay, DiaryEntryViewModel.DIARY_MEDIA_PAGE_INDEX)
                                 } else {
                                     micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                                 }
@@ -1393,13 +1351,9 @@ fun DiaryEntryScreen(
                         },
                         onTogglePlay = { item ->
                             if (playingVoiceNoteId == item.id) {
-                                voicePlayer.stop()
-                                playingVoiceNoteId = null
+                                VoicePlaybackService.stop(context)
                             } else {
-                                val started = voicePlayer.play(item.filePath) {
-                                    playingVoiceNoteId = null
-                                }
-                                playingVoiceNoteId = if (started) item.id else null
+                                VoicePlaybackService.play(context, item.id, item.filePath)
                             }
                         },
                         onDeleteVoiceNote = { item -> pendingDeleteVoice = item },
@@ -1487,8 +1441,7 @@ fun DiaryEntryScreen(
             message = stringResource(id = R.string.confirm_delete_voice_note_message),
             onConfirm = {
                 if (playingVoiceNoteId == voice.id) {
-                    voicePlayer.stop()
-                    playingVoiceNoteId = null
+                    VoicePlaybackService.stop(context)
                 }
                 viewModel.onDeleteVoiceNote(voice)
                 pendingDeleteVoice = null

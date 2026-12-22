@@ -43,7 +43,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -65,6 +64,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mewori.app.R
 import com.mewori.app.core.media.VoiceNotePlayer
+import com.mewori.app.core.media.VoicePlaybackService
+import com.mewori.app.core.media.VoicePlaybackSession
 import com.mewori.app.core.util.LocalBitmapCache
 import com.mewori.app.core.util.LocalCalendarSystem
 import com.mewori.app.core.util.MeworiDateFormatter
@@ -98,23 +99,17 @@ fun MediaGalleryScreen(
     val currentLocale = androidx.compose.ui.text.intl.Locale.current.platformLocale
     val calendarSystem = LocalCalendarSystem.current
 
-    val voicePlayer = remember { VoiceNotePlayer() }
-    var playingVoiceNoteId by remember { mutableStateOf<Long?>(null) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val playback by VoicePlaybackSession.active.collectAsStateWithLifecycle()
+    val voicePlayer = playback?.player
+    val playingVoiceNoteId = playback?.voiceNoteId
     var viewingMedia by remember { mutableStateOf<MediaAttachment?>(null) }
     var pendingDeleteMedia by remember { mutableStateOf<MediaAttachment?>(null) }
     var pendingDeleteVoice by remember { mutableStateOf<VoiceNoteItem?>(null) }
     var peekingItem by remember { mutableStateOf<PeekPreviewItem?>(null) }
 
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) {
-        if (playingVoiceNoteId != null) {
-            voicePlayer.stop()
-            playingVoiceNoteId = null
-        }
         peekingItem = null
-    }
-
-    DisposableEffect(Unit) {
-        onDispose { voicePlayer.stop() }
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -300,19 +295,14 @@ fun MediaGalleryScreen(
                                     voicePlayer = voicePlayer,
                                     onTogglePlay = {
                                         if (playingVoiceNoteId == voice.id) {
-                                            voicePlayer.stop()
-                                            playingVoiceNoteId = null
+                                            VoicePlaybackService.stop(context)
                                         } else {
-                                            val started = voicePlayer.play(voice.filePath) {
-                                                playingVoiceNoteId = null
-                                            }
-                                            playingVoiceNoteId = if (started) voice.id else null
+                                            VoicePlaybackService.play(context, voice.id, voice.filePath)
                                         }
                                     },
                                     onPeekStart = {
                                         if (playingVoiceNoteId != null) {
-                                            voicePlayer.stop()
-                                            playingVoiceNoteId = null
+                                            VoicePlaybackService.stop(context)
                                         }
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         peekingItem = PeekPreviewItem.Voice(voice)
@@ -359,8 +349,7 @@ fun MediaGalleryScreen(
             message = stringResource(id = R.string.confirm_delete_voice_note_message),
             onConfirm = {
                 if (playingVoiceNoteId == voice.id) {
-                    voicePlayer.stop()
-                    playingVoiceNoteId = null
+                    VoicePlaybackService.stop(context)
                 }
                 viewModel.onDeleteVoiceNote(voice)
                 pendingDeleteVoice = null
@@ -557,7 +546,7 @@ private fun GalleryVoiceCard(
     voice: VoiceNoteItem,
     dateLabel: String,
     isPlaying: Boolean,
-    voicePlayer: VoiceNotePlayer,
+    voicePlayer: VoiceNotePlayer?,
     onTogglePlay: () -> Unit,
     onPeekStart: () -> Unit,
     onPeekEnd: () -> Unit,

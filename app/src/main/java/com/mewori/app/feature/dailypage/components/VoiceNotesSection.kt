@@ -45,8 +45,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mewori.app.R
 import com.mewori.app.core.media.VoiceNotePlayer
+import com.mewori.app.core.media.VoicePlaybackService
+import com.mewori.app.core.media.VoicePlaybackSession
 import com.mewori.app.core.util.LocalPhotoStorage
 import com.mewori.app.domain.model.VoiceNoteItem
 import com.mewori.app.ui.theme.MeworiThemeTokens
@@ -178,15 +181,19 @@ fun VoiceNotePlayerCard(
         }
     }
 
+    val activePlayback by VoicePlaybackSession.active.collectAsStateWithLifecycle()
+    val isPaused = if (isActive && activePlayback?.voiceNoteId == item.id) {
+        activePlayback?.isPaused == true
+    } else {
+        false
+    }
     var positionMs by remember(item.id) { mutableLongStateOf(0L) }
-    var isPaused by remember(item.id) { mutableStateOf(false) }
     var isDraggingSlider by remember(item.id) { mutableStateOf(false) }
     var sliderDragFraction by remember(item.id) { mutableFloatStateOf(0f) }
 
     LaunchedEffect(isActive, voicePlayer) {
         if (!isActive || voicePlayer == null) {
             positionMs = 0L
-            isPaused = false
             isDraggingSlider = false
             return@LaunchedEffect
         }
@@ -195,7 +202,6 @@ fun VoiceNotePlayerCard(
             if (playerDur > 0L && playerDur != resolvedDurationMs) {
                 resolvedDurationMs = playerDur
             }
-            isPaused = voicePlayer.isPaused()
             if (!isDraggingSlider) {
                 positionMs = voicePlayer.currentPositionMillis()
             }
@@ -210,24 +216,19 @@ fun VoiceNotePlayerCard(
         null
     }
 
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val togglePauseOrPlay = {
+        if (isActive && voicePlayer != null) {
+            VoicePlaybackService.togglePause(context, item.id)
+        } else {
+            onTogglePlay()
+        }
+    }
+
     val holdModifier = if (onPeekStart != null && onPeekEnd != null) {
         Modifier.detectTapOrHoldPeek(
             key = "voice_${item.id}",
-            onTap = {
-                if (isActive && voicePlayer != null) {
-                    if (voicePlayer.isPaused()) {
-                        voicePlayer.resume()
-                        isPaused = false
-                    } else if (voicePlayer.isPlaying()) {
-                        voicePlayer.pause()
-                        isPaused = true
-                    } else {
-                        onTogglePlay()
-                    }
-                } else {
-                    onTogglePlay()
-                }
-            },
+            onTap = togglePauseOrPlay,
             onPeekStart = onPeekStart,
             onPeekEnd = onPeekEnd,
         )
@@ -256,21 +257,7 @@ fun VoiceNotePlayerCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(
-                    onClick = {
-                        if (isActive && voicePlayer != null) {
-                            if (voicePlayer.isPaused()) {
-                                voicePlayer.resume()
-                                isPaused = false
-                            } else if (voicePlayer.isPlaying()) {
-                                voicePlayer.pause()
-                                isPaused = true
-                            } else {
-                                onTogglePlay()
-                            }
-                        } else {
-                            onTogglePlay()
-                        }
-                    },
+                    onClick = togglePauseOrPlay,
                 ) {
                     Icon(
                         imageVector = when {
@@ -358,7 +345,7 @@ fun VoiceNotePlayerCard(
                     },
                     onValueChangeFinished = {
                         val targetMs = (sliderDragFraction * effectiveDurationMs).toLong()
-                        voicePlayer.seekTo(targetMs)
+                        VoicePlaybackService.seekTo(item.id, targetMs)
                         positionMs = targetMs
                         isDraggingSlider = false
                     },

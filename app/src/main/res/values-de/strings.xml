@@ -744,4 +744,13 @@
     <string name="calendar_system_gregorian">Gregorianisch</string>
     <string name="calendar_system_solar_hijri">Sonnen-Hidschri (Jalali)</string>
     <string name="calendar_system_lunar_hijri">Mond-Hidschri (Islamisch)</string>
+
+    <string name="channel_voice_recording_name">Sprachaufnahme</string>
+    <string name="channel_voice_recording_desc">Wird angezeigt, während eine Sprachnotiz aufgenommen wird.</string>
+    <string name="voice_recording_notification_title">Sprachnotiz wird aufgenommen…</string>
+
+    <string name="channel_voice_playback_name">Sprachnotiz-Wiedergabe</string>
+    <string name="channel_voice_playback_desc">Wird angezeigt, während eine Sprachnotiz abgespielt wird.</string>
+    <string name="voice_playback_notification_title">Sprachnotiz wird abgespielt</string>
+    <string name="voice_playback_paused">Pausiert</string>
 </resources>

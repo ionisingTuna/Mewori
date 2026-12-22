@@ -92,7 +92,7 @@ class VoiceNoteRecorder(context: Context) {
     }
 }
 
-class VoiceNotePlayer {
+class VoiceNotePlayer(private val wakeContext: Context? = null) {
     private var mediaPlayer: MediaPlayer? = null
     private var paused: Boolean = false
     private var cachedDurationMs: Long = 0L
@@ -110,6 +110,7 @@ class VoiceNotePlayer {
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build(),
             )
+            wakeContext?.let { player.setWakeMode(it, android.os.PowerManager.PARTIAL_WAKE_LOCK) }
             player.setDataSource(filePath)
             player.setOnCompletionListener {
                 stop()
