@@ -854,4 +854,46 @@ class BackupManagerTest {
         }
         assertFalse(BackupManager.verifyStagedExportArchive(trailingV2, encrypted = true))
     }
+
+    @Test
+    fun roomIdentityHash_matchesCurrentSchemaJsonAndRejectsMismatchedOrFutureVersions() {
+        val schemaFile = File("schemas/com.mewori.app.data.local.db.MeworiDatabase/${MeworiDatabase.SCHEMA_VERSION}.json")
+        assertTrue("Expected Room schema JSON at ${schemaFile.absolutePath}", schemaFile.isFile)
+        val schemaText = schemaFile.readText(Charsets.UTF_8)
+        assertTrue(
+            "CURRENT_ROOM_IDENTITY_HASH must stay in sync with Room schema ${MeworiDatabase.SCHEMA_VERSION}.json",
+            schemaText.contains(""""identityHash": "${BackupManager.CURRENT_ROOM_IDENTITY_HASH}""""),
+        )
+
+        assertTrue(
+            BackupManager.isExpectedRoomIdentityHash(
+                BackupManager.CURRENT_DB_SCHEMA_VERSION,
+                BackupManager.CURRENT_ROOM_IDENTITY_HASH,
+            ),
+        )
+        assertFalse(
+            BackupManager.isExpectedRoomIdentityHash(
+                BackupManager.CURRENT_DB_SCHEMA_VERSION,
+                "00000000000000000000000000000000",
+            ),
+        )
+        assertFalse(
+            BackupManager.isExpectedRoomIdentityHash(
+                BackupManager.CURRENT_DB_SCHEMA_VERSION,
+                null,
+            ),
+        )
+        assertFalse(
+            BackupManager.isExpectedRoomIdentityHash(
+                BackupManager.CURRENT_DB_SCHEMA_VERSION + 1,
+                BackupManager.CURRENT_ROOM_IDENTITY_HASH,
+            ),
+        )
+        assertTrue(
+            BackupManager.isExpectedRoomIdentityHash(
+                BackupManager.CURRENT_DB_SCHEMA_VERSION - 1,
+                "previous-version-room-hash",
+            ),
+        )
+    }
 }

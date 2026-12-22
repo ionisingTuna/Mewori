@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.PreferencesFileSerializer
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.room.Room
 import com.mewori.app.BuildConfig
 import com.mewori.app.MainActivity
 import com.mewori.app.core.alarm.AlarmScheduler
@@ -16,6 +17,7 @@ import com.mewori.app.core.media.VoicePlaybackService
 import com.mewori.app.core.media.VoiceRecordingService
 import com.mewori.app.data.local.datastore.UserPreferences
 import com.mewori.app.data.local.datastore.UserPreferencesDataStore
+import com.mewori.app.data.local.db.DatabaseMigrations
 import com.mewori.app.data.local.db.MeworiDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -96,6 +98,7 @@ object BackupManager {
     const val FORMAT_VERSION_V2 = 2
     const val CURRENT_FORMAT_VERSION = FORMAT_VERSION_V2
     const val CURRENT_DB_SCHEMA_VERSION = MeworiDatabase.SCHEMA_VERSION
+    internal const val CURRENT_ROOM_IDENTITY_HASH = "c856f5a888820766dbf2a815741ab05b"
 
     internal const val MAX_ARCHIVE_ENTRIES = 5_000
     internal const val MAX_TOTAL_EXTRACTED_BYTES = 1_024L * 1024L * 1024L
@@ -544,8 +547,12 @@ object BackupManager {
             }
 
             val restoredDb = File(stagingDir, DB_ENTRY)
-            if (!verifyStagedSqliteDatabase(restoredDb)) {
-                return BackupImportResult(success = false, requiresRestart = false)
+            if (!verifyStagedSqliteDatabase(restoredDb) || !verifyStagedRoomSchema(context, restoredDb)) {
+                return BackupImportResult(
+                    success = false,
+                    requiresRestart = false,
+                    error = BackupImportError.INVALID_ARCHIVE,
+                )
             }
             if (!rebindRestoredMediaPaths(restoredDb, context.filesDir)) {
                 return BackupImportResult(success = false, requiresRestart = false)
@@ -1425,6 +1432,47 @@ object BackupManager {
             (header[o + 3].toInt() and 0xFF)
     }
 
+    internal fun isExpectedRoomIdentityHash(userVersion: Int, identityHash: String?): Boolean {
+        if (userVersion !in 1..CURRENT_DB_SCHEMA_VERSION) return false
+        if (identityHash.isNullOrBlank()) return false
+        return if (userVersion == CURRENT_DB_SCHEMA_VERSION) {
+            identityHash.equals(CURRENT_ROOM_IDENTITY_HASH, ignoreCase = true)
+        } else {
+            // Older versions are validated by running Room migrations in verifyStagedRoomSchema
+            true
+        }
+    }
+
+    internal fun verifyStagedRoomSchema(context: Context, stagedDbFile: File): Boolean {
+        val probeDbName = "mewori_restore_probe_${System.currentTimeMillis()}.db"
+        val probeDbFile = context.getDatabasePath(probeDbName)
+        return try {
+            probeDbFile.parentFile?.mkdirs()
+            stagedDbFile.copyTo(probeDbFile, overwrite = true)
+            val probeDb = Room.databaseBuilder(
+                context.applicationContext,
+                MeworiDatabase::class.java,
+                probeDbName,
+            )
+                .addMigrations(*DatabaseMigrations.ALL_MIGRATIONS)
+                .build()
+            try {
+                probeDb.openHelper.readableDatabase
+                    .query("SELECT COUNT(*) FROM daily_pages")
+                    .use { cursor -> cursor.moveToFirst() }
+            } finally {
+                probeDb.close()
+            }
+        } catch (_: Throwable) {
+            false
+        } finally {
+            probeDbFile.delete()
+            File("${probeDbFile.absolutePath}-wal").delete()
+            File("${probeDbFile.absolutePath}-shm").delete()
+            File("${probeDbFile.absolutePath}-journal").delete()
+        }
+    }
+
     internal fun verifyStagedSqliteDatabase(dbFile: File): Boolean {
         if (readSqliteUserVersion(dbFile) !in 1..CURRENT_DB_SCHEMA_VERSION) {
             return false
@@ -1450,12 +1498,31 @@ object BackupManager {
                 if (!integrityOk) {
                     return@runCatching false
                 }
-                db.rawQuery(
+                val hasDailyPages = db.rawQuery(
                     "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'daily_pages'",
                     null,
                 ).use { cursor ->
                     cursor.moveToFirst()
                 }
+                if (!hasDailyPages) {
+                    return@runCatching false
+                }
+                val hasRoomMaster = db.rawQuery(
+                    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'room_master_table'",
+                    null,
+                ).use { cursor ->
+                    cursor.moveToFirst()
+                }
+                if (!hasRoomMaster) {
+                    return@runCatching false
+                }
+                val identityHash = db.rawQuery(
+                    "SELECT identity_hash FROM room_master_table WHERE id = 42 LIMIT 1",
+                    null,
+                ).use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }
+                isExpectedRoomIdentityHash(userVersion, identityHash)
             } finally {
                 db.close()
             }
