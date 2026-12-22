@@ -5,6 +5,8 @@ import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.os.Build
+import android.os.SystemClock
+import com.mewori.app.core.util.LocalPhotoStorage
 import java.io.File
 
 data class RecordedVoiceResult(
@@ -17,7 +19,7 @@ class VoiceNoteRecorder(context: Context) {
     private val appContext = context.applicationContext
     private var recorder: MediaRecorder? = null
     private var outputFile: File? = null
-    private var startTimeMillis: Long = 0L
+    private var startElapsedRealtimeMs: Long = 0L
 
     val isRecording: Boolean
         get() = recorder != null
@@ -47,7 +49,7 @@ class VoiceNoteRecorder(context: Context) {
             }
             recorder = instance
             outputFile = file
-            startTimeMillis = System.currentTimeMillis()
+            startElapsedRealtimeMs = SystemClock.elapsedRealtime()
             true
         }.getOrElse {
             runCatching { instance.release() }
@@ -59,7 +61,7 @@ class VoiceNoteRecorder(context: Context) {
     fun stopRecording(): RecordedVoiceResult? {
         val active = recorder ?: return null
         val file = outputFile
-        val duration = (System.currentTimeMillis() - startTimeMillis).coerceAtLeast(500L)
+        val elapsedFallbackMs = (SystemClock.elapsedRealtime() - startElapsedRealtimeMs).coerceAtLeast(0L)
         recorder = null
         outputFile = null
 
@@ -67,6 +69,8 @@ class VoiceNoteRecorder(context: Context) {
             active.stop()
             active.release()
             if (file != null && file.exists()) {
+                val extractedDurationMs = LocalPhotoStorage.extractAudioDurationMillis(file.absolutePath)
+                val duration = resolveRecordedDurationMillis(extractedDurationMs, elapsedFallbackMs)
                 RecordedVoiceResult(filePath = file.absolutePath, durationMillis = duration)
             } else {
                 null
@@ -75,6 +79,21 @@ class VoiceNoteRecorder(context: Context) {
             runCatching { active.release() }
             runCatching { file?.delete() }
             null
+        }
+    }
+
+    companion object {
+        internal const val MIN_DURATION_FALLBACK_MS = 500L
+
+        internal fun resolveRecordedDurationMillis(
+            extractedFileDurationMs: Long,
+            monotonicElapsedMs: Long,
+        ): Long {
+            return if (extractedFileDurationMs > 0L) {
+                extractedFileDurationMs
+            } else {
+                monotonicElapsedMs.coerceAtLeast(MIN_DURATION_FALLBACK_MS)
+            }
         }
     }
 
@@ -94,8 +113,10 @@ class VoiceNoteRecorder(context: Context) {
 
 class VoiceNotePlayer(private val wakeContext: Context? = null) {
     private var mediaPlayer: MediaPlayer? = null
+    private var prepared: Boolean = false
     private var paused: Boolean = false
     private var cachedDurationMs: Long = 0L
+    private var pendingSeekMs: Long? = null
 
     fun play(
         filePath: String,
@@ -112,6 +133,28 @@ class VoiceNotePlayer(private val wakeContext: Context? = null) {
             )
             wakeContext?.let { player.setWakeMode(it, android.os.PowerManager.PARTIAL_WAKE_LOCK) }
             player.setDataSource(filePath)
+            player.setOnPreparedListener { ready ->
+                if (mediaPlayer !== ready) {
+                    runCatching { ready.release() }
+                    return@setOnPreparedListener
+                }
+                prepared = true
+                cachedDurationMs = runCatching { ready.duration.toLong().coerceAtLeast(0L) }.getOrDefault(0L)
+                val seekTarget = pendingSeekMs
+                pendingSeekMs = null
+                if (seekTarget != null) {
+                    runCatching {
+                        val maxDur = cachedDurationMs.toInt().coerceAtLeast(0)
+                        ready.seekTo(seekTarget.toInt().coerceIn(0, maxDur))
+                    }
+                }
+                if (!paused) {
+                    runCatching { ready.start() }.onFailure {
+                        stop()
+                        onCompleted()
+                    }
+                }
+            }
             player.setOnCompletionListener {
                 stop()
                 onCompleted()
@@ -121,13 +164,17 @@ class VoiceNotePlayer(private val wakeContext: Context? = null) {
                 onCompleted()
                 true
             }
-            player.prepare()
-            cachedDurationMs = player.duration.toLong().coerceAtLeast(0L)
-            player.start()
+            prepared = false
             paused = false
+            pendingSeekMs = null
             mediaPlayer = player
+            player.prepareAsync()
             true
         } catch (_: Throwable) {
+            if (mediaPlayer === player) {
+                mediaPlayer = null
+                prepared = false
+            }
             runCatching { player.release() }
             false
         }
@@ -135,6 +182,10 @@ class VoiceNotePlayer(private val wakeContext: Context? = null) {
 
     fun pause(): Boolean {
         val player = mediaPlayer ?: return false
+        if (!prepared) {
+            paused = true
+            return true
+        }
         return runCatching {
             if (player.isPlaying) {
                 player.pause()
@@ -148,6 +199,10 @@ class VoiceNotePlayer(private val wakeContext: Context? = null) {
 
     fun resume(): Boolean {
         val player = mediaPlayer ?: return false
+        if (!prepared) {
+            paused = false
+            return true
+        }
         return runCatching {
             if (paused) {
                 player.start()
@@ -161,6 +216,10 @@ class VoiceNotePlayer(private val wakeContext: Context? = null) {
 
     fun seekTo(positionMillis: Long) {
         val player = mediaPlayer ?: return
+        if (!prepared) {
+            pendingSeekMs = positionMillis.coerceAtLeast(0L)
+            return
+        }
         runCatching {
             val maxDuration = player.duration.coerceAtLeast(0)
             val target = positionMillis.toInt().coerceIn(0, maxDuration)
@@ -170,11 +229,13 @@ class VoiceNotePlayer(private val wakeContext: Context? = null) {
 
     fun currentPositionMillis(): Long {
         val player = mediaPlayer ?: return 0L
+        if (!prepared) return pendingSeekMs ?: 0L
         return runCatching { player.currentPosition.toLong().coerceAtLeast(0L) }.getOrDefault(0L)
     }
 
     fun durationMillis(): Long {
         val player = mediaPlayer ?: return cachedDurationMs
+        if (!prepared) return cachedDurationMs
         return runCatching {
             player.duration.toLong().coerceAtLeast(0L).also { if (it > 0L) cachedDurationMs = it }
         }.getOrDefault(cachedDurationMs)
@@ -182,6 +243,7 @@ class VoiceNotePlayer(private val wakeContext: Context? = null) {
 
     fun isPlaying(): Boolean {
         val player = mediaPlayer ?: return false
+        if (!prepared) return !paused
         return runCatching { player.isPlaying }.getOrDefault(false)
     }
 
@@ -190,8 +252,10 @@ class VoiceNotePlayer(private val wakeContext: Context? = null) {
     fun stop() {
         val current = mediaPlayer
         mediaPlayer = null
+        prepared = false
         paused = false
         cachedDurationMs = 0L
+        pendingSeekMs = null
         current?.let { player ->
             runCatching { if (player.isPlaying) player.stop() }
             runCatching { player.release() }
