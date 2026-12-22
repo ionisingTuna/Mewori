@@ -283,6 +283,27 @@ class AlarmScheduler @Inject constructor(
     companion object {
         private const val MAX_SPECIAL_DAY_OFFSETS = 14
         private const val MAX_REPEATING_SKIP_OCCURRENCES = 366
+        internal const val MISSED_ALARM_LOOKBACK_MS = 24L * 60L * 60L * 1000L
+
+        internal fun resolveMissedOneShotTaskTriggerMillis(
+            task: TaskItem,
+            nowMillis: Long,
+            zoneId: ZoneId = ZoneId.systemDefault(),
+            maxLookbackMillis: Long = MISSED_ALARM_LOOKBACK_MS,
+        ): Long? {
+            if (!task.alarmEnabled || task.isRepeating) return null
+            if (task.effectiveCheckable && task.isCompleted) return null
+            val hour = task.alarmHour ?: return null
+            val minute = task.alarmMinute ?: return null
+            val triggerAtMillis = LocalDate.ofEpochDay(task.epochDay)
+                .atTime(hour, minute)
+                .atZone(zoneId)
+                .toInstant()
+                .toEpochMilli()
+            if (triggerAtMillis > nowMillis) return null
+            val elapsed = nowMillis - triggerAtMillis
+            return if (elapsed <= maxLookbackMillis) triggerAtMillis else null
+        }
 
         internal fun resolveNextTaskAlarmDate(
             task: TaskItem,

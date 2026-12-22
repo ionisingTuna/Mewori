@@ -15,6 +15,9 @@ interface AlarmHistoryDao {
     @Query("SELECT COUNT(*) FROM alarm_history WHERE is_read = 0")
     fun observeUnreadCount(): Flow<Int>
 
+    @Query("SELECT COUNT(*) FROM alarm_history WHERE task_id = :taskId AND epoch_day = :epochDay")
+    suspend fun countForTaskOnDay(taskId: Long, epochDay: Long): Int
+
     @Insert
     suspend fun insert(entry: AlarmHistoryEntity): Long
 

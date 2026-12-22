@@ -65,6 +65,10 @@ class AlarmHistoryRepositoryImpl @Inject constructor(
         )
     }
 
+    override suspend fun hasRecordForTaskOnDay(taskId: Long, epochDay: Long): Boolean {
+        return alarmHistoryDao.countForTaskOnDay(taskId, epochDay) > 0
+    }
+
     override suspend fun markAllAsRead() {
         alarmHistoryDao.markAllAsRead()
     }

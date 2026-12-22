@@ -266,6 +266,8 @@
     <string name="permission_action_settings">Settings</string>
 
     <string name="alarm_notification_default_text">Time for your scheduled task.</string>
+    <string name="alarm_missed_notification_title">Missed alarm: %1$s</string>
+    <string name="alarm_missed_notification_text">This reminder went off while unattended.</string>
     <string name="alarm_action_dismiss">Dismiss</string>
     <string name="alarm_action_snooze">Snooze %1$dm</string>
 

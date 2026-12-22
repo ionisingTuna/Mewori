@@ -56,16 +56,30 @@ class AlarmPlaybackService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     @Volatile
     private var isDestroyed = false
+    private var activeTaskId: Long = -1L
+    private var activeTitle: String = ""
+    private var activeNotes: String = ""
     private val timeoutHandler = Handler(Looper.getMainLooper())
     private val autoStopRunnable = Runnable {
         val missedId = currentHistoryId
+        val missedTaskId = activeTaskId
+        val missedTitle = activeTitle
+        val missedNotes = activeNotes
         if (missedId > 0L) {
             CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
                 runCatching {
                     alarmHistoryRepository.updateStatus(missedId, AlarmHistoryStatus.MISSED)
                 }
             }
+        } else {
+            recordPendingEarlyStatus(AlarmHistoryStatus.MISSED)
         }
+        AlarmNotificationChannels.postMissedAlarmNotification(
+            context = this@AlarmPlaybackService,
+            taskId = missedTaskId,
+            title = missedTitle,
+            notes = missedNotes,
+        )
         stopSelf()
     }
 
@@ -101,6 +115,9 @@ class AlarmPlaybackService : Service() {
         val notes = intent?.getStringExtra(AlarmExtras.EXTRA_TASK_NOTES).orEmpty()
         val epochDay = intent?.getLongExtra(AlarmExtras.EXTRA_EPOCH_DAY, 0L) ?: 0L
         val soundUriString = intent?.getStringExtra(AlarmExtras.EXTRA_SOUND_URI)
+        activeTaskId = taskId
+        activeTitle = title
+        activeNotes = notes
 
         acquireWakeLock()
 

@@ -266,6 +266,8 @@
     <string name="permission_action_settings">Einstellungen</string>
 
     <string name="alarm_notification_default_text">Zeit für deine geplante Aufgabe.</string>
+    <string name="alarm_missed_notification_title">Verpasster Alarm: %1$s</string>
+    <string name="alarm_missed_notification_text">Diese Erinnerung wurde nicht bestätigt.</string>
     <string name="alarm_action_dismiss">Schließen</string>
     <string name="alarm_action_snooze">%1$d Min. schlummern</string>
 

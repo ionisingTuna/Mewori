@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import com.mewori.app.domain.repository.AlarmHistoryRepository
 import com.mewori.app.domain.repository.SpecialDayRepository
 import com.mewori.app.domain.repository.TaskRepository
 import com.mewori.app.feature.widget.MeworiWidgetRouter
@@ -29,6 +30,9 @@ class BootCompletedReceiver : BroadcastReceiver() {
     @Inject
     lateinit var alarmScheduler: AlarmScheduler
 
+    @Inject
+    lateinit var alarmHistoryRepository: AlarmHistoryRepository
+
     override fun onReceive(context: Context, intent: Intent) {
         val isExactAlarmPermChanged = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             intent.action == AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED
@@ -45,13 +49,35 @@ class BootCompletedReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
+                val nowMillis = System.currentTimeMillis()
                 val completedByTask = taskRepository.getCompletedEpochDaysMapFrom(LocalDate.now().toEpochDay())
                 taskRepository.getAllActiveAlarmTasks().forEach { task ->
-                    alarmScheduler.scheduleTaskAlarm(
+                    val scheduled = alarmScheduler.scheduleTaskAlarm(
                         task = task,
                         completedEpochDays = completedByTask[task.id].orEmpty(),
                         cancelExistingSnooze = false,
                     )
+                    if (!scheduled) {
+                        val missedAt = AlarmScheduler.resolveMissedOneShotTaskTriggerMillis(
+                            task = task,
+                            nowMillis = nowMillis,
+                        )
+                        if (missedAt != null && !alarmHistoryRepository.hasRecordForTaskOnDay(task.id, task.epochDay)) {
+                            alarmHistoryRepository.recordTriggeredAlarm(
+                                taskId = task.id,
+                                epochDay = task.epochDay,
+                                title = task.title,
+                                notes = task.notes,
+                                triggeredAtMillis = missedAt,
+                            )
+                            AlarmNotificationChannels.postMissedAlarmNotification(
+                                context = context,
+                                taskId = task.id,
+                                title = task.title,
+                                notes = task.notes,
+                            )
+                        }
+                    }
                 }
                 specialDayRepository.getAllActiveReminders().forEach { specialDay ->
                     alarmScheduler.scheduleSpecialDayReminders(

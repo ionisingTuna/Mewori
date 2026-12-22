@@ -266,6 +266,8 @@
     <string name="permission_action_settings">Ayar</string>
 
     <string name="alarm_notification_default_text">Planladığın görev zamanı geldi.</string>
+    <string name="alarm_missed_notification_title">Kaçırılan alarm: %1$s</string>
+    <string name="alarm_missed_notification_text">Bu hatırlatma yanıtlanmadan sonlandı.</string>
     <string name="alarm_action_dismiss">Kapat</string>
     <string name="alarm_action_snooze">%1$d dk Ertele</string>
 

@@ -245,4 +245,69 @@ class AlarmSchedulerLogicTest {
             AlarmScheduler.resolveNextSpecialDayTargetDate(holiday, dec25, nowMillis, zone),
         )
     }
+
+    @Test
+    fun resolveMissedOneShotTaskTriggerMillis_detectsRecentPastOneShotAlarmsOnly() {
+        val day = LocalDate.of(2026, 12, 13)
+        val scheduledMillis = ZonedDateTime.of(2026, 12, 13, 8, 0, 0, 0, zone).toInstant().toEpochMilli()
+        val task = TaskItem(
+            id = 50L,
+            epochDay = day.toEpochDay(),
+            title = "Take meds",
+            itemType = PlanItemType.TASK,
+            repeatRule = SpecialDayRepeat.NONE,
+            alarmEnabled = true,
+            alarmHour = 8,
+            alarmMinute = 0,
+            isCompleted = false,
+        )
+
+        // 2 hours past -> detected as missed
+        assertEquals(
+            scheduledMillis,
+            AlarmScheduler.resolveMissedOneShotTaskTriggerMillis(
+                task = task,
+                nowMillis = scheduledMillis + 2L * 60L * 60L * 1000L,
+                zoneId = zone,
+            ),
+        )
+
+        // 25 hours past -> outside 24h lookback -> null
+        assertEquals(
+            null,
+            AlarmScheduler.resolveMissedOneShotTaskTriggerMillis(
+                task = task,
+                nowMillis = scheduledMillis + 25L * 60L * 60L * 1000L,
+                zoneId = zone,
+            ),
+        )
+
+        // Still in the future -> null
+        assertEquals(
+            null,
+            AlarmScheduler.resolveMissedOneShotTaskTriggerMillis(
+                task = task,
+                nowMillis = scheduledMillis - 60_000L,
+                zoneId = zone,
+            ),
+        )
+
+        // Already completed or repeating -> null
+        assertEquals(
+            null,
+            AlarmScheduler.resolveMissedOneShotTaskTriggerMillis(
+                task = task.copy(isCompleted = true),
+                nowMillis = scheduledMillis + 60_000L,
+                zoneId = zone,
+            ),
+        )
+        assertEquals(
+            null,
+            AlarmScheduler.resolveMissedOneShotTaskTriggerMillis(
+                task = task.copy(repeatRule = SpecialDayRepeat.DAILY),
+                nowMillis = scheduledMillis + 60_000L,
+                zoneId = zone,
+            ),
+        )
+    }
 }
