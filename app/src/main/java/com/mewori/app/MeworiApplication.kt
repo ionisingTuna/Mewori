@@ -34,6 +34,9 @@ class MeworiApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         AlarmNotificationChannels.createAll(this)
+        if (BackupManager.detectInstalledDatabaseDowngradeVersion(this) != null) {
+            return
+        }
         MeworiWidgetRouter.requestUpdateAll(this)
         MeworiWidgetRouter.scheduleMidnightRefresh(this)
 

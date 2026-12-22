@@ -447,6 +447,9 @@
     <string name="settings_backup_io_error">Seçilen yedek dosyasına yazılamadı.</string>
     <string name="settings_backup_password_too_short">Parola en az 8 karakter olmalıdır.</string>
     <string name="settings_backup_password_lost">Dosya seçerken uygulama yenilendiği için yedek parolası temizlendi. Lütfen tekrar dene.</string>
+    <string name="db_downgrade_title">Verilerini Açmak İçin Güncelleme Gerekli</string>
+    <string name="db_downgrade_desc">Yerel defter verilerin (v%1$d) bu uygulamanın desteklediğinden (v%2$d) daha yeni bir Mewori sürümüyle oluşturulmuş. Verilerin güvende ve dokunulmadı. Lütfen Mewori\'yi güncelle veya aşağıdan acil durum yedeği al.</string>
+    <string name="db_downgrade_export_action">Acil Durum Yedeği Al</string>
 
     <string name="widget_name">Mewori Bugün</string>
     <string name="widget_description">Bugünün görevlerini ve ilerlemesini ana ekranda gösterir.</string>

@@ -447,6 +447,9 @@
     <string name="settings_backup_io_error">Could not write to the selected backup file.</string>
     <string name="settings_backup_password_too_short">Password must be at least 8 characters.</string>
     <string name="settings_backup_password_lost">Your backup password was cleared while selecting a file. Please try exporting again.</string>
+    <string name="db_downgrade_title">Update Required to Open Data</string>
+    <string name="db_downgrade_desc">Your local notebook data (v%1$d) was created by a newer version of Mewori than this build supports (v%2$d). Your data is safe and untouched. Please update Mewori, or export an emergency backup below.</string>
+    <string name="db_downgrade_export_action">Export Emergency Backup</string>
 
     <string name="widget_name">Mewori Today</string>
     <string name="widget_description">Shows today\'s tasks and progress on your home screen.</string>

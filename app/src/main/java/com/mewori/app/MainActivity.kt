@@ -99,6 +99,26 @@ class MainActivity : ComponentActivity() {
     private var authCancellationSignal: CancellationSignal? = null
     private var pendingAutoImportBackup by mutableStateOf<RemoteSyncBackupInfo?>(null)
     private var hasCheckedAutoImportThisSession = false
+    private var detectedDowngradeSchemaVersion by mutableStateOf<Int?>(null)
+    private var emergencyBackupStatusRes by mutableStateOf<Int?>(null)
+    private var emergencyBackupBusy by mutableStateOf(false)
+
+    private val emergencyExportLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument(BackupManager.BACKUP_MIME_TYPE),
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        emergencyBackupBusy = true
+        emergencyBackupStatusRes = R.string.settings_backup_busy
+        lifecycleScope.launch {
+            val result = BackupManager.exportEmergencyRawBackup(applicationContext, uri)
+            emergencyBackupBusy = false
+            emergencyBackupStatusRes = if (result.success) {
+                R.string.settings_backup_export_ok
+            } else {
+                R.string.settings_backup_failed
+            }
+        }
+    }
 
     private val legacyCredentialLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -125,6 +145,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (detectedDowngradeSchemaVersion != null) return
         MeworiWidgetRouter.requestUpdateAll(this)
         MeworiWidgetRouter.scheduleMidnightRefresh(this)
     }
@@ -136,8 +157,10 @@ class MainActivity : ComponentActivity() {
         if (!isChangingConfigurations) {
             isUnlocked = false
             AppIconManager.applyIcon(this, ThemePrefsCache.read(this).resolvedAppIconVariant)
-            MeworiWidgetRouter.requestUpdateAll(this)
-            triggerAutoBackupExportIfNeeded()
+            if (detectedDowngradeSchemaVersion == null) {
+                MeworiWidgetRouter.requestUpdateAll(this)
+                triggerAutoBackupExportIfNeeded()
+            }
         }
     }
 
@@ -187,6 +210,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        detectedDowngradeSchemaVersion = BackupManager.detectInstalledDatabaseDowngradeVersion(this)
         isUnlocked = savedInstanceState?.getBoolean(STATE_IS_UNLOCKED, false) ?: false
         volumeControlStream = AudioManager.STREAM_MUSIC
         val restoredWidgetDest = savedInstanceState?.getString(STATE_WIDGET_DESTINATION)
@@ -274,8 +298,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            LaunchedEffect(needsLock, prefs.autoBackupEnabled, prefs.autoBackupFolderUri) {
+            LaunchedEffect(needsLock, detectedDowngradeSchemaVersion, prefs.autoBackupEnabled, prefs.autoBackupFolderUri) {
                 if (!needsLock &&
+                    detectedDowngradeSchemaVersion == null &&
                     !hasCheckedAutoImportThisSession &&
                     prefs.autoBackupEnabled &&
                     !prefs.autoBackupFolderUri.isNullOrBlank()
@@ -306,16 +331,30 @@ class MainActivity : ComponentActivity() {
                 paperToneMode = prefs.paperToneMode,
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    MeworiNavHost(
-                        pendingWidgetDestination = if (needsLock) null else pendingWidgetRequest?.destination,
-                        pendingWidgetNonce = if (needsLock) 0L else (pendingWidgetRequest?.nonce ?: 0L),
-                        onConsumeWidgetDestination = {
-                            pendingWidgetRequest = null
-                            intent?.removeExtra(MeworiWidgetRouter.EXTRA_WIDGET_DESTINATION)
-                        },
-                        onAppLockSessionUnlocked = { isUnlocked = true },
-                        isAppLocked = needsLock,
-                    )
+                    val downgradeVer = detectedDowngradeSchemaVersion
+                    if (downgradeVer != null) {
+                        DatabaseDowngradeRecoveryScreen(
+                            foundVersion = downgradeVer,
+                            supportedVersion = MeworiDatabase.SCHEMA_VERSION,
+                            isExportBusy = emergencyBackupBusy,
+                            statusResId = emergencyBackupStatusRes,
+                            onExportBackup = {
+                                val fileName = "mewori_emergency_backup_${java.time.LocalDate.now()}.${BackupManager.BACKUP_EXTENSION}"
+                                emergencyExportLauncher.launch(fileName)
+                            },
+                        )
+                    } else {
+                        MeworiNavHost(
+                            pendingWidgetDestination = if (needsLock) null else pendingWidgetRequest?.destination,
+                            pendingWidgetNonce = if (needsLock) 0L else (pendingWidgetRequest?.nonce ?: 0L),
+                            onConsumeWidgetDestination = {
+                                pendingWidgetRequest = null
+                                intent?.removeExtra(MeworiWidgetRouter.EXTRA_WIDGET_DESTINATION)
+                            },
+                            onAppLockSessionUnlocked = { isUnlocked = true },
+                            isAppLocked = needsLock,
+                        )
+                    }
                     if (needsLock) {
                         AppLockOverlay(
                             showCornerCat = prefs.showCornerCat,
@@ -418,6 +457,60 @@ class MainActivity : ComponentActivity() {
         private const val STATE_IS_UNLOCKED = "mewori_is_unlocked"
         private const val STATE_WIDGET_DESTINATION = "mewori_widget_dest"
         private const val STATE_WIDGET_NONCE = "mewori_widget_nonce"
+    }
+}
+
+@Composable
+private fun DatabaseDowngradeRecoveryScreen(
+    foundVersion: Int,
+    supportedVersion: Int,
+    isExportBusy: Boolean,
+    statusResId: Int?,
+    onExportBackup: () -> Unit,
+) {
+    val colors = MeworiThemeTokens.colors
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.paperSurface)
+            .padding(28.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(
+                text = stringResource(id = R.string.db_downgrade_title),
+                style = MaterialTheme.typography.headlineSmall,
+                color = colors.inkPrimary,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = stringResource(id = R.string.db_downgrade_desc, foundVersion, supportedVersion),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.inkSecondary,
+                textAlign = TextAlign.Center,
+            )
+            Button(
+                onClick = onExportBackup,
+                enabled = !isExportBusy,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.sakuraDeep,
+                    contentColor = colors.paperElevated,
+                ),
+            ) {
+                Text(text = stringResource(id = R.string.db_downgrade_export_action))
+            }
+            if (statusResId != null) {
+                Text(
+                    text = stringResource(id = statusResId),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.sakuraDeep,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
     }
 }
 

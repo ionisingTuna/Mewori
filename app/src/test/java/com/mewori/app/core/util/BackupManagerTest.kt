@@ -951,4 +951,20 @@ class BackupManagerTest {
             ),
         )
     }
+
+    @Test
+    fun isDatabaseDowngradeDetected_flagsOnlyNewerSchemaVersions() {
+        val currentDb = createFakeSqliteDb("current_v.db", schemaVersion = BackupManager.CURRENT_DB_SCHEMA_VERSION)
+        val olderDb = createFakeSqliteDb("older_v.db", schemaVersion = BackupManager.CURRENT_DB_SCHEMA_VERSION - 1)
+        val newerDb = createFakeSqliteDb("newer_v.db", schemaVersion = BackupManager.CURRENT_DB_SCHEMA_VERSION + 2)
+        val missingDb = File(tempFolder.root, "nonexistent.db")
+
+        assertNull(BackupManager.isDatabaseDowngradeDetected(currentDb))
+        assertNull(BackupManager.isDatabaseDowngradeDetected(olderDb))
+        assertNull(BackupManager.isDatabaseDowngradeDetected(missingDb))
+        assertEquals(
+            BackupManager.CURRENT_DB_SCHEMA_VERSION + 2,
+            BackupManager.isDatabaseDowngradeDetected(newerDb),
+        )
+    }
 }

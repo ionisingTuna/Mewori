@@ -175,6 +175,76 @@ object BackupManager {
         }.getOrDefault(false)
     }
 
+    fun detectInstalledDatabaseDowngradeVersion(context: Context): Int? {
+        val liveDb = context.getDatabasePath(MeworiDatabase.DATABASE_NAME)
+        return isDatabaseDowngradeDetected(liveDb)
+    }
+
+    internal fun isDatabaseDowngradeDetected(
+        dbFile: File,
+        supportedSchemaVersion: Int = CURRENT_DB_SCHEMA_VERSION,
+    ): Int? {
+        val version = readSqliteUserVersion(dbFile) ?: return null
+        return version.takeIf { it > supportedSchemaVersion }
+    }
+
+    suspend fun exportEmergencyRawBackup(
+        context: Context,
+        destinationUri: Uri,
+    ): BackupExportResult = withContext(Dispatchers.IO) {
+        operationMutex.withLock {
+            activeBackupOperations.incrementAndGet()
+            val timestamp = System.currentTimeMillis()
+            val tempArchiveFile = File(context.cacheDir, "mewori_emergency_export_$timestamp.$BACKUP_EXTENSION")
+            try {
+                val liveDb = context.getDatabasePath(MeworiDatabase.DATABASE_NAME)
+                val dbVersion = readSqliteUserVersion(liveDb)
+                    ?: return@withLock BackupExportResult(success = false, error = BackupExportError.FAILED)
+                val prefsFile = File(context.filesDir, PREFS_ENTRY).takeIf { it.exists() }
+                val mediaFiles = collectMediaFiles(context.filesDir)
+                val manifest = MeworiBackupManifest(
+                    formatVersion = FORMAT_VERSION_V1,
+                    appVersionName = BuildConfig.VERSION_NAME,
+                    appVersionCode = BuildConfig.VERSION_CODE,
+                    dbSchemaVersion = dbVersion,
+                    createdAtMillis = System.currentTimeMillis(),
+                    dbSha256 = sha256Hex(liveDb),
+                    mediaCount = mediaFiles.size,
+                )
+                val manifestBytesSize = json.encodeToString(manifest).toByteArray(Charsets.UTF_8).size.toLong()
+                if (exceedsArchiveLimits(manifestBytesSize, liveDb, prefsFile, mediaFiles)) {
+                    return@withLock BackupExportResult(success = false, error = BackupExportError.TOO_LARGE)
+                }
+                FileOutputStream(tempArchiveFile).use { stream ->
+                    writeMeworiArchive(
+                        outputStream = stream,
+                        manifest = manifest,
+                        dbFile = liveDb,
+                        prefsFile = prefsFile,
+                        mediaEntries = mediaFiles,
+                    )
+                }
+                if (!verifyStagedExportArchive(tempArchiveFile, encrypted = false)) {
+                    return@withLock BackupExportResult(success = false, error = BackupExportError.FAILED)
+                }
+                val outStream = openTruncatedOutputStream(context, destinationUri)
+                    ?: return@withLock BackupExportResult(success = false, error = BackupExportError.IO_ERROR)
+                outStream.use { out ->
+                    FileInputStream(tempArchiveFile).use { input ->
+                        input.copyTo(out)
+                    }
+                    out.flush()
+                }
+                BackupExportResult(success = true, error = BackupExportError.NONE)
+            } catch (t: Throwable) {
+                BackupExportResult(success = false, error = classifyExportFailure(t))
+            } finally {
+                tempArchiveFile.delete()
+                activeBackupOperations.decrementAndGet()
+            }
+        }
+    }
+
     suspend fun exportBackup(
         context: Context,
         database: MeworiDatabase,
