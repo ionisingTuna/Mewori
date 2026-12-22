@@ -54,7 +54,7 @@ open class MeworiCycleWidgetProvider : AppWidgetProvider() {
         MeworiWidgetRouter.cancelMidnightRefreshIfUnused(context)
     }
 
-    private data class CycleWidgetSummary(
+    internal data class CycleWidgetSummary(
         val phaseLabel: String,
         val headline: String,
         val subtitle: String,
@@ -167,15 +167,22 @@ open class MeworiCycleWidgetProvider : AppWidgetProvider() {
                 )
             } catch (t: Throwable) {
                 if (t is CancellationException) throw t
-                CycleWidgetSummary(
-                    phaseLabel = "",
-                    headline = localizedContext.getString(R.string.widget_cycle_disabled_title),
-                    subtitle = localizedContext.getString(R.string.widget_cycle_disabled_desc),
-                    progressPercent = 0,
-                    showProgress = false,
-                    openSettingsOnClick = true,
+                errorSummary(
+                    headline = localizedContext.getString(R.string.widget_cycle_error_title),
+                    subtitle = localizedContext.getString(R.string.widget_cycle_error_desc),
                 )
             }
+        }
+
+        internal fun errorSummary(headline: String, subtitle: String): CycleWidgetSummary {
+            return CycleWidgetSummary(
+                phaseLabel = "",
+                headline = headline,
+                subtitle = subtitle,
+                progressPercent = 0,
+                showProgress = false,
+                openSettingsOnClick = false,
+            )
         }
 
         private fun updateWidgetView(

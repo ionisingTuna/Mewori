@@ -54,4 +54,15 @@ class MeworiWidgetRouterTest {
         assertTrue(MeworiWidgetRouter.shouldRedactWidgetContent(appLockEnabled = true))
         assertFalse(MeworiWidgetRouter.shouldRedactWidgetContent(appLockEnabled = false))
     }
+
+    @Test
+    fun cycleWidgetErrorSummary_doesNotRouteToSettingsAndHidesProgress() {
+        val summary = MeworiCycleWidgetProvider.errorSummary("Error", "Tap to refresh")
+        assertEquals("", summary.phaseLabel)
+        assertEquals("Error", summary.headline)
+        assertEquals("Tap to refresh", summary.subtitle)
+        assertEquals(0, summary.progressPercent)
+        assertFalse(summary.showProgress)
+        assertFalse(summary.openSettingsOnClick)
+    }
 }

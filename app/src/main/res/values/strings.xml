@@ -519,6 +519,8 @@
     <string name="widget_cycle_disabled_title">Cycle tracking is off</string>
     <string name="widget_cycle_disabled_desc">Tap to enable it in Mewori.</string>
     <string name="widget_cycle_set_prompt">Tap to set your last period start date.</string>
+    <string name="widget_cycle_error_title">Could not load cycle info</string>
+    <string name="widget_cycle_error_desc">Tap to open Mewori and refresh.</string>
     <string name="widget_locked_title">Locked</string>
     <string name="widget_locked_desc">Unlock Mewori to view private content.</string>
     <string name="widget_locked_open">Unlock</string>

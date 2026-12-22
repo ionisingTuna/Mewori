@@ -519,6 +519,8 @@
     <string name="widget_cycle_disabled_title">Zyklus-Tracking ist aus</string>
     <string name="widget_cycle_disabled_desc">Tippen, um es in Mewori zu aktivieren.</string>
     <string name="widget_cycle_set_prompt">Tippen, um das Datum der letzten Periode festzulegen.</string>
+    <string name="widget_cycle_error_title">Zyklusdaten konnten nicht geladen werden</string>
+    <string name="widget_cycle_error_desc">Tippen, um Mewori zum Aktualisieren zu öffnen.</string>
     <string name="widget_locked_title">Gesperrt</string>
     <string name="widget_locked_desc">Entsperre Mewori, um private Inhalte anzuzeigen.</string>
     <string name="widget_locked_open">Entsperren</string>
