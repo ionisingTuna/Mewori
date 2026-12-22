@@ -30,12 +30,16 @@ import com.mewori.app.domain.repository.TaskRepository
 import com.mewori.app.feature.widget.MeworiWidgetProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -96,11 +100,39 @@ data class CalendarUiState(
         get() = displayedMonth == CalendarMonthKey.fromDate(today, calendarSystem)
 }
 
-private data class CalendarCycleInputs(
+private data class CalendarRelevantPrefs(
+    val calendarSystem: CalendarSystem,
+    val weekStartsOnMonday: Boolean,
+    val pageTurnSoundEnabled: Boolean,
+    val cycleTrackingEnabled: Boolean,
+    val lastPeriodStartEpochDay: Long?,
+    val cycleLengthDays: Int,
+    val periodDurationDays: Int,
+    val cycleColorArgb: Long,
+    val fertileColorArgb: Long,
+    val onboardingCompleted: Boolean,
+)
+
+private data class CalendarMonthInputs(
     val month: CalendarMonthKey,
     val today: LocalDate,
-    val prefs: UserPreferences,
+    val prefs: CalendarRelevantPrefs,
     val cycleLogs: List<CycleLog>,
+)
+
+private data class CalendarMonthGridBundle(
+    val month: CalendarMonthKey,
+    val today: LocalDate,
+    val prefs: CalendarRelevantPrefs,
+    val days: List<CalendarDay>,
+    val monthlyMoodCounts: Map<DailyMood, Int>,
+)
+
+private data class CalendarGlobalBundle(
+    val upcomingItems: List<CalendarUpcomingItem>,
+    val nextPredictedCycle: CyclePeriodWindow?,
+    val cycleStatus: CycleStatus?,
+    val unreadNotificationCount: Int,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -145,22 +177,38 @@ class CalendarViewModel @Inject constructor(
         }
     }
 
-    private val monthCalendarFlow = combine(
+    private val calendarPrefsFlow = userPreferencesDataStore.preferencesFlow
+        .map { prefs ->
+            CalendarRelevantPrefs(
+                calendarSystem = prefs.calendarSystem,
+                weekStartsOnMonday = prefs.weekStartsOnMonday,
+                pageTurnSoundEnabled = prefs.pageTurnSoundEnabled,
+                cycleTrackingEnabled = prefs.cycleTrackingEnabled,
+                lastPeriodStartEpochDay = prefs.lastPeriodStartEpochDay,
+                cycleLengthDays = prefs.cycleLengthDays,
+                periodDurationDays = prefs.periodDurationDays,
+                cycleColorArgb = prefs.cycleColorArgb,
+                fertileColorArgb = prefs.fertileColorArgb,
+                onboardingCompleted = prefs.onboardingCompleted,
+            )
+        }
+        .distinctUntilChanged()
+
+    private val allCycleLogsFlow = cycleLogRepository.observeAllLogs()
+
+    private val monthGridFlow = combine(
         displayedMonthFlow,
         todayFlow,
-        userPreferencesDataStore.preferencesFlow,
-        cycleLogRepository.observeAllLogs(),
+        calendarPrefsFlow,
+        allCycleLogsFlow,
     ) { month, today, prefs, cycleLogs ->
         activeCalendarSystemFlow.value = prefs.calendarSystem
         val effectiveMonth = if (month.calendarSystem == prefs.calendarSystem) {
             month
         } else {
-            val anchorDate = LocalDate.ofEpochDay(selectedEpochDayFlow.value)
-            CalendarMonthKey.fromDate(anchorDate, prefs.calendarSystem).also { mapped ->
-                displayedMonthFlow.value = mapped
-            }
+            CalendarMonthKey.fromDate(LocalDate.ofEpochDay(selectedEpochDayFlow.value), prefs.calendarSystem)
         }
-        CalendarCycleInputs(effectiveMonth, today, prefs, cycleLogs)
+        CalendarMonthInputs(effectiveMonth, today, prefs, cycleLogs)
     }.flatMapLatest { (month, today, prefs, cycleLogs) ->
         val (gridStart, gridEnd) = CalendarGridBuilder.gridDateRange(
             monthKey = month,
@@ -205,6 +253,61 @@ class CalendarViewModel @Inject constructor(
         } else {
             emptySet()
         }
+
+        combine(
+            calendarRepository.observeActiveEpochDays(
+                startEpochDay = gridStart.toEpochDay(),
+                endEpochDay = gridEnd.toEpochDay(),
+            ),
+            dailyPageRepository.observeMoodsInRange(
+                startEpochDay = gridStart.toEpochDay(),
+                endEpochDay = gridEnd.toEpochDay(),
+            ),
+            specialDayRepository.observeSpecialEpochDays(
+                startEpochDay = gridStart.toEpochDay(),
+                endEpochDay = gridEnd.toEpochDay(),
+            ),
+        ) { activeDays, moodMap, specialDays ->
+            val monthDays = CalendarGridBuilder.buildMonthDays(
+                monthKey = month,
+                today = today,
+                activeEpochDays = activeDays,
+                specialEpochDays = specialDays,
+                periodEpochDays = loggedPeriodDays,
+                predictedPeriodEpochDays = predictedPeriodDays,
+                fertileEpochDays = fertileDays,
+                moodByEpochDay = moodMap,
+                weekStartsOnMonday = prefs.weekStartsOnMonday,
+            )
+            val moodCounts = monthDays
+                .mapNotNull { day -> if (day.isCurrentMonth) day.mood else null }
+                .groupingBy { it }
+                .eachCount()
+
+            CalendarMonthGridBundle(
+                month = month,
+                today = today,
+                prefs = prefs,
+                days = monthDays,
+                monthlyMoodCounts = moodCounts,
+            )
+        }
+    }.flowOn(Dispatchers.Default)
+
+    private val globalCalendarFlow = combine(
+        todayFlow,
+        calendarPrefsFlow,
+        allCycleLogsFlow,
+        ::Triple,
+    ).flatMapLatest { (today, prefs, cycleLogs) ->
+        val effectiveLastStart = CycleCalculator.effectiveLastStartEpochDay(
+            logs = cycleLogs,
+            fallbackLastStartEpochDay = prefs.lastPeriodStartEpochDay,
+        )
+        val effectiveDuration = CycleCalculator.effectivePeriodDurationDays(
+            logs = cycleLogs,
+            fallbackDurationDays = prefs.periodDurationDays,
+        )
         val nextPredicted = if (prefs.cycleTrackingEnabled) {
             CycleCalculator.upcomingPredictedWindows(
                 lastStartEpochDay = effectiveLastStart,
@@ -226,24 +329,7 @@ class CalendarViewModel @Inject constructor(
         } else {
             null
         }
-
-        val calendarDataFlow = combine(
-            calendarRepository.observeActiveEpochDays(
-                startEpochDay = gridStart.toEpochDay(),
-                endEpochDay = gridEnd.toEpochDay(),
-            ),
-            dailyPageRepository.observeMoodsInRange(
-                startEpochDay = gridStart.toEpochDay(),
-                endEpochDay = gridEnd.toEpochDay(),
-            ),
-            specialDayRepository.observeSpecialEpochDays(
-                startEpochDay = gridStart.toEpochDay(),
-                endEpochDay = gridEnd.toEpochDay(),
-            ),
-        ) { activeDays, moodMap, specialDays ->
-            Triple(activeDays, moodMap, specialDays)
-        }
-        val upcomingAndUnreadFlow = combine(
+        combine(
             specialDayRepository.observeUpcoming(fromEpochDay = today.toEpochDay(), limit = 8),
             taskRepository.observeUpcoming(
                 fromEpochDay = today.toEpochDay(),
@@ -252,37 +338,7 @@ class CalendarViewModel @Inject constructor(
             ),
             alarmHistoryRepository.observeUnreadCount(),
         ) { upcomingSpecialDays, upcomingTasks, unreadCount ->
-            Triple(upcomingSpecialDays, upcomingTasks, unreadCount)
-        }
-
-        combine(
-            calendarDataFlow,
-            upcomingAndUnreadFlow,
-        ) { (activeDays, moodMap, specialDays), (upcomingSpecialDays, upcomingTasks, unreadCount) ->
-            val monthDays = CalendarGridBuilder.buildMonthDays(
-                monthKey = month,
-                today = today,
-                activeEpochDays = activeDays,
-                specialEpochDays = specialDays,
-                periodEpochDays = loggedPeriodDays,
-                predictedPeriodEpochDays = predictedPeriodDays,
-                fertileEpochDays = fertileDays,
-                moodByEpochDay = moodMap,
-                weekStartsOnMonday = prefs.weekStartsOnMonday,
-            )
-            val moodCounts = monthDays
-                .mapNotNull { day -> if (day.isCurrentMonth) day.mood else null }
-                .groupingBy { it }
-                .eachCount()
-
-            CalendarUiState(
-                displayedMonth = month,
-                calendarSystem = prefs.calendarSystem,
-                today = today,
-                weekStartsOnMonday = prefs.weekStartsOnMonday,
-                pageTurnSoundEnabled = prefs.pageTurnSoundEnabled,
-                days = monthDays,
-                monthlyMoodCounts = moodCounts,
+            CalendarGlobalBundle(
                 upcomingItems = buildUpcomingItems(
                     tasks = upcomingTasks,
                     specialDays = upcomingSpecialDays,
@@ -290,13 +346,32 @@ class CalendarViewModel @Inject constructor(
                 ),
                 nextPredictedCycle = nextPredicted,
                 cycleStatus = cycleStatus,
-                cycleTrackingEnabled = prefs.cycleTrackingEnabled,
-                cycleColorArgb = prefs.cycleColorArgb,
-                fertileColorArgb = prefs.fertileColorArgb,
-                showOnboarding = !prefs.onboardingCompleted,
                 unreadNotificationCount = unreadCount,
             )
         }
+    }.flowOn(Dispatchers.Default)
+
+    private val monthCalendarFlow = combine(
+        monthGridFlow,
+        globalCalendarFlow,
+    ) { grid, global ->
+        CalendarUiState(
+            displayedMonth = grid.month,
+            calendarSystem = grid.prefs.calendarSystem,
+            today = grid.today,
+            weekStartsOnMonday = grid.prefs.weekStartsOnMonday,
+            pageTurnSoundEnabled = grid.prefs.pageTurnSoundEnabled,
+            days = grid.days,
+            monthlyMoodCounts = grid.monthlyMoodCounts,
+            upcomingItems = global.upcomingItems,
+            nextPredictedCycle = global.nextPredictedCycle,
+            cycleStatus = global.cycleStatus,
+            cycleTrackingEnabled = grid.prefs.cycleTrackingEnabled,
+            cycleColorArgb = grid.prefs.cycleColorArgb,
+            fertileColorArgb = grid.prefs.fertileColorArgb,
+            showOnboarding = !grid.prefs.onboardingCompleted,
+            unreadNotificationCount = global.unreadNotificationCount,
+        )
     }
 
     val uiState: StateFlow<CalendarUiState> = combine(
@@ -331,11 +406,25 @@ class CalendarViewModel @Inject constructor(
     }
 
     fun onPreviousMonth() {
-        displayedMonthFlow.value = displayedMonthFlow.value.minusMonths(1)
+        val current = displayedMonthFlow.value
+        val system = activeCalendarSystemFlow.value
+        val aligned = if (current.calendarSystem == system) {
+            current
+        } else {
+            CalendarMonthKey.fromDate(LocalDate.ofEpochDay(selectedEpochDayFlow.value), system)
+        }
+        displayedMonthFlow.value = aligned.minusMonths(1)
     }
 
     fun onNextMonth() {
-        displayedMonthFlow.value = displayedMonthFlow.value.plusMonths(1)
+        val current = displayedMonthFlow.value
+        val system = activeCalendarSystemFlow.value
+        val aligned = if (current.calendarSystem == system) {
+            current
+        } else {
+            CalendarMonthKey.fromDate(LocalDate.ofEpochDay(selectedEpochDayFlow.value), system)
+        }
+        displayedMonthFlow.value = aligned.plusMonths(1)
     }
 
     fun onRefreshToday() {
@@ -387,9 +476,10 @@ class CalendarViewModel @Inject constructor(
                 }
             } else if (task.alarmEnabled && epochDay >= LocalDate.now().toEpochDay()) {
                 val todayEpoch = LocalDate.now().toEpochDay()
-                val completedDays = taskRepository.getCompletedEpochDaysFrom(task.id, todayEpoch)
+                val fullTask = taskRepository.getTaskById(task.id) ?: return@launch
+                val completedDays = taskRepository.getCompletedEpochDaysFrom(fullTask.id, todayEpoch)
                 alarmScheduler.scheduleTaskAlarm(
-                    task = task,
+                    task = fullTask,
                     completedEpochDays = completedDays,
                     cancelExistingSnooze = newCompleted && epochDay == todayEpoch,
                 )

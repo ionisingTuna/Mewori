@@ -39,8 +39,7 @@ interface TaskDao {
         """
         SELECT * FROM tasks
         WHERE epoch_day = :epochDay
-           OR (repeat_rule != 'NONE' AND epoch_day <= :epochDay)
-        ORDER BY epoch_day DESC, created_at_millis DESC
+           OR (repeat_rule != 'NONE' AND epoch_day <= :epochDay AND (repeat_end_epoch_day IS NULL OR repeat_end_epoch_day >= :epochDay))
         """
     )
     fun observeForDay(epochDay: Long): Flow<List<TaskEntity>>
@@ -49,8 +48,7 @@ interface TaskDao {
         """
         SELECT * FROM tasks
         WHERE (epoch_day BETWEEN :startEpochDay AND :endEpochDay)
-           OR (repeat_rule != 'NONE' AND epoch_day <= :endEpochDay)
-        ORDER BY epoch_day DESC, created_at_millis DESC
+           OR (repeat_rule != 'NONE' AND epoch_day <= :endEpochDay AND (repeat_end_epoch_day IS NULL OR repeat_end_epoch_day >= :startEpochDay))
         """
     )
     fun observeForRange(startEpochDay: Long, endEpochDay: Long): Flow<List<TaskEntity>>
@@ -58,8 +56,8 @@ interface TaskDao {
     @Query(
         """
         SELECT * FROM tasks
-        WHERE epoch_day >= :fromEpochDay OR repeat_rule != 'NONE'
-        ORDER BY epoch_day DESC, created_at_millis DESC
+        WHERE epoch_day >= :fromEpochDay
+           OR (repeat_rule != 'NONE' AND (repeat_end_epoch_day IS NULL OR repeat_end_epoch_day >= :fromEpochDay))
         """
     )
     fun observeFromDayOrRepeating(fromEpochDay: Long): Flow<List<TaskEntity>>

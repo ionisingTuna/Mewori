@@ -20,13 +20,17 @@ import com.mewori.app.domain.repository.TaskRepository
 import com.mewori.app.feature.widget.MeworiWidgetProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -110,6 +114,27 @@ private data class EditorBundle(
     val editorState: UnifiedPlannedEditorState,
 )
 
+private data class UpcomingPrefsSlice(
+    val cycleTrackingEnabled: Boolean,
+    val lastPeriodStartEpochDay: Long?,
+    val cycleLengthDays: Int,
+    val periodDurationDays: Int,
+    val pageTurnSoundEnabled: Boolean,
+)
+
+private data class ComputedUpcomingTimeline(
+    val allItems: List<UpcomingTimelineItem>,
+    val cycleTrackingEnabled: Boolean,
+    val lastPeriodStartEpochDay: Long?,
+    val cycleLengthDays: Int,
+    val periodDurationDays: Int,
+    val cycleStatus: CycleStatus?,
+    val cycleLogs: List<CycleLog>,
+    val cycleIntervalsByLogId: Map<Long, Int>,
+    val averageCycleLengthDays: Int?,
+    val pageTurnSoundEnabled: Boolean,
+)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class UpcomingEventsViewModel @Inject constructor(
@@ -128,6 +153,18 @@ class UpcomingEventsViewModel @Inject constructor(
     private var isSavingEvent = false
     private val pendingImportedSoundPaths = mutableSetOf<String>()
 
+    private val upcomingPrefsFlow = userPreferencesDataStore.preferencesFlow
+        .map { prefs ->
+            UpcomingPrefsSlice(
+                cycleTrackingEnabled = prefs.cycleTrackingEnabled,
+                lastPeriodStartEpochDay = prefs.lastPeriodStartEpochDay,
+                cycleLengthDays = prefs.cycleLengthDays,
+                periodDurationDays = prefs.periodDurationDays,
+                pageTurnSoundEnabled = prefs.pageTurnSoundEnabled,
+            )
+        }
+        .distinctUntilChanged()
+
     val uiState: StateFlow<UpcomingEventsUiState> = todayFlow.flatMapLatest { today ->
         val editorBundleFlow = combine(
             activeFilterFlow,
@@ -137,16 +174,12 @@ class UpcomingEventsViewModel @Inject constructor(
             EditorBundle(filter, epochDay, editorState)
         }
 
-        combine(
+        val computedTimelineFlow = combine(
             specialDayRepository.observeUpcoming(fromEpochDay = today.toEpochDay(), limit = 200),
             taskRepository.observeUpcoming(fromEpochDay = today.toEpochDay(), limit = 200),
-            combine(
-                userPreferencesDataStore.preferencesFlow,
-                cycleLogRepository.observeAllLogs(),
-                ::Pair,
-            ),
-            editorBundleFlow,
-        ) { upcomingEvents, upcomingTasks, (prefs, cycleLogs), editorBundle ->
+            upcomingPrefsFlow,
+            cycleLogRepository.observeAllLogs(),
+        ) { upcomingEvents, upcomingTasks, prefs, cycleLogs ->
             val eventItems = upcomingEvents.map { event ->
                 val nextDate = event.nextOccurrenceOnOrAfter(today) ?: LocalDate.ofEpochDay(event.epochDay)
                 UpcomingTimelineItem.PlannedEvent(
@@ -201,12 +234,6 @@ class UpcomingEventsViewModel @Inject constructor(
                 null
             }
 
-            val effectiveFilter = if (!prefs.cycleTrackingEnabled && editorBundle.activeFilter == UpcomingFilter.CYCLE) {
-                UpcomingFilter.ALL
-            } else {
-                editorBundle.activeFilter
-            }
-
             val allItems = (taskItems + eventItems + cycleItems).sortedWith(
                 compareBy<UpcomingTimelineItem>(
                     { it.sortEpochDay },
@@ -221,22 +248,8 @@ class UpcomingEventsViewModel @Inject constructor(
                 ),
             )
 
-            val filteredItems = when (effectiveFilter) {
-                UpcomingFilter.ALL -> allItems
-                UpcomingFilter.TASKS -> allItems.filter {
-                    it is UpcomingTimelineItem.PlannedTask && it.task.itemType == PlanItemType.TASK
-                }
-                UpcomingFilter.REMINDERS -> allItems.filter {
-                    it is UpcomingTimelineItem.PlannedTask && it.task.itemType == PlanItemType.REMINDER
-                }
-                UpcomingFilter.SPECIAL_DAYS -> allItems.filterIsInstance<UpcomingTimelineItem.PlannedEvent>()
-                UpcomingFilter.CYCLE -> allItems.filterIsInstance<UpcomingTimelineItem.PredictedCycle>()
-            }
-
-            UpcomingEventsUiState(
-                today = today,
-                activeFilter = effectiveFilter,
-                timelineItems = filteredItems,
+            ComputedUpcomingTimeline(
+                allItems = allItems,
                 cycleTrackingEnabled = prefs.cycleTrackingEnabled,
                 lastPeriodStartEpochDay = effectiveLastStart,
                 cycleLengthDays = prefs.cycleLengthDays,
@@ -245,9 +258,44 @@ class UpcomingEventsViewModel @Inject constructor(
                 cycleLogs = cycleLogs,
                 cycleIntervalsByLogId = intervalsByLogId,
                 averageCycleLengthDays = averageCycleLengthDays,
+                pageTurnSoundEnabled = prefs.pageTurnSoundEnabled,
+            )
+        }.flowOn(Dispatchers.Default)
+
+        combine(computedTimelineFlow, editorBundleFlow) { timeline, editorBundle ->
+            val effectiveFilter = if (!timeline.cycleTrackingEnabled && editorBundle.activeFilter == UpcomingFilter.CYCLE) {
+                UpcomingFilter.ALL
+            } else {
+                editorBundle.activeFilter
+            }
+
+            val filteredItems = when (effectiveFilter) {
+                UpcomingFilter.ALL -> timeline.allItems
+                UpcomingFilter.TASKS -> timeline.allItems.filter {
+                    it is UpcomingTimelineItem.PlannedTask && it.task.itemType == PlanItemType.TASK
+                }
+                UpcomingFilter.REMINDERS -> timeline.allItems.filter {
+                    it is UpcomingTimelineItem.PlannedTask && it.task.itemType == PlanItemType.REMINDER
+                }
+                UpcomingFilter.SPECIAL_DAYS -> timeline.allItems.filterIsInstance<UpcomingTimelineItem.PlannedEvent>()
+                UpcomingFilter.CYCLE -> timeline.allItems.filterIsInstance<UpcomingTimelineItem.PredictedCycle>()
+            }
+
+            UpcomingEventsUiState(
+                today = today,
+                activeFilter = effectiveFilter,
+                timelineItems = filteredItems,
+                cycleTrackingEnabled = timeline.cycleTrackingEnabled,
+                lastPeriodStartEpochDay = timeline.lastPeriodStartEpochDay,
+                cycleLengthDays = timeline.cycleLengthDays,
+                periodDurationDays = timeline.periodDurationDays,
+                cycleStatus = timeline.cycleStatus,
+                cycleLogs = timeline.cycleLogs,
+                cycleIntervalsByLogId = timeline.cycleIntervalsByLogId,
+                averageCycleLengthDays = timeline.averageCycleLengthDays,
                 editorEpochDay = editorBundle.editorEpochDay,
                 editorState = editorBundle.editorState,
-                pageTurnSoundEnabled = prefs.pageTurnSoundEnabled,
+                pageTurnSoundEnabled = timeline.pageTurnSoundEnabled,
             )
         }
     }.stateIn(
@@ -280,10 +328,11 @@ class UpcomingEventsViewModel @Inject constructor(
                     alarmScheduler.scheduleTaskAlarm(task.copy(isCompleted = false))
                 }
             } else if (task.alarmEnabled && occurrenceEpochDay >= LocalDate.now().toEpochDay()) {
+                val fullTask = taskRepository.getTaskById(task.id) ?: task
                 val todayEpoch = LocalDate.now().toEpochDay()
-                val completedDays = taskRepository.getCompletedEpochDaysFrom(task.id, todayEpoch)
+                val completedDays = taskRepository.getCompletedEpochDaysFrom(fullTask.id, todayEpoch)
                 alarmScheduler.scheduleTaskAlarm(
-                    task = task,
+                    task = fullTask,
                     completedEpochDays = completedDays,
                     cancelExistingSnooze = newCompleted && occurrenceEpochDay == todayEpoch,
                 )

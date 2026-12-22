@@ -122,7 +122,9 @@ import com.mewori.app.ui.components.ConfirmDiscardDraftDialog
 import com.mewori.app.ui.components.MeworiDatePickerDialog
 import com.mewori.app.ui.components.RepeatingTaskDeleteDialog
 import com.mewori.app.ui.theme.MeworiThemeTokens
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -167,8 +169,12 @@ fun UpcomingEventsScreen(
         if (result.resultCode == Activity.RESULT_OK) {
             val uri = AlarmSoundPickerHelper.extractRingtoneUri(result.data)
             if (uri != null) {
-                val title = AlarmSoundPickerHelper.resolveSoundTitle(context, uri)
-                viewModel.onEditorSoundSelected(uri.toString(), title)
+                scope.launch {
+                    val title = withContext(Dispatchers.IO) {
+                        AlarmSoundPickerHelper.resolveSoundTitle(context, uri)
+                    }
+                    viewModel.onEditorSoundSelected(uri.toString(), title)
+                }
             }
         }
     }
@@ -180,8 +186,10 @@ fun UpcomingEventsScreen(
             val uri = result.data?.data
             if (uri != null) {
                 AlarmSoundPickerHelper.takePersistableReadPermission(context, uri)
-                val title = AlarmSoundPickerHelper.resolveSoundTitle(context, uri)
                 scope.launch {
+                    val title = withContext(Dispatchers.IO) {
+                        AlarmSoundPickerHelper.resolveSoundTitle(context, uri)
+                    }
                     val importedPath = LocalPhotoStorage.importAlarmSound(context, uri)
                     if (importedPath != null) {
                         viewModel.onEditorSoundImported(importedPath, title)

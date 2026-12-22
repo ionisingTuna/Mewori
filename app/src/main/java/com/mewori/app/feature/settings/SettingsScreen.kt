@@ -33,7 +33,9 @@ import com.mewori.app.core.alarm.AlarmSoundPreviewPlayer
 import com.mewori.app.core.util.LocalPhotoStorage
 import com.mewori.app.domain.model.StickerCatalog
 import com.mewori.app.domain.model.StickerPackId
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -209,8 +211,12 @@ fun SettingsScreen(
         if (result.resultCode == Activity.RESULT_OK) {
             val uri = AlarmSoundPickerHelper.extractRingtoneUri(result.data)
             if (uri != null) {
-                val title = AlarmSoundPickerHelper.resolveSoundTitle(context, uri)
-                viewModel.onDefaultAlarmSoundSelected(uri.toString(), title)
+                coroutineScope.launch {
+                    val title = withContext(Dispatchers.IO) {
+                        AlarmSoundPickerHelper.resolveSoundTitle(context, uri)
+                    }
+                    viewModel.onDefaultAlarmSoundSelected(uri.toString(), title)
+                }
             }
         }
     }
@@ -222,8 +228,10 @@ fun SettingsScreen(
             val uri = result.data?.data
             if (uri != null) {
                 AlarmSoundPickerHelper.takePersistableReadPermission(context, uri)
-                val title = AlarmSoundPickerHelper.resolveSoundTitle(context, uri)
                 coroutineScope.launch {
+                    val title = withContext(Dispatchers.IO) {
+                        AlarmSoundPickerHelper.resolveSoundTitle(context, uri)
+                    }
                     val importedPath = LocalPhotoStorage.importAlarmSound(context, uri)
                     val soundSource = importedPath ?: uri.toString()
                     viewModel.onDefaultAlarmSoundSelected(soundSource, title)

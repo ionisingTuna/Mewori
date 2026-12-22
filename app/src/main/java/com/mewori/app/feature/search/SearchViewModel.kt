@@ -88,6 +88,22 @@ private data class SearchPagesBundle(
     val extraPages: List<com.mewori.app.data.local.db.entity.ExtraPageEntity>,
 )
 
+private data class SearchDataIndex(
+    val localizedContext: Context,
+    val locale: Locale,
+    val pages: List<com.mewori.app.data.local.db.entity.DailyPageEntity>,
+    val diaryEntries: List<com.mewori.app.data.local.db.entity.DiaryEntryEntity>,
+    val diaryExtraPages: List<com.mewori.app.data.local.db.entity.DiaryExtraPageEntity>,
+    val extraPages: List<com.mewori.app.data.local.db.entity.ExtraPageEntity>,
+    val tasks: List<com.mewori.app.data.local.db.entity.TaskEntity>,
+    val specialDays: List<com.mewori.app.data.local.db.entity.SpecialDayEntity>,
+    val mediaItems: List<com.mewori.app.data.local.db.entity.MediaAttachmentEntity>,
+    val voiceNotes: List<com.mewori.app.data.local.db.entity.VoiceNoteEntity>,
+    val allTagsByLower: Map<String, String>,
+    val availableTags: List<String>,
+    val dateTokensByEpochDay: Map<Long, String>,
+)
+
 @OptIn(FlowPreview::class)
 @HiltViewModel
 class SearchViewModel @Inject constructor(
@@ -102,15 +118,13 @@ class SearchViewModel @Inject constructor(
     voiceNoteDao: VoiceNoteDao,
 ) : ViewModel() {
 
-    private val tagRegex = Regex("""#[\p{L}\p{N}_]+""")
     private val queryFlow = MutableStateFlow("")
     private val selectedTagFlow = MutableStateFlow<String?>(null)
     private val selectedCategoryFlow = MutableStateFlow(SearchCategoryFilter.ALL)
 
     private val debouncedQueryFlow = queryFlow.debounce(160L)
 
-    val uiState: StateFlow<SearchUiState> = combine(
-        combine(debouncedQueryFlow, selectedTagFlow, selectedCategoryFlow, ::SearchQueryState),
+    private val searchIndexFlow = combine(
         combine(
             dailyPageDao.observeAll(),
             diaryEntryDao.observeAll(),
@@ -121,7 +135,7 @@ class SearchViewModel @Inject constructor(
         },
         combine(taskDao.observeAll(), specialDayDao.observeAll(), ::Pair),
         combine(mediaAttachmentDao.observeAll(), voiceNoteDao.observeAll(), ::Pair),
-    ) { queryState, pagesBundle, (tasks, specialDays), (mediaItems, voiceNotes) ->
+    ) { pagesBundle, (tasks, specialDays), (mediaItems, voiceNotes) ->
         val pages = pagesBundle.pages
         val diaryEntries = pagesBundle.diaryEntries
         val diaryExtraPages = pagesBundle.diaryExtraPages
@@ -134,20 +148,32 @@ class SearchViewModel @Inject constructor(
         val fullDateFmt = DateTimeFormatter.ofPattern("d MMMM yyyy", locale)
         val dotDateFmt = DateTimeFormatter.ofPattern("dd.MM.yyyy")
         val shortDotDateFmt = DateTimeFormatter.ofPattern("d.M.yyyy")
-        val dateTokensCache = HashMap<Long, String>()
-        fun dateTokensFor(epochDay: Long): String = dateTokensCache.getOrPut(epochDay) {
+
+        val distinctEpochDays = HashSet<Long>()
+        pages.forEach { distinctEpochDays.add(it.epochDay) }
+        diaryEntries.forEach { distinctEpochDays.add(it.epochDay) }
+        diaryExtraPages.forEach { distinctEpochDays.add(it.epochDay) }
+        extraPages.forEach { distinctEpochDays.add(it.epochDay) }
+        tasks.forEach { distinctEpochDays.add(it.epochDay) }
+        specialDays.forEach { distinctEpochDays.add(it.epochDay) }
+        mediaItems.forEach { distinctEpochDays.add(it.epochDay) }
+        voiceNotes.forEach { distinctEpochDays.add(it.epochDay) }
+
+        val dateTokensByEpochDay = HashMap<Long, String>(distinctEpochDays.size)
+        distinctEpochDays.forEach { epochDay ->
             val d = LocalDate.ofEpochDay(epochDay)
             val sh = SolarHijriDate.fromLocalDate(d)
             val shFormatted = MeworiDateFormatter.formatFullDate(d, CalendarSystem.SOLAR_HIJRI, locale)
             val lh = LunarHijriDate.fromLocalDate(d)
             val lhFormatted = MeworiDateFormatter.formatFullDate(d, CalendarSystem.LUNAR_HIJRI, locale)
-            "${d.format(shortDateFmt)} ${d.format(fullDateFmt)} ${d.format(dotDateFmt)} ${d.format(shortDotDateFmt)} $d $shFormatted ${sh.year}/${sh.month}/${sh.day} ${sh.year}-${"%02d".format(Locale.US, sh.month)}-${"%02d".format(Locale.US, sh.day)} $lhFormatted ${lh.year}/${lh.month}/${lh.day} ${lh.year}-${"%02d".format(Locale.US, lh.month)}-${"%02d".format(Locale.US, lh.day)}"
-                .lowercase(locale)
+            dateTokensByEpochDay[epochDay] =
+                "${d.format(shortDateFmt)} ${d.format(fullDateFmt)} ${d.format(dotDateFmt)} ${d.format(shortDotDateFmt)} $d $shFormatted ${sh.year}/${sh.month}/${sh.day} ${sh.year}-${"%02d".format(Locale.US, sh.month)}-${"%02d".format(Locale.US, sh.day)} $lhFormatted ${lh.year}/${lh.month}/${lh.day} ${lh.year}-${"%02d".format(Locale.US, lh.month)}-${"%02d".format(Locale.US, lh.day)}"
+                    .lowercase(locale)
         }
 
         val allTagsByLower = linkedMapOf<String, String>()
         fun collectTags(text: String) {
-            tagRegex.findAll(text).forEach { match ->
+            TAG_REGEX.findAll(text).forEach { match ->
                 val rawTag = match.value
                 allTagsByLower.putIfAbsent(rawTag.lowercase(locale), rawTag)
             }
@@ -170,6 +196,39 @@ class SearchViewModel @Inject constructor(
         mediaItems.forEach { m -> collectTags(m.caption) }
         voiceNotes.forEach { v -> collectTags(v.title) }
 
+        SearchDataIndex(
+            localizedContext = localizedContext,
+            locale = locale,
+            pages = pages,
+            diaryEntries = diaryEntries,
+            diaryExtraPages = diaryExtraPages,
+            extraPages = extraPages,
+            tasks = tasks,
+            specialDays = specialDays,
+            mediaItems = mediaItems,
+            voiceNotes = voiceNotes,
+            allTagsByLower = allTagsByLower,
+            availableTags = allTagsByLower.values.sortedBy { it.lowercase(locale) },
+            dateTokensByEpochDay = dateTokensByEpochDay,
+        )
+    }.flowOn(Dispatchers.Default)
+
+    val uiState: StateFlow<SearchUiState> = combine(
+        combine(debouncedQueryFlow, selectedTagFlow, selectedCategoryFlow, ::SearchQueryState),
+        searchIndexFlow,
+    ) { queryState, index ->
+        val pages = index.pages
+        val diaryEntries = index.diaryEntries
+        val diaryExtraPages = index.diaryExtraPages
+        val extraPages = index.extraPages
+        val tasks = index.tasks
+        val specialDays = index.specialDays
+        val mediaItems = index.mediaItems
+        val voiceNotes = index.voiceNotes
+        val localizedContext = index.localizedContext
+        val locale = index.locale
+        val allTagsByLower = index.allTagsByLower
+
         val needle = queryState.query.trim().lowercase(locale)
         val selectedLower = queryState.selectedTag?.lowercase(locale)
         val activeTag = selectedLower?.let { allTagsByLower[it] }
@@ -180,12 +239,11 @@ class SearchViewModel @Inject constructor(
         val results = mutableListOf<SearchResultItem>()
         if (hasCriteria) {
             fun matches(text: String, epochDay: Long): Boolean {
-                val lowered = text.lowercase(locale)
                 val queryMatch = needle.isEmpty() ||
-                    lowered.contains(needle) ||
-                    dateTokensFor(epochDay).contains(needle)
+                    text.lowercase(locale).contains(needle) ||
+                    index.dateTokensByEpochDay[epochDay].orEmpty().contains(needle)
                 val tagMatch = activeTagLower == null ||
-                    tagRegex.findAll(lowered).any { it.value == activeTagLower }
+                    matchesHashtag(text, activeTagLower, locale)
                 return queryMatch && tagMatch
             }
 
@@ -325,7 +383,7 @@ class SearchViewModel @Inject constructor(
             query = queryState.query,
             selectedTag = activeTag,
             selectedCategory = category,
-            availableTags = allTagsByLower.values.sortedBy { it.lowercase(locale) },
+            availableTags = index.availableTags,
             results = results.sortedByDescending { it.epochDay },
             isSearching = false,
         )
@@ -350,5 +408,13 @@ class SearchViewModel @Inject constructor(
 
     fun onSelectCategory(category: SearchCategoryFilter) {
         selectedCategoryFlow.value = category
+    }
+
+    companion object {
+        internal val TAG_REGEX = Regex("""#[\p{L}\p{M}\p{N}_]+""")
+
+        internal fun matchesHashtag(text: String, activeTagLower: String, locale: Locale): Boolean {
+            return TAG_REGEX.findAll(text).any { it.value.lowercase(locale) == activeTagLower }
+        }
     }
 }
