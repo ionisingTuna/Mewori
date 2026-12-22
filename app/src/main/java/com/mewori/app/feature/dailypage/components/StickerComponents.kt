@@ -58,6 +58,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import android.os.SystemClock
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -532,6 +533,7 @@ fun StickerControlBar(
     onDelete: () -> Unit,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
+    onPreview: ((PlacedSticker) -> Unit)? = null,
 ) {
     val colors = MeworiThemeTokens.colors
     var sliderScale by remember(sticker.id) { mutableFloatStateOf(sticker.scale.coerceIn(0.45f, 2.5f)) }
@@ -540,6 +542,22 @@ fun StickerControlBar(
     var isSlidingRotation by remember(sticker.id) { mutableStateOf(false) }
     var lastScaleUpdateMs by remember(sticker.id) { mutableLongStateOf(0L) }
     var lastRotationUpdateMs by remember(sticker.id) { mutableLongStateOf(0L) }
+    var deletedOrReset by remember(sticker.id) { mutableStateOf(false) }
+    val latestSticker by rememberUpdatedState(sticker)
+    val latestOnUpdate by rememberUpdatedState(onUpdate)
+
+    DisposableEffect(sticker.id) {
+        onDispose {
+            if (!deletedOrReset && (isSlidingScale || isSlidingRotation)) {
+                latestOnUpdate(
+                    latestSticker.copy(
+                        scale = sliderScale,
+                        rotationDegrees = sliderRotation,
+                    ),
+                )
+            }
+        }
+    }
 
     LaunchedEffect(sticker.scale) {
         if (!isSlidingScale) {
@@ -636,7 +654,10 @@ fun StickerControlBar(
                     )
                 }
                 IconButton(
-                    onClick = onDelete,
+                    onClick = {
+                        deletedOrReset = true
+                        onDelete()
+                    },
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.DeleteOutline,
@@ -685,10 +706,14 @@ fun StickerControlBar(
                         isSlidingScale = true
                         val clamped = next.coerceIn(0.45f, 2.5f)
                         sliderScale = clamped
-                        val now = SystemClock.uptimeMillis()
-                        if (now - lastScaleUpdateMs >= 32L) {
-                            lastScaleUpdateMs = now
-                            onUpdate(sticker.copy(scale = clamped))
+                        if (onPreview != null) {
+                            onPreview(sticker.copy(scale = clamped))
+                        } else {
+                            val now = SystemClock.uptimeMillis()
+                            if (now - lastScaleUpdateMs >= 80L) {
+                                lastScaleUpdateMs = now
+                                onUpdate(sticker.copy(scale = clamped))
+                            }
                         }
                     },
                     onValueChangeFinished = {
@@ -734,10 +759,14 @@ fun StickerControlBar(
                         isSlidingRotation = true
                         val normalized = normalizeAngle(next)
                         sliderRotation = normalized
-                        val now = SystemClock.uptimeMillis()
-                        if (now - lastRotationUpdateMs >= 32L) {
-                            lastRotationUpdateMs = now
-                            onUpdate(sticker.copy(rotationDegrees = normalized))
+                        if (onPreview != null) {
+                            onPreview(sticker.copy(rotationDegrees = normalized))
+                        } else {
+                            val now = SystemClock.uptimeMillis()
+                            if (now - lastRotationUpdateMs >= 80L) {
+                                lastRotationUpdateMs = now
+                                onUpdate(sticker.copy(rotationDegrees = normalized))
+                            }
                         }
                     },
                     onValueChangeFinished = {

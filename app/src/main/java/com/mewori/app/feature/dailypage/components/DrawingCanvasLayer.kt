@@ -7,7 +7,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -52,7 +53,14 @@ fun DrawingCanvasLayer(
     canvasKey: Any = Unit,
     onStrokeSound: ((PenToolType, Boolean) -> Unit)? = null,
 ) {
-    val activePoints = remember(canvasKey) { mutableStateListOf<StrokePoint>() }
+    if (strokes.isEmpty() && !isInteractive) return
+
+    val activePoints = remember(canvasKey) { ArrayList<StrokePoint>(64) }
+    val livePath = remember(canvasKey) { Path() }
+    var livePathVersion by remember(canvasKey) { mutableIntStateOf(0) }
+    var liveCanvasW by remember(canvasKey) { mutableFloatStateOf(0f) }
+    var liveCanvasH by remember(canvasKey) { mutableFloatStateOf(0f) }
+    var livePressureSum by remember(canvasKey) { mutableFloatStateOf(0f) }
     var pendingErasedIds by remember(canvasKey) { mutableStateOf<Set<Long>>(emptySet()) }
     val pathCache = remember(canvasKey) { HashMap<Long, CachedStrokePath>() }
 
@@ -66,6 +74,9 @@ fun DrawingCanvasLayer(
     LaunchedEffect(isInteractive) {
         if (!isInteractive) {
             activePoints.clear()
+            livePath.reset()
+            livePressureSum = 0f
+            livePathVersion++
             pendingErasedIds = emptySet()
         }
     }
@@ -96,6 +107,10 @@ fun DrawingCanvasLayer(
 
                 try {
                     activePoints.clear()
+                    livePath.reset()
+                    liveCanvasW = canvasW
+                    liveCanvasH = canvasH
+                    livePressureSum = 0f
                     pendingErasedIds = emptySet()
 
                     val firstPoint = StrokePoint(
@@ -104,6 +119,12 @@ fun DrawingCanvasLayer(
                         pressure = downPressure,
                     )
                     activePoints.add(firstPoint)
+                    val firstX = firstPoint.x * canvasW
+                    val firstY = firstPoint.y * canvasH
+                    livePath.moveTo(firstX, firstY)
+                    livePath.lineTo(firstX + 0.5f, firstY + 0.5f)
+                    livePressureSum = firstPoint.pressure
+                    livePathVersion++
                     var lastSoundX = down.position.x
                     var lastSoundY = down.position.y
                     if (currentTool != PenToolType.ERASER) {
@@ -141,22 +162,40 @@ fun DrawingCanvasLayer(
                             pressure = pressure,
                         )
                         activePoints.add(nextPoint)
+                        livePressureSum += pressure
+                        val prevX = prevPoint.x * canvasW
+                        val prevY = prevPoint.y * canvasH
+                        val currX = nextPoint.x * canvasW
+                        val currY = nextPoint.y * canvasH
+                        if (activePoints.size == 2) {
+                            livePath.reset()
+                            livePath.moveTo(prevX, prevY)
+                        }
+                        livePath.quadraticTo(prevX, prevY, (prevX + currX) * 0.5f, (prevY + currY) * 0.5f)
+                        livePathVersion++
 
                         val dx = change.position.x - lastSoundX
                         val dy = change.position.y - lastSoundY
                         val movedEnough = (dx * dx + dy * dy) > 196f
 
                         if (currentTool == PenToolType.ERASER && currentEraseWhole) {
-                            val newlyTouched = StrokeHitTest.findTouchedStrokeIds(
-                                eraserPoints = listOf(prevPoint, nextPoint),
-                                strokes = currentStrokes,
-                                hitRadiusNorm = hitRadiusNorm,
-                            )
-                            if (newlyTouched.isNotEmpty()) {
-                                pendingErasedIds = pendingErasedIds + newlyTouched
-                                lastSoundX = change.position.x
-                                lastSoundY = change.position.y
-                                currentOnStrokeSound?.invoke(PenToolType.ERASER, false)
+                            val remaining = if (pendingErasedIds.isEmpty()) {
+                                currentStrokes
+                            } else {
+                                currentStrokes.filterNot { it.id in pendingErasedIds }
+                            }
+                            if (remaining.isNotEmpty()) {
+                                val newlyTouched = StrokeHitTest.findTouchedStrokeIds(
+                                    eraserPoints = listOf(prevPoint, nextPoint),
+                                    strokes = remaining,
+                                    hitRadiusNorm = hitRadiusNorm,
+                                )
+                                if (newlyTouched.isNotEmpty()) {
+                                    pendingErasedIds = pendingErasedIds + newlyTouched
+                                    lastSoundX = change.position.x
+                                    lastSoundY = change.position.y
+                                    currentOnStrokeSound?.invoke(PenToolType.ERASER, false)
+                                }
                             }
                         } else if (movedEnough) {
                             lastSoundX = change.position.x
@@ -210,6 +249,9 @@ fun DrawingCanvasLayer(
                     }
                 } finally {
                     activePoints.clear()
+                    livePath.reset()
+                    livePressureSum = 0f
+                    livePathVersion++
                     pendingErasedIds = emptySet()
                 }
             }
@@ -218,33 +260,55 @@ fun DrawingCanvasLayer(
         Modifier
     }
 
-    val hiddenIds = pendingErasedIds
+    val needsOffscreenLayer = remember(strokes, isInteractive, activeTool, eraseWholeStroke) {
+        strokes.any { it.tool == PenToolType.ERASER } ||
+            (isInteractive && activeTool == PenToolType.ERASER && !eraseWholeStroke)
+    }
 
     Canvas(
         modifier = modifier
             .fillMaxSize()
             .graphicsLayer {
-                compositingStrategy = CompositingStrategy.Offscreen
+                compositingStrategy = if (needsOffscreenLayer) {
+                    CompositingStrategy.Offscreen
+                } else {
+                    CompositingStrategy.Auto
+                }
             }
             .then(gestureModifier),
     ) {
+        val hiddenIds = pendingErasedIds
         strokes.forEach { stroke ->
             if (stroke.id !in hiddenIds) {
                 drawCachedStroke(stroke, pathCache)
             }
         }
 
+        // Reading livePathVersion inside draw scope invalidates draw without triggering recomposition.
+        @Suppress("UNUSED_VARIABLE")
+        val drawTick = livePathVersion
         if (isInteractive && activePoints.isNotEmpty() && !(activeTool == PenToolType.ERASER && eraseWholeStroke)) {
-            drawLiveStroke(
-                DrawingStroke(
-                    id = 0L,
+            if (liveCanvasW == size.width && liveCanvasH == size.height) {
+                val avgPressure = (livePressureSum / activePoints.size.toFloat()).coerceIn(0.6f, 1.4f)
+                renderStrokePath(
                     tool = activeTool,
                     colorArgb = activeColorArgb,
                     strokeWidthDp = activeStrokeWidthDp,
                     alpha = activeTool.defaultAlpha,
-                    points = activePoints,
-                ),
-            )
+                    path = livePath,
+                    avgPressure = avgPressure,
+                )
+            } else {
+                val built = buildStrokePath(activePoints, size.width, size.height)
+                renderStrokePath(
+                    tool = activeTool,
+                    colorArgb = activeColorArgb,
+                    strokeWidthDp = activeStrokeWidthDp,
+                    alpha = activeTool.defaultAlpha,
+                    path = built.path,
+                    avgPressure = built.avgPressure,
+                )
+            }
         }
     }
 }
@@ -269,13 +333,14 @@ private fun DrawScope.drawCachedStroke(
         cache[stroke.id] = built
         built
     }
-    renderStrokePath(stroke, entry.path, entry.avgPressure)
-}
-
-private fun DrawScope.drawLiveStroke(stroke: DrawingStroke) {
-    if (stroke.points.isEmpty()) return
-    val built = buildStrokePath(stroke.points, size.width, size.height)
-    renderStrokePath(stroke, built.path, built.avgPressure)
+    renderStrokePath(
+        tool = stroke.tool,
+        colorArgb = stroke.colorArgb,
+        strokeWidthDp = stroke.strokeWidthDp,
+        alpha = stroke.alpha,
+        path = entry.path,
+        avgPressure = entry.avgPressure,
+    )
 }
 
 private fun buildStrokePath(
@@ -316,33 +381,22 @@ private fun buildStrokePath(
 }
 
 private fun DrawScope.renderStrokePath(
-    stroke: DrawingStroke,
+    tool: PenToolType,
+    colorArgb: Long,
+    strokeWidthDp: Float,
+    alpha: Float,
     path: Path,
     avgPressure: Float,
 ) {
-    val strokePx = stroke.strokeWidthDp.dp.toPx() * avgPressure
-    val (drawColor, blendMode, cap) = when (stroke.tool) {
-        PenToolType.PEN -> Triple(
-            Color(stroke.colorArgb).copy(alpha = stroke.alpha),
-            BlendMode.SrcOver,
-            StrokeCap.Round,
-        )
-        PenToolType.PENCIL -> Triple(
-            Color(stroke.colorArgb).copy(alpha = (stroke.alpha * 0.72f).coerceIn(0.2f, 0.85f)),
-            BlendMode.SrcOver,
-            StrokeCap.Round,
-        )
-        PenToolType.HIGHLIGHTER -> Triple(
-            Color(stroke.colorArgb).copy(alpha = stroke.alpha.coerceAtMost(0.42f)),
-            BlendMode.SrcOver,
-            StrokeCap.Butt,
-        )
-        PenToolType.ERASER -> Triple(
-            Color.Transparent,
-            BlendMode.Clear,
-            StrokeCap.Round,
-        )
+    val strokePx = strokeWidthDp.dp.toPx() * avgPressure
+    val drawColor = when (tool) {
+        PenToolType.PEN -> Color(colorArgb).copy(alpha = alpha)
+        PenToolType.PENCIL -> Color(colorArgb).copy(alpha = (alpha * 0.72f).coerceIn(0.2f, 0.85f))
+        PenToolType.HIGHLIGHTER -> Color(colorArgb).copy(alpha = alpha.coerceAtMost(0.42f))
+        PenToolType.ERASER -> Color.Transparent
     }
+    val blendMode = if (tool == PenToolType.ERASER) BlendMode.Clear else BlendMode.SrcOver
+    val cap = if (tool == PenToolType.HIGHLIGHTER) StrokeCap.Butt else StrokeCap.Round
 
     drawPath(
         path = path,

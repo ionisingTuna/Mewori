@@ -55,6 +55,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -93,6 +94,7 @@ fun TaskEditorBottomSheet(
     onSaveClick: () -> Unit,
     onDeleteClick: (() -> Unit)?,
     onDismiss: () -> Unit,
+    skipDeleteConfirm: Boolean = false,
 ) {
     if (!state.isVisible) return
 
@@ -102,18 +104,22 @@ fun TaskEditorBottomSheet(
     val initialTitle = remember(state.editingTaskId, state.isVisible) { state.title }
     val initialNotes = remember(state.editingTaskId, state.isVisible) { state.notes }
     val hasUnsavedText = state.title != initialTitle || state.notes != initialNotes
+    val latestHasUnsavedText by rememberUpdatedState(hasUnsavedText)
     var showDiscardConfirm by remember(state.editingTaskId, state.isVisible) { mutableStateOf(false) }
     var showDeleteConfirm by remember(state.editingTaskId, state.isVisible) { mutableStateOf(false) }
-    val sheetState = rememberModalBottomSheetState(
-        skipPartiallyExpanded = true,
-        confirmValueChange = { targetValue ->
-            if (targetValue == SheetValue.Hidden && hasUnsavedText) {
+    val confirmSheetValueChange = remember(state.editingTaskId, state.isVisible) {
+        { targetValue: SheetValue ->
+            if (targetValue == SheetValue.Hidden && latestHasUnsavedText) {
                 showDiscardConfirm = true
                 false
             } else {
                 true
             }
-        },
+        }
+    }
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = confirmSheetValueChange,
     )
     var showTimePicker by remember { mutableStateOf(false) }
     val soundPreviewPlayer = remember(context) { AlarmSoundPreviewPlayer(context) }
@@ -526,7 +532,15 @@ fun TaskEditorBottomSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (onDeleteClick != null) {
-                    TextButton(onClick = { showDeleteConfirm = true }) {
+                    TextButton(
+                        onClick = {
+                            if (skipDeleteConfirm) {
+                                onDeleteClick()
+                            } else {
+                                showDeleteConfirm = true
+                            }
+                        },
+                    ) {
                         Text(
                             text = stringResource(id = R.string.action_delete),
                             color = colors.alarmCoral,

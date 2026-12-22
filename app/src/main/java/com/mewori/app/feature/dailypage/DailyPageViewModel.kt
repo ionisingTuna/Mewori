@@ -52,6 +52,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
@@ -77,6 +79,7 @@ data class TaskEditorState(
 data class SpecialDayEditorState(
     val isVisible: Boolean = false,
     val editingId: Long? = null,
+    val anchorEpochDay: Long? = null,
     val title: String = "",
     val categoryLabel: String = "",
     val endEpochDay: Long? = null,
@@ -193,8 +196,10 @@ class DailyPageViewModel @Inject constructor(
     private val specialDayEditorFlow = MutableStateFlow(SpecialDayEditorState())
     private val drawingControlsFlow = MutableStateFlow(DrawingUiState())
     private val pendingStrokesFlow = MutableStateFlow<Map<Pair<Long, Int>, Pair<Long, List<DrawingStroke>>>>(emptyMap())
+    private val pendingStickerPreviewFlow = MutableStateFlow<Map<Long, Pair<Long, PlacedSticker>>>(emptyMap())
     private val todayFlow = MutableStateFlow(LocalDate.now())
     private val strokeWriteSeq = AtomicLong(0L)
+    private val stickerWriteSeq = AtomicLong(0L)
     private val pendingImportedSoundPaths = mutableSetOf<String>()
 
     val uiState: StateFlow<DailyPageUiState> = selectedEpochDayFlow
@@ -210,7 +215,9 @@ class DailyPageViewModel @Inject constructor(
             val creativeFlow = combine(
                 pageDrawingRepository.observeStrokes(epochDay),
                 extraPageRepository.observeExtraPages(epochDay),
-                stickerRepository.observeStickers(epochDay),
+                combine(stickerRepository.observeStickers(epochDay), pendingStickerPreviewFlow) { dbStickers, previews ->
+                    if (previews.isEmpty()) dbStickers else dbStickers.map { previews[it.id]?.second ?: it }
+                },
                 voiceNoteRepository.observeVoiceNotes(epochDay),
                 mediaAttachmentRepository.observeAttachments(epochDay),
             ) { mainStrokes, extraPages, stickers, voiceNotes, media ->
@@ -293,12 +300,14 @@ class DailyPageViewModel @Inject constructor(
 
     private var authoritativeStrokePageKey: Pair<Long, Int>? = null
     private var authoritativePageStrokes: List<DrawingStroke>? = null
+    private var authoritativeStrokeSeq: Long = 0L
     private var isSavingTask = false
     private var isSavingSpecialDay = false
 
     private fun resetAuthoritativeStrokes() {
         authoritativeStrokePageKey = null
         authoritativePageStrokes = null
+        authoritativeStrokeSeq = 0L
     }
 
     private fun currentStrokesForActivePage(): Triple<Long, Int, List<DrawingStroke>> {
@@ -462,6 +471,11 @@ class DailyPageViewModel @Inject constructor(
             SupervisorJob() + Dispatchers.IO.limitedParallelism(1),
         )
 
+        @OptIn(ExperimentalCoroutinesApi::class)
+        private val stickerPersistScope = CoroutineScope(
+            SupervisorJob() + Dispatchers.IO.limitedParallelism(1),
+        )
+
         internal fun reorderTaskIds(
             ids: List<Long>,
             taskId: Long,
@@ -520,17 +534,41 @@ class DailyPageViewModel @Inject constructor(
         val seq = strokeWriteSeq.incrementAndGet()
         authoritativeStrokePageKey = key
         authoritativePageStrokes = strokes
+        authoritativeStrokeSeq = seq
         pendingStrokesFlow.update { it + (key to (seq to strokes)) }
         strokePersistScope.launch {
+            var succeeded = false
             try {
                 if (pageIndex == 0) {
                     pageDrawingRepository.saveStrokes(epochDay, strokes)
                 } else {
                     extraPageRepository.saveStrokes(epochDay, pageIndex, strokes)
                 }
-            } finally {
+                succeeded = true
+            } catch (_: Throwable) {
                 pendingStrokesFlow.update { current ->
                     if (current[key]?.first == seq) current - key else current
+                }
+                withContext(Dispatchers.Main.immediate) {
+                    if (authoritativeStrokeSeq == seq) {
+                        resetAuthoritativeStrokes()
+                    }
+                }
+            }
+            if (succeeded) {
+                viewModelScope.launch {
+                    withTimeoutOrNull(2_000L) {
+                        if (pageIndex == 0) {
+                            pageDrawingRepository.observeStrokes(epochDay).first { it == strokes }
+                        } else {
+                            extraPageRepository.observeExtraPages(epochDay).first { pages ->
+                                pages.firstOrNull { it.pageIndex == pageIndex }?.strokes == strokes
+                            }
+                        }
+                    }
+                    pendingStrokesFlow.update { current ->
+                        if (current[key]?.first == seq) current - key else current
+                    }
                 }
             }
         }
@@ -610,14 +648,42 @@ class DailyPageViewModel @Inject constructor(
         }
     }
 
+    fun onPreviewStickerTransform(sticker: PlacedSticker) {
+        val seq = stickerWriteSeq.incrementAndGet()
+        pendingStickerPreviewFlow.update { it + (sticker.id to (seq to sticker)) }
+    }
+
     fun onUpdateStickerTransform(sticker: PlacedSticker) {
-        viewModelScope.launch {
-            stickerRepository.saveSticker(sticker)
+        val seq = stickerWriteSeq.incrementAndGet()
+        pendingStickerPreviewFlow.update { it + (sticker.id to (seq to sticker)) }
+        stickerPersistScope.launch {
+            var succeeded = false
+            try {
+                stickerRepository.saveSticker(sticker)
+                succeeded = true
+            } catch (_: Throwable) {
+                pendingStickerPreviewFlow.update { current ->
+                    if (current[sticker.id]?.first == seq) current - sticker.id else current
+                }
+            }
+            if (succeeded) {
+                viewModelScope.launch {
+                    withTimeoutOrNull(2_000L) {
+                        stickerRepository.observeStickers(sticker.epochDay).first { list ->
+                            list.any { it == sticker }
+                        }
+                    }
+                    pendingStickerPreviewFlow.update { current ->
+                        if (current[sticker.id]?.first == seq) current - sticker.id else current
+                    }
+                }
+            }
         }
     }
 
     fun onDeleteSticker(id: Long) {
-        viewModelScope.launch {
+        pendingStickerPreviewFlow.update { it - id }
+        stickerPersistScope.launch {
             stickerRepository.deleteSticker(id)
         }
     }
@@ -665,10 +731,11 @@ class DailyPageViewModel @Inject constructor(
                     alarmScheduler.scheduleTaskAlarm(task.copy(isCompleted = false))
                 }
             } else if (task.alarmEnabled && currentEpochDay >= LocalDate.now().toEpochDay()) {
+                val fullTask = taskRepository.getTaskById(task.id) ?: task
                 val todayEpoch = LocalDate.now().toEpochDay()
-                val completedDays = taskRepository.getCompletedEpochDaysFrom(task.id, todayEpoch)
+                val completedDays = taskRepository.getCompletedEpochDaysFrom(fullTask.id, todayEpoch)
                 alarmScheduler.scheduleTaskAlarm(
-                    task = task,
+                    task = fullTask,
                     completedEpochDays = completedDays,
                     cancelExistingSnooze = newCompleted && currentEpochDay == todayEpoch,
                 )
@@ -962,6 +1029,7 @@ class DailyPageViewModel @Inject constructor(
         specialDayEditorFlow.value = SpecialDayEditorState(
             isVisible = true,
             editingId = specialDay.id,
+            anchorEpochDay = specialDay.epochDay,
             title = specialDay.title,
             categoryLabel = specialDay.categoryLabel,
             endEpochDay = specialDay.endEpochDay,
@@ -989,14 +1057,15 @@ class DailyPageViewModel @Inject constructor(
     }
 
     fun onSpecialDayEndEpochDayChange(endEpochDay: Long?) {
-        val startEpoch = selectedEpochDayFlow.value
+        val startEpoch = specialDayEditorFlow.value.anchorEpochDay ?: selectedEpochDayFlow.value
         val sanitized = endEpochDay?.takeIf { it > startEpoch }
         specialDayEditorFlow.update { it.copy(endEpochDay = sanitized) }
     }
 
     fun onSpecialDayRepeatChange(repeat: SpecialDayRepeat) {
-        val defaultBit = SpecialDay.bitFor(LocalDate.ofEpochDay(selectedEpochDayFlow.value).dayOfWeek)
         specialDayEditorFlow.update { current ->
+            val anchorEpochDay = current.anchorEpochDay ?: selectedEpochDayFlow.value
+            val defaultBit = SpecialDay.bitFor(LocalDate.ofEpochDay(anchorEpochDay).dayOfWeek)
             val nextMask = when (repeat) {
                 SpecialDayRepeat.WEEKLY -> if (current.repeatDaysMask != 0) current.repeatDaysMask else defaultBit
                 SpecialDayRepeat.WEEKDAYS -> SpecialDay.MASK_WEEKDAYS
@@ -1008,8 +1077,8 @@ class DailyPageViewModel @Inject constructor(
     }
 
     fun onSpecialDayToggleRepeatDay(dayBit: Int) {
-        val anchorEpochDay = selectedEpochDayFlow.value
         specialDayEditorFlow.update { current ->
+            val anchorEpochDay = current.anchorEpochDay ?: selectedEpochDayFlow.value
             val baseMask = SpecialDay.effectiveRepeatDaysMask(
                 current.repeatRule,
                 current.repeatDaysMask,

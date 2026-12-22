@@ -126,7 +126,9 @@ import com.mewori.app.domain.model.VoiceNoteItem
 import com.mewori.app.ui.components.ConfirmDeleteDialog
 import com.mewori.app.ui.components.RepeatingTaskDeleteDialog
 import com.mewori.app.ui.theme.MeworiThemeTokens
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
 import kotlin.math.abs
@@ -257,8 +259,12 @@ fun DailyPageScreen(
         if (result.resultCode == Activity.RESULT_OK) {
             val uri = AlarmSoundPickerHelper.extractRingtoneUri(result.data)
             if (uri != null) {
-                val title = AlarmSoundPickerHelper.resolveSoundTitle(context, uri)
-                viewModel.onEditorSoundSelected(uri.toString(), title)
+                scope.launch {
+                    val title = withContext(Dispatchers.IO) {
+                        AlarmSoundPickerHelper.resolveSoundTitle(context, uri)
+                    }
+                    viewModel.onEditorSoundSelected(uri.toString(), title)
+                }
             }
         }
     }
@@ -269,8 +275,10 @@ fun DailyPageScreen(
         if (result.resultCode == Activity.RESULT_OK) {
             val uri = result.data?.data
             if (uri != null) {
-                val title = AlarmSoundPickerHelper.resolveSoundTitle(context, uri)
                 scope.launch {
+                    val title = withContext(Dispatchers.IO) {
+                        AlarmSoundPickerHelper.resolveSoundTitle(context, uri)
+                    }
                     val localPath = LocalPhotoStorage.importAlarmSound(context, uri)
                     if (localPath != null) {
                         viewModel.onEditorSoundImported(localPath, title)
@@ -293,10 +301,14 @@ fun DailyPageScreen(
                 val targetPageIndex = uiState.pageIndexForSlot(uiState.activePageSlot)
                 scope.launch {
                     uris.forEach { uri ->
-                        val title = AlarmSoundPickerHelper.resolveSoundTitle(context, uri)
+                        val title = withContext(Dispatchers.IO) {
+                            AlarmSoundPickerHelper.resolveSoundTitle(context, uri)
+                        }
                         val copiedPath = LocalPhotoStorage.importAudioFile(context, uri, targetEpochDay)
                         if (copiedPath != null) {
-                            val duration = LocalPhotoStorage.extractAudioDurationMillis(copiedPath)
+                            val duration = withContext(Dispatchers.IO) {
+                                LocalPhotoStorage.extractAudioDurationMillis(copiedPath)
+                            }
                             viewModel.onAddVoiceNote(
                                 targetEpochDay = targetEpochDay,
                                 targetPageIndex = targetPageIndex,
@@ -1002,6 +1014,7 @@ fun DailyPageScreen(
                             StickerControlBar(
                                 sticker = activePageSticker,
                                 onUpdate = viewModel::onUpdateStickerTransform,
+                                onPreview = viewModel::onPreviewStickerTransform,
                                 onDelete = {
                                     selectedStickerId = null
                                     viewModel.onDeleteSticker(activePageSticker.id)
@@ -1185,6 +1198,9 @@ fun DailyPageScreen(
             }
         },
         onDismiss = viewModel::onDismissTaskEditor,
+        skipDeleteConfirm = uiState.editorState.editingTaskId?.let { id ->
+            uiState.tasks.firstOrNull { it.id == id }?.isRepeating == true
+        } ?: false,
     )
 
     pendingDeleteTask?.let { task ->
@@ -1255,7 +1271,7 @@ fun DailyPageScreen(
 
     SpecialDayEditorDialog(
         state = uiState.specialDayEditorState,
-        startEpochDay = uiState.epochDay,
+        startEpochDay = uiState.specialDayEditorState.anchorEpochDay ?: uiState.epochDay,
         onTitleChange = viewModel::onSpecialDayTitleChange,
         onCategoryLabelChange = viewModel::onSpecialDayCategoryLabelChange,
         onEndEpochDayChange = viewModel::onSpecialDayEndEpochDayChange,
