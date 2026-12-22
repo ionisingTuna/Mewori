@@ -319,4 +319,39 @@ class AlarmSchedulerLogicTest {
         assertFalse(BootCompletedReceiver.isSupportedAction("android.intent.action.LOCKED_BOOT_COMPLETED", 34))
         assertFalse(BootCompletedReceiver.isSupportedAction(null, 34))
     }
+
+    @Test
+    fun resolveNextSpecialDayReminder_chainsSingleNearestFutureOffsetAndUsesAlarmClockOnlyOnMainDay() {
+        val eventDay = LocalDate.of(2026, 12, 20)
+        val specialDay = SpecialDay(
+            id = 77L,
+            epochDay = eventDay.toEpochDay(),
+            title = "Birthday",
+            repeatRule = SpecialDayRepeat.YEARLY,
+            remindMe = true,
+            remindDaysBefore = 3,
+            remindHour = 9,
+            remindMinute = 0,
+        )
+
+        // On Dec 15 -> nearest future reminder is offset 3 (Dec 17 09:00), NOT AlarmClock
+        val dec15 = ZonedDateTime.of(2026, 12, 15, 10, 0, 0, 0, zone).toInstant().toEpochMilli()
+        val first = AlarmScheduler.resolveNextSpecialDayReminder(specialDay, LocalDate.of(2026, 12, 15), dec15, zone)!!
+        assertEquals(3, first.reminderOffset)
+        assertEquals(eventDay, first.targetDate)
+        assertFalse(AlarmScheduler.shouldUseAlarmClock(isSnooze = false, isTaskAlarm = false, reminderOffset = first.reminderOffset))
+
+        // Right after Dec 17 09:00 fires -> chains to offset 2 (Dec 18 09:00)
+        val afterDec17 = ZonedDateTime.of(2026, 12, 17, 9, 1, 0, 0, zone).toInstant().toEpochMilli()
+        val second = AlarmScheduler.resolveNextSpecialDayReminder(specialDay, LocalDate.of(2026, 12, 17), afterDec17, zone)!!
+        assertEquals(2, second.reminderOffset)
+
+        // After Dec 19 09:00 fires -> chains to offset 0 (event day Dec 20 09:00), which DOES use AlarmClock
+        val afterDec19 = ZonedDateTime.of(2026, 12, 19, 9, 1, 0, 0, zone).toInstant().toEpochMilli()
+        val mainDay = AlarmScheduler.resolveNextSpecialDayReminder(specialDay, LocalDate.of(2026, 12, 19), afterDec19, zone)!!
+        assertEquals(0, mainDay.reminderOffset)
+        assertTrue(AlarmScheduler.shouldUseAlarmClock(isSnooze = false, isTaskAlarm = false, reminderOffset = mainDay.reminderOffset))
+        assertTrue(AlarmScheduler.shouldUseAlarmClock(isSnooze = false, isTaskAlarm = true, reminderOffset = 0))
+        assertTrue(AlarmScheduler.shouldUseAlarmClock(isSnooze = true, isTaskAlarm = false, reminderOffset = 2))
+    }
 }

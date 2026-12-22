@@ -8,6 +8,7 @@ import android.os.Build
 import com.mewori.app.MainActivity
 import com.mewori.app.R
 import com.mewori.app.core.util.AppLocaleManager
+import com.mewori.app.domain.model.PlanItemType
 import com.mewori.app.domain.model.SpecialDay
 import com.mewori.app.domain.model.SpecialDayRepeat
 import com.mewori.app.domain.model.TaskItem
@@ -71,6 +72,11 @@ class AlarmScheduler @Inject constructor(
             notes = task.notes,
             epochDay = targetDate.toEpochDay(),
             soundUri = task.soundUri,
+            useAlarmClock = shouldUseAlarmClock(
+                isSnooze = false,
+                isTaskAlarm = task.itemType == PlanItemType.TASK,
+                reminderOffset = 0,
+            ),
         )
     }
 
@@ -124,49 +130,47 @@ class AlarmScheduler @Inject constructor(
         if (!specialDay.remindMe) return
 
         val nowMillis = System.currentTimeMillis()
-        val targetDate = resolveNextSpecialDayTargetDate(specialDay, fromDate, nowMillis) ?: return
+        val next = resolveNextSpecialDayReminder(
+            specialDay = specialDay,
+            fromDate = fromDate,
+            nowMillis = nowMillis,
+        ) ?: return
         val localizedContext = AppLocaleManager.wrapForWidgets(context)
-        val daysBefore = specialDay.remindDaysBefore.coerceIn(0, MAX_SPECIAL_DAY_OFFSETS)
+        val offset = next.reminderOffset
 
-        for (offset in 0..daysBefore) {
-            val reminderDate = targetDate.minusDays(offset.toLong())
-            val triggerMillis = reminderDate
-                .atTime(specialDay.remindHour, specialDay.remindMinute)
-                .atZone(ZoneId.systemDefault())
-                .toInstant()
-                .toEpochMilli()
-
-            if (triggerMillis <= nowMillis) continue
-
-            val countdownNote = when (offset) {
-                0 -> localizedContext.getString(
-                    R.string.alarm_special_day_today,
-                    specialDay.title,
-                    specialDay.categoryLabel,
-                )
-                1 -> localizedContext.getString(
-                    R.string.alarm_special_day_tomorrow,
-                    specialDay.title,
-                )
-                else -> localizedContext.resources.getQuantityString(
-                    R.plurals.alarm_special_day_days_left,
-                    offset,
-                    specialDay.title,
-                    offset,
-                )
-            }
-
-            scheduleExactClock(
-                requestCode = requestCodeForSpecialDay(specialDay.id, offset),
-                triggerAtMillis = triggerMillis,
-                taskId = -specialDay.id,
-                title = specialDay.title,
-                notes = countdownNote,
-                epochDay = targetDate.toEpochDay(),
-                soundUri = null,
-                reminderOffset = offset,
+        val countdownNote = when (offset) {
+            0 -> localizedContext.getString(
+                R.string.alarm_special_day_today,
+                specialDay.title,
+                specialDay.categoryLabel,
+            )
+            1 -> localizedContext.getString(
+                R.string.alarm_special_day_tomorrow,
+                specialDay.title,
+            )
+            else -> localizedContext.resources.getQuantityString(
+                R.plurals.alarm_special_day_days_left,
+                offset,
+                specialDay.title,
+                offset,
             )
         }
+
+        scheduleExactClock(
+            requestCode = requestCodeForSpecialDay(specialDay.id, offset),
+            triggerAtMillis = next.triggerAtMillis,
+            taskId = -specialDay.id,
+            title = specialDay.title,
+            notes = countdownNote,
+            epochDay = next.targetDate.toEpochDay(),
+            soundUri = null,
+            reminderOffset = offset,
+            useAlarmClock = shouldUseAlarmClock(
+                isSnooze = false,
+                isTaskAlarm = false,
+                reminderOffset = offset,
+            ),
+        )
     }
 
     fun scheduleNextRepeatingSpecialDayReminder(
@@ -223,6 +227,7 @@ class AlarmScheduler @Inject constructor(
         soundUri: String?,
         isSnooze: Boolean = false,
         reminderOffset: Int = 0,
+        useAlarmClock: Boolean = true,
     ): Boolean {
         val manager = alarmManager ?: return false
 
@@ -246,23 +251,31 @@ class AlarmScheduler @Inject constructor(
 
         val canUseExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || manager.canScheduleExactAlarms()
         if (canUseExact) {
-            val showIntent = PendingIntent.getActivity(
-                context,
-                requestCode,
-                Intent(context, MainActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                        Intent.FLAG_ACTIVITY_SINGLE_TOP
-                },
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
+            if (useAlarmClock) {
+                val showIntent = PendingIntent.getActivity(
+                    context,
+                    requestCode,
+                    Intent(context, MainActivity::class.java).apply {
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    },
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
 
-            val clockInfo = AlarmManager.AlarmClockInfo(triggerAtMillis, showIntent)
-            val exactOk = runCatching {
-                manager.setAlarmClock(clockInfo, pendingIntent)
-                true
-            }.getOrDefault(false)
-            if (exactOk) return true
+                val clockInfo = AlarmManager.AlarmClockInfo(triggerAtMillis, showIntent)
+                val exactOk = runCatching {
+                    manager.setAlarmClock(clockInfo, pendingIntent)
+                    true
+                }.getOrDefault(false)
+                if (exactOk) return true
+            } else {
+                val exactOk = runCatching {
+                    manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
+                    true
+                }.getOrDefault(false)
+                if (exactOk) return true
+            }
         }
 
         return runCatching {
@@ -358,6 +371,49 @@ class AlarmScheduler @Inject constructor(
             } else {
                 2_250_000 + (kotlin.math.abs(taskId) % 250_000L).toInt()
             }
+        }
+
+        internal data class NextSpecialDayReminder(
+            val targetDate: LocalDate,
+            val reminderOffset: Int,
+            val triggerAtMillis: Long,
+        )
+
+        internal fun shouldUseAlarmClock(
+            isSnooze: Boolean,
+            isTaskAlarm: Boolean,
+            reminderOffset: Int,
+        ): Boolean {
+            if (isSnooze) return true
+            if (isTaskAlarm) return true
+            return reminderOffset == 0
+        }
+
+        internal fun resolveNextSpecialDayReminder(
+            specialDay: SpecialDay,
+            fromDate: LocalDate,
+            nowMillis: Long,
+            zoneId: ZoneId = ZoneId.systemDefault(),
+        ): NextSpecialDayReminder? {
+            if (!specialDay.remindMe) return null
+            val targetDate = resolveNextSpecialDayTargetDate(specialDay, fromDate, nowMillis, zoneId) ?: return null
+            val daysBefore = specialDay.remindDaysBefore.coerceIn(0, MAX_SPECIAL_DAY_OFFSETS)
+            for (offset in daysBefore downTo 0) {
+                val reminderDate = targetDate.minusDays(offset.toLong())
+                val triggerMillis = reminderDate
+                    .atTime(specialDay.remindHour, specialDay.remindMinute)
+                    .atZone(zoneId)
+                    .toInstant()
+                    .toEpochMilli()
+                if (triggerMillis > nowMillis) {
+                    return NextSpecialDayReminder(
+                        targetDate = targetDate,
+                        reminderOffset = offset,
+                        triggerAtMillis = triggerMillis,
+                    )
+                }
+            }
+            return null
         }
 
         internal fun resolveNextSpecialDayTargetDate(

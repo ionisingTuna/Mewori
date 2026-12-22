@@ -72,7 +72,7 @@ class AlarmReceiver : BroadcastReceiver() {
                     targetEpochDay = epochDay,
                     todayEpochDay = LocalDate.now().toEpochDay(),
                 )
-                val needsReschedule = !isSnooze && ((isSpecialDay && isOccurrenceOrPassed) || isTask)
+                val needsReschedule = !isSnooze && (isSpecialDay || isTask)
 
                 if (!serviceStarted || needsReschedule) {
                     val pendingResult = goAsync()
@@ -99,13 +99,23 @@ class AlarmReceiver : BroadcastReceiver() {
                                 )
                             }
 
-                            if (!isSnooze && isSpecialDay && isOccurrenceOrPassed) {
+                            if (!isSnooze && isSpecialDay) {
                                 val specialDay = specialDayRepository.getById(-taskId)
-                                if (specialDay != null && specialDay.repeatRule != SpecialDayRepeat.NONE) {
-                                    alarmScheduler.scheduleNextRepeatingSpecialDayReminder(
-                                        specialDay = specialDay,
-                                        triggeredEpochDay = epochDay,
-                                    )
+                                if (specialDay != null && specialDay.remindMe) {
+                                    if (isOccurrenceOrPassed) {
+                                        if (specialDay.repeatRule != SpecialDayRepeat.NONE) {
+                                            alarmScheduler.scheduleNextRepeatingSpecialDayReminder(
+                                                specialDay = specialDay,
+                                                triggeredEpochDay = epochDay,
+                                            )
+                                        }
+                                    } else {
+                                        alarmScheduler.scheduleSpecialDayReminders(
+                                            specialDay = specialDay,
+                                            fromDate = LocalDate.now(),
+                                            cancelExistingSnooze = false,
+                                        )
+                                    }
                                 }
                             } else if (!isSnooze && isTask) {
                                 val task = taskRepository.getTaskById(taskId)
