@@ -51,7 +51,7 @@ import com.mewori.app.data.local.db.entity.VoiceNoteEntity
         DiaryReferenceEntity::class,
         CycleLogEntity::class,
     ],
-    version = 18,
+    version = MeworiDatabase.SCHEMA_VERSION,
     exportSchema = true,
 )
 abstract class MeworiDatabase : RoomDatabase() {
@@ -73,5 +73,6 @@ abstract class MeworiDatabase : RoomDatabase() {
 
     companion object {
         const val DATABASE_NAME = "mewori.db"
+        const val SCHEMA_VERSION = 18
     }
 }

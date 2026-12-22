@@ -4,9 +4,19 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
+import com.mewori.app.data.local.datastore.UserPreferencesDataStore
 import com.mewori.app.data.local.db.MeworiDatabase
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
 
 data class RemoteSyncBackupInfo(
     val documentUri: Uri,
@@ -26,6 +36,39 @@ object AutoBackupSyncManager {
 
     const val AUTO_BACKUP_FILE_NAME = "mewori-auto-backup.mewori"
     private const val CLOCK_SKEW_TOLERANCE_MS = 2_000L
+    private val autoSyncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val autoSyncMutex = Mutex()
+
+    fun triggerAutoBackupIfNeeded(
+        context: Context,
+        database: MeworiDatabase,
+        userPreferencesDataStore: UserPreferencesDataStore,
+    ) {
+        if (BackupManager.isOperationInFlight) return
+        val appContext = context.applicationContext
+        autoSyncScope.launch {
+            if (!autoSyncMutex.tryLock()) return@launch
+            try {
+                if (BackupManager.isOperationInFlight) return@launch
+                val prefs = runCatching { userPreferencesDataStore.preferencesFlow.first() }.getOrNull()
+                    ?: return@launch
+                if (!prefs.autoBackupEnabled || prefs.autoBackupFolderUri.isNullOrBlank()) return@launch
+                if (!hasLocalDatabaseChangedSince(appContext, prefs.autoBackupLastExportedAtMillis)) {
+                    return@launch
+                }
+                val result = exportToSyncFolderLocked(
+                    context = appContext,
+                    database = database,
+                    treeUriString = prefs.autoBackupFolderUri,
+                )
+                if (result.success) {
+                    userPreferencesDataStore.recordAutoBackupSync(result.exportedAtMillis, result.signature)
+                }
+            } finally {
+                autoSyncMutex.unlock()
+            }
+        }
+    }
 
     fun takePersistableFolderPermission(context: Context, treeUri: Uri) {
         val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
@@ -132,30 +175,53 @@ object AutoBackupSyncManager {
         context: Context,
         database: MeworiDatabase,
         treeUriString: String?,
+    ): AutoSyncExportResult = autoSyncMutex.withLock {
+        exportToSyncFolderLocked(context, database, treeUriString)
+    }
+
+    private suspend fun exportToSyncFolderLocked(
+        context: Context,
+        database: MeworiDatabase,
+        treeUriString: String?,
     ): AutoSyncExportResult = withContext(Dispatchers.IO) {
         if (treeUriString.isNullOrBlank()) {
             return@withContext AutoSyncExportResult(success = false, error = BackupExportError.FAILED)
         }
         val treeUri = runCatching { Uri.parse(treeUriString) }.getOrNull()
             ?: return@withContext AutoSyncExportResult(success = false, error = BackupExportError.FAILED)
-        val existing = findSyncBackupInFolder(context, treeUriString)
-        val targetUri = existing?.documentUri ?: runCatching {
-            val parentDocId = DocumentsContract.getTreeDocumentId(treeUri)
-            val parentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, parentDocId)
-            DocumentsContract.createDocument(
-                context.contentResolver,
-                parentUri,
-                BackupManager.BACKUP_MIME_TYPE,
-                AUTO_BACKUP_FILE_NAME,
-            )
-        }.getOrNull() ?: return@withContext AutoSyncExportResult(success = false, error = BackupExportError.FAILED)
 
-        val exportResult = BackupManager.exportBackupWithResult(
+        val exportResult = BackupManager.exportBackupWithCallback(
             context = context,
             database = database,
-            destinationUri = targetUri,
             password = null,
-        )
+        ) { stagedFile ->
+            val existing = findSyncBackupInFolder(context, treeUriString)
+            val targetUri = existing?.documentUri ?: runCatching {
+                val parentDocId = DocumentsContract.getTreeDocumentId(treeUri)
+                val parentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, parentDocId)
+                DocumentsContract.createDocument(
+                    context.contentResolver,
+                    parentUri,
+                    BackupManager.BACKUP_MIME_TYPE,
+                    AUTO_BACKUP_FILE_NAME,
+                )
+            }.getOrNull() ?: return@exportBackupWithCallback false
+
+            runCatching {
+                val stream = runCatching { context.contentResolver.openOutputStream(targetUri, "wt") }.getOrNull()
+                    ?: context.contentResolver.openOutputStream(targetUri, "w")
+                    ?: return@runCatching false
+                stream.use { out ->
+                    if (out is FileOutputStream) {
+                        runCatching { out.channel.truncate(0L) }
+                    }
+                    FileInputStream(stagedFile).use { input ->
+                        input.copyTo(out)
+                    }
+                }
+                true
+            }.getOrDefault(false)
+        }
         if (!exportResult.success) {
             return@withContext AutoSyncExportResult(success = false, error = exportResult.error)
         }

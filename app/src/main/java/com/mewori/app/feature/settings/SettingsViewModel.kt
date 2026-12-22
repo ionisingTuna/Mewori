@@ -97,6 +97,8 @@ class SettingsViewModel @Inject constructor(
     val importPasswordError: StateFlow<Boolean> = _importPasswordError.asStateFlow()
 
     private var pendingExportPassword: String? = null
+    private var pendingImportSyncSignature: String? = null
+    private var pendingImportSyncExportedAtMillis: Long? = null
 
     init {
         refreshStorageSummary()
@@ -355,14 +357,28 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun onSelectBackupForImport(sourceUri: Uri) {
+    fun onSelectBackupForImport(
+        sourceUri: Uri,
+        syncSignature: String? = null,
+        syncExportedAtMillis: Long? = null,
+    ) {
+        if (_backupStatus.value == BackupUiStatus.BUSY) return
+        _backupStatus.value = BackupUiStatus.BUSY
+        pendingImportSyncSignature = syncSignature
+        pendingImportSyncExportedAtMillis = syncExportedAtMillis
         viewModelScope.launch {
             _importPasswordError.value = false
             val encrypted = BackupManager.isBackupEncrypted(appContext, sourceUri)
             if (encrypted) {
                 _pendingEncryptedImportUri.value = sourceUri
+                _backupStatus.value = BackupUiStatus.IDLE
             } else {
-                importBackupInternal(sourceUri, password = null)
+                importBackupInternal(
+                    sourceUri = sourceUri,
+                    password = null,
+                    syncSignature = syncSignature,
+                    syncExportedAtMillis = syncExportedAtMillis,
+                )
             }
         }
     }
@@ -374,9 +390,15 @@ class SettingsViewModel @Inject constructor(
     fun onConfirmEncryptedImport(password: String) {
         if (_backupStatus.value == BackupUiStatus.BUSY) return
         val sourceUri = _pendingEncryptedImportUri.value ?: return
+        _backupStatus.value = BackupUiStatus.BUSY
         _importPasswordError.value = false
         viewModelScope.launch {
-            importBackupInternal(sourceUri, password = password)
+            importBackupInternal(
+                sourceUri = sourceUri,
+                password = password,
+                syncSignature = pendingImportSyncSignature,
+                syncExportedAtMillis = pendingImportSyncExportedAtMillis,
+            )
         }
     }
 
@@ -384,13 +406,20 @@ class SettingsViewModel @Inject constructor(
         if (_backupStatus.value == BackupUiStatus.BUSY) return
         _pendingEncryptedImportUri.value = null
         _importPasswordError.value = false
+        pendingImportSyncSignature = null
+        pendingImportSyncExportedAtMillis = null
     }
 
     fun onImportBackup(@Suppress("UNUSED_PARAMETER") context: Context, sourceUri: Uri) {
         onSelectBackupForImport(sourceUri)
     }
 
-    private suspend fun importBackupInternal(sourceUri: Uri, password: String?) {
+    private suspend fun importBackupInternal(
+        sourceUri: Uri,
+        password: String?,
+        syncSignature: String? = null,
+        syncExportedAtMillis: Long? = null,
+    ) {
         _backupStatus.value = BackupUiStatus.BUSY
         val result = BackupManager.importBackupWithResult(
             context = appContext,
@@ -398,10 +427,14 @@ class SettingsViewModel @Inject constructor(
             sourceUri = sourceUri,
             alarmScheduler = alarmScheduler,
             password = password,
+            acknowledgedSyncSignature = syncSignature,
+            acknowledgedExportedAtMillis = syncExportedAtMillis,
         )
         if (result.success) {
             _pendingEncryptedImportUri.value = null
             _importPasswordError.value = false
+            pendingImportSyncSignature = null
+            pendingImportSyncExportedAtMillis = null
             _backupStatus.value = BackupUiStatus.IMPORT_SUCCESS
         } else if (result.error == BackupImportError.WRONG_PASSWORD ||
             result.error == BackupImportError.PASSWORD_REQUIRED
@@ -412,10 +445,14 @@ class SettingsViewModel @Inject constructor(
         } else if (result.error == BackupImportError.TOO_LARGE) {
             _pendingEncryptedImportUri.value = null
             _importPasswordError.value = false
+            pendingImportSyncSignature = null
+            pendingImportSyncExportedAtMillis = null
             _backupStatus.value = BackupUiStatus.TOO_LARGE
         } else {
             _pendingEncryptedImportUri.value = null
             _importPasswordError.value = false
+            pendingImportSyncSignature = null
+            pendingImportSyncExportedAtMillis = null
             _backupStatus.value = BackupUiStatus.FAILED
         }
         refreshStorageSummary()
@@ -467,14 +504,19 @@ class SettingsViewModel @Inject constructor(
     fun onAutoBackupImportFromFolder() {
         if (_backupStatus.value == BackupUiStatus.BUSY) return
         val folderUri = preferences.value.autoBackupFolderUri ?: return
+        _backupStatus.value = BackupUiStatus.BUSY
         viewModelScope.launch {
             val remote = AutoBackupSyncManager.findSyncBackupInFolder(appContext, folderUri)
             if (remote == null) {
                 _backupStatus.value = BackupUiStatus.FAILED
                 return@launch
             }
-            userPreferencesDataStore.acknowledgeAutoImportSignature(remote.signature)
-            onSelectBackupForImport(remote.documentUri)
+            _backupStatus.value = BackupUiStatus.IDLE
+            onSelectBackupForImport(
+                sourceUri = remote.documentUri,
+                syncSignature = remote.signature,
+                syncExportedAtMillis = remote.lastModifiedMillis,
+            )
         }
     }
 }

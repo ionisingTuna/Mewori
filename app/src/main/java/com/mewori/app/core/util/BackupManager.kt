@@ -6,6 +6,9 @@ import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import androidx.datastore.preferences.core.PreferencesFileSerializer
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import com.mewori.app.BuildConfig
 import com.mewori.app.MainActivity
 import com.mewori.app.core.alarm.AlarmScheduler
@@ -15,6 +18,8 @@ import com.mewori.app.data.local.datastore.UserPreferences
 import com.mewori.app.data.local.datastore.UserPreferencesDataStore
 import com.mewori.app.data.local.db.MeworiDatabase
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -87,7 +92,7 @@ object BackupManager {
     const val FORMAT_VERSION_V1 = 1
     const val FORMAT_VERSION_V2 = 2
     const val CURRENT_FORMAT_VERSION = FORMAT_VERSION_V2
-    const val CURRENT_DB_SCHEMA_VERSION = 17
+    const val CURRENT_DB_SCHEMA_VERSION = MeworiDatabase.SCHEMA_VERSION
 
     internal const val MAX_ARCHIVE_ENTRIES = 5_000
     internal const val MAX_TOTAL_EXTRACTED_BYTES = 1_024L * 1024L * 1024L
@@ -110,6 +115,7 @@ object BackupManager {
     private const val V2_CHUNK_FLAG_FINAL: Byte = 0x01
 
     private val activeBackupOperations = java.util.concurrent.atomic.AtomicInteger(0)
+    private val operationMutex = Mutex()
     val isOperationInFlight: Boolean
         get() = activeBackupOperations.get() > 0
 
@@ -171,12 +177,83 @@ object BackupManager {
         destinationUri: Uri,
         password: String? = null,
     ): BackupExportResult = withContext(Dispatchers.IO) {
+        operationMutex.withLock {
+            val timestamp = System.currentTimeMillis()
+            val tempArchiveFile = File(context.cacheDir, "mewori_export_archive_$timestamp.$BACKUP_EXTENSION")
+            try {
+                val staged = exportBackupToFileLocked(context, database, tempArchiveFile, password)
+                if (!staged.success) {
+                    return@withLock staged
+                }
+                val outStream = openTruncatedOutputStream(context, destinationUri)
+                    ?: return@withLock BackupExportResult(success = false, error = BackupExportError.FAILED)
+                outStream.use { out ->
+                    FileInputStream(tempArchiveFile).use { input ->
+                        input.copyTo(out)
+                    }
+                }
+                BackupExportResult(success = true, error = BackupExportError.NONE)
+            } catch (_: Throwable) {
+                BackupExportResult(success = false, error = BackupExportError.FAILED)
+            } finally {
+                tempArchiveFile.delete()
+            }
+        }
+    }
+
+    internal suspend fun exportBackupToFile(
+        context: Context,
+        database: MeworiDatabase,
+        destinationFile: File,
+        password: String? = null,
+    ): BackupExportResult = withContext(Dispatchers.IO) {
+        operationMutex.withLock {
+            exportBackupToFileLocked(context, database, destinationFile, password)
+        }
+    }
+
+    internal suspend fun exportBackupWithCallback(
+        context: Context,
+        database: MeworiDatabase,
+        password: String? = null,
+        onArchiveReady: suspend (File) -> Boolean,
+    ): BackupExportResult = withContext(Dispatchers.IO) {
+        operationMutex.withLock {
+            val stagedArchive = File(
+                context.cacheDir,
+                "mewori_staged_cb_${System.currentTimeMillis()}.$BACKUP_EXTENSION",
+            )
+            activeBackupOperations.incrementAndGet()
+            try {
+                val result = exportBackupToFileLocked(context, database, stagedArchive, password)
+                if (!result.success) {
+                    return@withLock result
+                }
+                val delivered = runCatching { onArchiveReady(stagedArchive) }.getOrDefault(false)
+                if (delivered) {
+                    result
+                } else {
+                    BackupExportResult(success = false, error = BackupExportError.FAILED)
+                }
+            } finally {
+                stagedArchive.delete()
+                activeBackupOperations.decrementAndGet()
+            }
+        }
+    }
+
+    private fun exportBackupToFileLocked(
+        context: Context,
+        database: MeworiDatabase,
+        destinationFile: File,
+        password: String? = null,
+    ): BackupExportResult {
         activeBackupOperations.incrementAndGet()
         val timestamp = System.currentTimeMillis()
         val snapshotFile = File(context.cacheDir, "mewori_export_$timestamp.db")
         val tempZipFile = File(context.cacheDir, "mewori_export_zip_$timestamp.zip")
         try {
-            try {
+            return try {
                 val sqlDb = database.openHelper.writableDatabase
                 val dbVersion = sqlDb.version
 
@@ -189,19 +266,39 @@ object BackupManager {
                 val dbFileToArchive = if (snapshotCreated) {
                     snapshotFile
                 } else {
-                    sqlDb.query("PRAGMA wal_checkpoint(TRUNCATE)").use { cursor ->
-                        cursor.moveToFirst()
-                    }
                     val liveDb = context.getDatabasePath(MeworiDatabase.DATABASE_NAME)
-                    if (liveDb.exists()) {
-                        liveDb.copyTo(snapshotFile, overwrite = true)
-                        snapshotFile
-                    } else {
-                        null
-                    }
+                    val walFile = File("${liveDb.absolutePath}-wal")
+                    val copied = runCatching {
+                        var success = false
+                        for (attempt in 0 until 2) {
+                            // PRAGMA wal_checkpoint(TRUNCATE) must run outside any active transaction.
+                            val checkpointOk = sqlDb.query("PRAGMA wal_checkpoint(TRUNCATE)").use { cursor ->
+                                cursor.moveToFirst() && cursor.getInt(0) == 0
+                            }
+                            if (!checkpointOk || !liveDb.exists()) continue
+
+                            var needsRetry = false
+                            sqlDb.beginTransaction()
+                            try {
+                                if (walFile.exists() && walFile.length() > 0L) {
+                                    needsRetry = true
+                                } else {
+                                    liveDb.copyTo(snapshotFile, overwrite = true)
+                                }
+                            } finally {
+                                sqlDb.endTransaction()
+                            }
+                            if (!needsRetry && verifyStagedSqliteDatabase(snapshotFile)) {
+                                success = true
+                                break
+                            }
+                        }
+                        success
+                    }.getOrDefault(false)
+                    if (copied) snapshotFile else null
                 }
                 if (dbFileToArchive == null || !isValidSqliteHeader(dbFileToArchive)) {
-                    return@withContext BackupExportResult(success = false, error = BackupExportError.FAILED)
+                    return BackupExportResult(success = false, error = BackupExportError.FAILED)
                 }
 
                 val prefsFile = File(context.filesDir, PREFS_ENTRY).takeIf { it.exists() }
@@ -221,13 +318,11 @@ object BackupManager {
 
                 val manifestBytesSize = json.encodeToString(manifest).toByteArray(Charsets.UTF_8).size.toLong()
                 if (exceedsArchiveLimits(manifestBytesSize, dbFileToArchive, prefsFile, mediaFiles)) {
-                    return@withContext BackupExportResult(success = false, error = BackupExportError.TOO_LARGE)
+                    return BackupExportResult(success = false, error = BackupExportError.TOO_LARGE)
                 }
 
-                val outStream = openTruncatedOutputStream(context, destinationUri)
-                    ?: return@withContext BackupExportResult(success = false, error = BackupExportError.FAILED)
-
-                outStream.use { stream ->
+                destinationFile.parentFile?.mkdirs()
+                FileOutputStream(destinationFile).use { stream ->
                     if (!password.isNullOrEmpty()) {
                         writeEncryptedMeworiArchive(
                             outputStream = stream,
@@ -250,8 +345,10 @@ object BackupManager {
                 }
                 BackupExportResult(success = true, error = BackupExportError.NONE)
             } catch (_: BackupTooLargeException) {
+                destinationFile.delete()
                 BackupExportResult(success = false, error = BackupExportError.TOO_LARGE)
             } catch (_: Throwable) {
+                destinationFile.delete()
                 BackupExportResult(success = false, error = BackupExportError.FAILED)
             }
         } finally {
@@ -283,18 +380,42 @@ object BackupManager {
         sourceUri: Uri,
         alarmScheduler: AlarmScheduler = AlarmScheduler(context.applicationContext),
         password: String? = null,
+        acknowledgedSyncSignature: String? = null,
+        acknowledgedExportedAtMillis: Long? = null,
     ): BackupImportResult = withContext(Dispatchers.IO) {
+        operationMutex.withLock {
+            importBackupWithResultLocked(
+                context = context,
+                database = database,
+                sourceUri = sourceUri,
+                alarmScheduler = alarmScheduler,
+                password = password,
+                acknowledgedSyncSignature = acknowledgedSyncSignature,
+                acknowledgedExportedAtMillis = acknowledgedExportedAtMillis,
+            )
+        }
+    }
+
+    private suspend fun importBackupWithResultLocked(
+        context: Context,
+        database: MeworiDatabase,
+        sourceUri: Uri,
+        alarmScheduler: AlarmScheduler,
+        password: String?,
+        acknowledgedSyncSignature: String?,
+        acknowledgedExportedAtMillis: Long?,
+    ): BackupImportResult {
         activeBackupOperations.incrementAndGet()
         val timestamp = System.currentTimeMillis()
         val stagingDir = File(context.cacheDir, "mewori_restore_$timestamp")
         val rollbackDir = File(context.cacheDir, "mewori_rollback_$timestamp")
         var dbClosed = false
 
-        try {
+        return try {
             stagingDir.mkdirs()
 
             val inStream = context.contentResolver.openInputStream(sourceUri)
-                ?: return@withContext BackupImportResult(
+                ?: return BackupImportResult(
                     success = false,
                     requiresRestart = false,
                     error = BackupImportError.INVALID_ARCHIVE,
@@ -306,7 +427,7 @@ object BackupManager {
                 }.getOrDefault(BackupImportError.INVALID_ARCHIVE)
             }
             if (extractError != BackupImportError.NONE) {
-                return@withContext BackupImportResult(
+                return BackupImportResult(
                     success = false,
                     requiresRestart = false,
                     error = extractError,
@@ -315,17 +436,30 @@ object BackupManager {
 
             val restoredDb = File(stagingDir, DB_ENTRY)
             if (!verifyStagedSqliteDatabase(restoredDb)) {
-                return@withContext BackupImportResult(success = false, requiresRestart = false)
+                return BackupImportResult(success = false, requiresRestart = false)
             }
             if (!rebindRestoredMediaPaths(restoredDb, context.filesDir)) {
-                return@withContext BackupImportResult(success = false, requiresRestart = false)
+                return BackupImportResult(success = false, requiresRestart = false)
             }
             val restoredPrefs = File(stagingDir, PREFS_ENTRY)
             val parsedRestoredPrefs = if (restoredPrefs.exists()) {
                 readRestoredPreferences(restoredPrefs)
-                    ?: return@withContext BackupImportResult(success = false, requiresRestart = false)
+                    ?: return BackupImportResult(success = false, requiresRestart = false)
             } else {
                 null
+            }
+            val targetPrefs = File(context.filesDir, PREFS_ENTRY)
+            val shouldWriteRestoredPrefs = restoredPrefs.exists() || !acknowledgedSyncSignature.isNullOrBlank()
+            if (shouldWriteRestoredPrefs) {
+                val mergedOk = mergeLocalAutoBackupPrefs(
+                    restoredPrefsFile = restoredPrefs,
+                    existingLocalPrefsFile = targetPrefs,
+                    acknowledgedSyncSignature = acknowledgedSyncSignature,
+                    acknowledgedExportedAtMillis = acknowledgedExportedAtMillis,
+                )
+                if (!mergedOk) {
+                    return BackupImportResult(success = false, requiresRestart = false)
+                }
             }
             val preRestoreTaskIds = runCatching {
                 database.taskDao().getAll().map { it.id }
@@ -334,7 +468,6 @@ object BackupManager {
                 database.specialDayDao().getAll().map { it.id }
             }.getOrDefault(emptyList())
             val targetDb = context.getDatabasePath(MeworiDatabase.DATABASE_NAME)
-            val targetPrefs = File(context.filesDir, PREFS_ENTRY)
 
             VoiceRecordingService.stop(context)
             VoicePlaybackService.stop(context)
@@ -1039,6 +1172,76 @@ object BackupManager {
         if (!prefs.getBoolean(KEY_RESCHEDULE_ALARMS, false)) return false
         prefs.edit().putBoolean(KEY_RESCHEDULE_ALARMS, false).apply()
         return true
+    }
+
+    internal suspend fun mergeLocalAutoBackupPrefs(
+        restoredPrefsFile: File,
+        existingLocalPrefsFile: File,
+        acknowledgedSyncSignature: String? = null,
+        acknowledgedExportedAtMillis: Long? = null,
+    ): Boolean = withContext(Dispatchers.IO) {
+        val tempFile = File(restoredPrefsFile.parentFile, "${restoredPrefsFile.name}.merge.tmp")
+        try {
+            val existing = if (existingLocalPrefsFile.exists()) {
+                runCatching {
+                    FileInputStream(existingLocalPrefsFile).use { PreferencesFileSerializer.readFrom(it) }
+                }.getOrNull()
+            } else {
+                null
+            }
+            val restored = if (restoredPrefsFile.exists()) {
+                FileInputStream(restoredPrefsFile).use { PreferencesFileSerializer.readFrom(it) }
+            } else {
+                existing ?: androidx.datastore.preferences.core.emptyPreferences()
+            }
+            val folderKey = stringPreferencesKey("auto_backup_folder_uri")
+            val enabledKey = booleanPreferencesKey("auto_backup_enabled")
+            val lastExportedKey = longPreferencesKey("auto_backup_last_exported_at_millis")
+            val lastSigKey = stringPreferencesKey("auto_backup_last_sync_signature")
+
+            val merged = restored.toMutablePreferences()
+            val localFolder = existing?.get(folderKey)
+            if (!localFolder.isNullOrBlank()) {
+                merged[folderKey] = localFolder
+            } else {
+                merged.remove(folderKey)
+            }
+            val localEnabled = existing?.get(enabledKey) ?: false
+            merged[enabledKey] = localEnabled && !localFolder.isNullOrBlank()
+
+            val effectiveExportedAt = maxOf(
+                acknowledgedExportedAtMillis ?: 0L,
+                existing?.get(lastExportedKey) ?: 0L,
+                System.currentTimeMillis(),
+            )
+            if (acknowledgedSyncSignature != null || existing?.get(lastExportedKey) != null) {
+                merged[lastExportedKey] = effectiveExportedAt
+            } else {
+                merged.remove(lastExportedKey)
+            }
+
+            val effectiveSig = acknowledgedSyncSignature?.takeIf { it.isNotBlank() }
+                ?: existing?.get(lastSigKey)?.takeIf { it.isNotBlank() }
+            if (effectiveSig != null) {
+                merged[lastSigKey] = effectiveSig
+            } else {
+                merged.remove(lastSigKey)
+            }
+
+            restoredPrefsFile.parentFile?.mkdirs()
+            FileOutputStream(tempFile).use { output ->
+                PreferencesFileSerializer.writeTo(merged.toPreferences(), output)
+                output.fd.sync()
+            }
+            if (!tempFile.renameTo(restoredPrefsFile)) {
+                tempFile.copyTo(restoredPrefsFile, overwrite = true)
+                tempFile.delete()
+            }
+            true
+        } catch (_: Throwable) {
+            tempFile.delete()
+            false
+        }
     }
 
     internal suspend fun readRestoredPreferences(prefsFile: File): UserPreferences? = withContext(Dispatchers.IO) {

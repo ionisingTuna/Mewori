@@ -2,12 +2,14 @@ package com.mewori.app.core.util
 
 import androidx.datastore.preferences.core.PreferencesFileSerializer
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.mewori.app.data.local.datastore.AppColorTheme
 import com.mewori.app.data.local.datastore.AppLanguage
 import com.mewori.app.data.local.datastore.PaperToneMode
 import com.mewori.app.data.local.datastore.ThemeMode
+import com.mewori.app.data.local.db.MeworiDatabase
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -690,5 +692,85 @@ class BackupManagerTest {
         assertTrue(
             exactStagingDir.listFiles().orEmpty().none { it.name.startsWith("decrypted_payload_") },
         )
+    }
+
+    @Test
+    fun currentDbSchemaVersion_matchesMeworiDatabaseSchemaVersion() {
+        assertEquals(MeworiDatabase.SCHEMA_VERSION, BackupManager.CURRENT_DB_SCHEMA_VERSION)
+        assertTrue(BackupManager.CURRENT_DB_SCHEMA_VERSION >= 18)
+    }
+
+    @Test
+    fun mergeLocalAutoBackupPrefs_preservesLocalSafFolderAndWritesAcknowledgedSignature() = runBlocking {
+        val restoredFile = tempFolder.newFile("restored_prefs.preferences_pb")
+        val existingFile = tempFolder.newFile("existing_prefs.preferences_pb")
+
+        val folderKey = stringPreferencesKey("auto_backup_folder_uri")
+        val enabledKey = booleanPreferencesKey("auto_backup_enabled")
+        val lastSyncSigKey = stringPreferencesKey("auto_backup_last_sync_signature")
+        val lastExportedKey = longPreferencesKey("auto_backup_last_exported_at_millis")
+        val themeKey = stringPreferencesKey("theme_mode")
+
+        val restoredPrefs = mutablePreferencesOf(
+            folderKey to "content://other-device/tree/primary%3ABackup",
+            enabledKey to false,
+            lastSyncSigKey to "old-sig",
+            lastExportedKey to 100L,
+            themeKey to ThemeMode.DARK.name,
+        )
+        FileOutputStream(restoredFile).use { PreferencesFileSerializer.writeTo(restoredPrefs, it) }
+
+        val existingPrefs = mutablePreferencesOf(
+            folderKey to "content://this-device/tree/primary%3AMeworiSync",
+            enabledKey to true,
+            lastSyncSigKey to "local-prev-sig",
+            lastExportedKey to 500L,
+            themeKey to ThemeMode.LIGHT.name,
+        )
+        FileOutputStream(existingFile).use { PreferencesFileSerializer.writeTo(existingPrefs, it) }
+
+        val futureExportTimestamp = System.currentTimeMillis() + 60_000L
+        BackupManager.mergeLocalAutoBackupPrefs(
+            restoredPrefsFile = restoredFile,
+            existingLocalPrefsFile = existingFile,
+            acknowledgedSyncSignature = "new-sync-sig-123",
+            acknowledgedExportedAtMillis = futureExportTimestamp,
+        )
+
+        val merged = restoredFile.inputStream().use { PreferencesFileSerializer.readFrom(it) }
+        assertEquals(ThemeMode.DARK.name, merged[themeKey])
+        assertEquals("content://this-device/tree/primary%3AMeworiSync", merged[folderKey])
+        assertEquals(true, merged[enabledKey])
+        assertEquals("new-sync-sig-123", merged[lastSyncSigKey])
+        assertEquals(futureExportTimestamp, merged[lastExportedKey])
+    }
+
+    @Test
+    fun mergeLocalAutoBackupPrefs_writesAcknowledgedSignatureWhenArchiveHasNoPrefsFile() = runBlocking {
+        val missingRestoredFile = File(tempFolder.root, "no_prefs_in_archive.preferences_pb")
+        assertFalse(missingRestoredFile.exists())
+        val existingFile = tempFolder.newFile("existing_only_prefs.preferences_pb")
+
+        val folderKey = stringPreferencesKey("auto_backup_folder_uri")
+        val enabledKey = booleanPreferencesKey("auto_backup_enabled")
+        val lastSyncSigKey = stringPreferencesKey("auto_backup_last_sync_signature")
+        val existingPrefs = mutablePreferencesOf(
+            folderKey to "content://this-device/tree/primary%3AMeworiSync",
+            enabledKey to true,
+        )
+        FileOutputStream(existingFile).use { PreferencesFileSerializer.writeTo(existingPrefs, it) }
+
+        val ok = BackupManager.mergeLocalAutoBackupPrefs(
+            restoredPrefsFile = missingRestoredFile,
+            existingLocalPrefsFile = existingFile,
+            acknowledgedSyncSignature = "legacy-archive-sig-42",
+            acknowledgedExportedAtMillis = System.currentTimeMillis() + 60_000L,
+        )
+
+        assertTrue(ok)
+        assertTrue(missingRestoredFile.exists())
+        val merged = missingRestoredFile.inputStream().use { PreferencesFileSerializer.readFrom(it) }
+        assertEquals("content://this-device/tree/primary%3AMeworiSync", merged[folderKey])
+        assertEquals("legacy-archive-sig-42", merged[lastSyncSigKey])
     }
 }
