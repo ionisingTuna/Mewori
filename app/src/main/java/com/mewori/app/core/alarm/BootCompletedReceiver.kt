@@ -34,17 +34,7 @@ class BootCompletedReceiver : BroadcastReceiver() {
     lateinit var alarmHistoryRepository: AlarmHistoryRepository
 
     override fun onReceive(context: Context, intent: Intent) {
-        val isExactAlarmPermChanged = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            intent.action == AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED
-        val validActions = setOf(
-            Intent.ACTION_BOOT_COMPLETED,
-            Intent.ACTION_LOCKED_BOOT_COMPLETED,
-            Intent.ACTION_MY_PACKAGE_REPLACED,
-            Intent.ACTION_DATE_CHANGED,
-            Intent.ACTION_TIME_CHANGED,
-            Intent.ACTION_TIMEZONE_CHANGED,
-        )
-        if (intent.action !in validActions && !isExactAlarmPermChanged) return
+        if (!isSupportedAction(intent.action, Build.VERSION.SDK_INT)) return
 
         val pendingResult = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
@@ -94,6 +84,28 @@ class BootCompletedReceiver : BroadcastReceiver() {
             } finally {
                 pendingResult.finish()
             }
+        }
+    }
+
+    companion object {
+        internal const val ACTION_QUICKBOOT_POWERON = "android.intent.action.QUICKBOOT_POWERON"
+        internal const val ACTION_HTC_QUICKBOOT_POWERON = "com.htc.intent.action.QUICKBOOT_POWERON"
+
+        private val VALID_ACTIONS = setOf(
+            Intent.ACTION_BOOT_COMPLETED,
+            ACTION_QUICKBOOT_POWERON,
+            ACTION_HTC_QUICKBOOT_POWERON,
+            Intent.ACTION_MY_PACKAGE_REPLACED,
+            Intent.ACTION_DATE_CHANGED,
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED,
+        )
+
+        internal fun isSupportedAction(action: String?, sdkInt: Int): Boolean {
+            if (action == null) return false
+            if (action in VALID_ACTIONS) return true
+            return sdkInt >= Build.VERSION_CODES.S &&
+                action == AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED
         }
     }
 }
