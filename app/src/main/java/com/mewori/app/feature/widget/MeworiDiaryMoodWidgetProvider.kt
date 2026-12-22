@@ -80,6 +80,16 @@ open class MeworiDiaryMoodWidgetProvider : AppWidgetProvider() {
             val days = (0L..6L).map { offset -> startDate.plusDays(offset) }
 
             return try {
+                if (MeworiWidgetRouter.isAppLockedForWidgets(appContext)) {
+                    val lockedSlots = days.map { date ->
+                        date.dayOfWeek.getDisplayName(TextStyle.NARROW, locale) to "🔒"
+                    }
+                    return WeeklyDiarySummary(
+                        subtitle = localizedContext.getString(R.string.widget_locked_desc),
+                        ctaLabel = localizedContext.getString(R.string.widget_locked_open),
+                        daySlots = lockedSlots,
+                    )
+                }
                 val db = MeworiWidgetRouter.entryPoint(appContext).database()
                 val diaryEntries = db.diaryEntryDao().getInRange(startDate.toEpochDay(), today.toEpochDay())
                 val pageMoods = db.dailyPageDao().getMoodsInRange(startDate.toEpochDay(), today.toEpochDay())

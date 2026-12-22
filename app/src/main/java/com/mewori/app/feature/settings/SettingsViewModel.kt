@@ -233,6 +233,7 @@ class SettingsViewModel @Inject constructor(
     fun onAppLockChange(enabled: Boolean) {
         viewModelScope.launch {
             userPreferencesDataStore.setAppLockEnabled(enabled)
+            MeworiWidgetProvider.requestUpdate(appContext)
         }
     }
 

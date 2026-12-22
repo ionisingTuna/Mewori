@@ -67,28 +67,37 @@ open class MeworiPlannedWidgetProvider : AppWidgetProvider() {
     companion object {
         private const val MAX_REPEATING_SKIP_OCCURRENCES = 14
 
+        private data class PlannedWidgetState(
+            val totalCount: Int,
+            val items: List<PlannedWidgetItem>,
+            val isLocked: Boolean = false,
+        )
+
         internal suspend fun updateWidgets(
             context: Context,
             appWidgetManager: AppWidgetManager,
             appWidgetIds: IntArray,
         ) {
             val localizedContext = AppLocaleManager.wrapForWidgets(context)
-            val (totalCount, items) = loadUpcomingEvents(context, localizedContext)
+            val state = loadUpcomingEvents(context, localizedContext)
             appWidgetIds.forEach { widgetId ->
-                updateWidgetView(context, localizedContext, appWidgetManager, widgetId, totalCount, items)
+                updateWidgetView(context, localizedContext, appWidgetManager, widgetId, state)
             }
         }
 
         private suspend fun loadUpcomingEvents(
             appContext: Context,
             localizedContext: Context,
-        ): Pair<Int, List<PlannedWidgetItem>> {
+        ): PlannedWidgetState {
             val today = LocalDate.now()
             val todayEpoch = today.toEpochDay()
             return try {
                 val entryPoint = MeworiWidgetRouter.entryPoint(appContext)
                 val db = entryPoint.database()
                 val prefs = entryPoint.userPreferencesDataStore().preferencesFlow.first()
+                if (MeworiWidgetRouter.shouldRedactWidgetContent(prefs.appLockEnabled)) {
+                    return PlannedWidgetState(totalCount = 0, items = emptyList(), isLocked = true)
+                }
 
                 val completedKeys = db.taskCompletionDao().getFromDay(todayEpoch)
                     .mapTo(HashSet()) { it.taskId to it.epochDay }
@@ -194,10 +203,10 @@ open class MeworiPlannedWidgetProvider : AppWidgetProvider() {
                 }
 
                 val allSorted = (taskItems + specialItems + cycleItems).sortedBy { it.sortEpochDay }
-                allSorted.size to allSorted.take(4)
+                PlannedWidgetState(totalCount = allSorted.size, items = allSorted.take(4))
             } catch (t: Throwable) {
                 if (t is CancellationException) throw t
-                0 to emptyList()
+                PlannedWidgetState(totalCount = 0, items = emptyList())
             }
         }
 
@@ -216,8 +225,7 @@ open class MeworiPlannedWidgetProvider : AppWidgetProvider() {
             localizedContext: Context,
             appWidgetManager: AppWidgetManager,
             widgetId: Int,
-            totalCount: Int,
-            items: List<PlannedWidgetItem>,
+            state: PlannedWidgetState,
         ) {
             val views = RemoteViews(appContext.packageName, R.layout.widget_mewori_planned)
             val palette = WidgetThemeHelper.resolve(appContext)
@@ -227,8 +235,16 @@ open class MeworiPlannedWidgetProvider : AppWidgetProvider() {
             views.setTextColor(R.id.widget_planned_empty, palette.inkSecondary)
 
             views.setTextViewText(R.id.widget_planned_header, localizedContext.getString(R.string.widget_planned_name))
-            views.setTextViewText(R.id.widget_planned_empty, localizedContext.getString(R.string.widget_planned_empty))
-            views.setTextViewText(R.id.widget_planned_count, totalCount.toString())
+            views.setTextViewText(
+                R.id.widget_planned_empty,
+                localizedContext.getString(
+                    if (state.isLocked) R.string.widget_locked_desc else R.string.widget_planned_empty,
+                ),
+            )
+            views.setTextViewText(
+                R.id.widget_planned_count,
+                if (state.isLocked) localizedContext.getString(R.string.widget_locked_title) else state.totalCount.toString(),
+            )
 
             val rowIds = listOf(
                 Triple(R.id.widget_planned_row_1, R.id.widget_planned_dot_1, R.id.widget_planned_title_1 to R.id.widget_planned_badge_1),
@@ -237,14 +253,14 @@ open class MeworiPlannedWidgetProvider : AppWidgetProvider() {
                 Triple(R.id.widget_planned_row_4, R.id.widget_planned_dot_4, R.id.widget_planned_title_4 to R.id.widget_planned_badge_4),
             )
 
-            if (items.isEmpty()) {
+            if (state.items.isEmpty()) {
                 views.setViewVisibility(R.id.widget_planned_empty, View.VISIBLE)
                 views.setViewVisibility(R.id.widget_planned_list, View.GONE)
             } else {
                 views.setViewVisibility(R.id.widget_planned_empty, View.GONE)
                 views.setViewVisibility(R.id.widget_planned_list, View.VISIBLE)
                 rowIds.forEachIndexed { index, (rowId, dotId, textPair) ->
-                    val item = items.getOrNull(index)
+                    val item = state.items.getOrNull(index)
                     if (item != null) {
                         views.setViewVisibility(rowId, View.VISIBLE)
                         views.setTextColor(dotId, item.customColorInt ?: palette.accent)

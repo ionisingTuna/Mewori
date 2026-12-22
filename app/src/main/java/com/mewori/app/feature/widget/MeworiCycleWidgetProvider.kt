@@ -83,6 +83,16 @@ open class MeworiCycleWidgetProvider : AppWidgetProvider() {
             return try {
                 val entryPoint = MeworiWidgetRouter.entryPoint(appContext)
                 val prefs = entryPoint.userPreferencesDataStore().preferencesFlow.first()
+                if (MeworiWidgetRouter.shouldRedactWidgetContent(prefs.appLockEnabled)) {
+                    return CycleWidgetSummary(
+                        phaseLabel = "",
+                        headline = localizedContext.getString(R.string.widget_locked_title),
+                        subtitle = localizedContext.getString(R.string.widget_locked_desc),
+                        progressPercent = 0,
+                        showProgress = false,
+                        openSettingsOnClick = false,
+                    )
+                }
                 if (!prefs.cycleTrackingEnabled) {
                     return CycleWidgetSummary(
                         phaseLabel = "",

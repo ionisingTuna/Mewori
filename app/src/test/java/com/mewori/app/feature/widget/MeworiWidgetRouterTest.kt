@@ -1,6 +1,8 @@
 package com.mewori.app.feature.widget
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -45,5 +47,11 @@ class MeworiWidgetRouterTest {
             .toEpochMilli()
 
         assertEquals(expected, MeworiWidgetRouter.nextMidnightTriggerMillis(now))
+    }
+
+    @Test
+    fun shouldRedactWidgetContent_mirrorsAppLockState() {
+        assertTrue(MeworiWidgetRouter.shouldRedactWidgetContent(appLockEnabled = true))
+        assertFalse(MeworiWidgetRouter.shouldRedactWidgetContent(appLockEnabled = false))
     }
 }

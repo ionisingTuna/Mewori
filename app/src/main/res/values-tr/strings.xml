@@ -519,6 +519,9 @@
     <string name="widget_cycle_disabled_title">Döngü takibi kapalı</string>
     <string name="widget_cycle_disabled_desc">Mewori\'de açmak için dokun.</string>
     <string name="widget_cycle_set_prompt">Son regl başlangıç tarihini seçmek için dokun.</string>
+    <string name="widget_locked_title">Kilitli</string>
+    <string name="widget_locked_desc">Özel içeriği görmek için Mewori kilidini aç.</string>
+    <string name="widget_locked_open">Kilidi Aç</string>
     <string name="widget_preview_today_date">14 May</string>
     <string name="widget_preview_today_count">1 / 3 tamam</string>
     <string name="widget_preview_today_body">✓ Sabah yürüyüşü\n○ Ders notlarını gözden geçir\n○ 20 sayfa oku</string>

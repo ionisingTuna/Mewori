@@ -94,6 +94,14 @@ open class MeworiWidgetProvider : AppWidgetProvider() {
             val dateText = MeworiDateFormatter.formatShortDayMonthWeekday(today, calendarSystem, locale)
 
             return try {
+                if (MeworiWidgetRouter.isAppLockedForWidgets(appContext)) {
+                    return WidgetSummary(
+                        dateLabel = dateText,
+                        moodEmoji = null,
+                        countLabel = localizedContext.getString(R.string.widget_locked_title),
+                        tasksBody = localizedContext.getString(R.string.widget_locked_desc),
+                    )
+                }
                 val db = MeworiWidgetRouter.entryPoint(appContext).database()
                 val completedIds = db.taskCompletionDao().getCompletedTaskIdsForDay(epochDay).toHashSet()
                 val exclusionsByTask = db.taskExclusionDao().getAll()

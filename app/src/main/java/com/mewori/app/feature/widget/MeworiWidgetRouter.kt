@@ -9,6 +9,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import com.mewori.app.MainActivity
+import com.mewori.app.core.util.ThemePrefsCache
 import com.mewori.app.data.local.datastore.UserPreferencesDataStore
 import com.mewori.app.data.local.db.MeworiDatabase
 import dagger.hilt.EntryPoint
@@ -18,6 +19,7 @@ import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -217,6 +219,17 @@ object MeworiWidgetRouter {
         if (!hasAnyActiveWidgets(appContext)) {
             cancelMidnightRefresh(appContext)
         }
+    }
+
+    internal fun shouldRedactWidgetContent(appLockEnabled: Boolean): Boolean = appLockEnabled
+
+    internal suspend fun isAppLockedForWidgets(appContext: Context): Boolean {
+        val enabled = runCatching {
+            entryPoint(appContext).userPreferencesDataStore().preferencesFlow.first().appLockEnabled
+        }.getOrElse {
+            runCatching { ThemePrefsCache.read(appContext).appLockEnabled }.getOrDefault(false)
+        }
+        return shouldRedactWidgetContent(enabled)
     }
 
     internal fun nextMidnightTriggerMillis(now: ZonedDateTime = ZonedDateTime.now()): Long {
