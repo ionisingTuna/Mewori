@@ -368,6 +368,9 @@ fun DiaryEntryScreen(
         }
     }
 
+    val cameraDeniedMessage = stringResource(id = R.string.permission_camera_denied)
+    val micDeniedMessage = stringResource(id = R.string.permission_microphone_denied)
+
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
@@ -378,7 +381,7 @@ fun DiaryEntryScreen(
         } else {
             android.widget.Toast.makeText(
                 context,
-                context.getString(R.string.permission_camera_denied),
+                cameraDeniedMessage,
                 android.widget.Toast.LENGTH_SHORT,
             ).show()
         }
@@ -405,7 +408,7 @@ fun DiaryEntryScreen(
         } else {
             android.widget.Toast.makeText(
                 context,
-                context.getString(R.string.permission_microphone_denied),
+                micDeniedMessage,
                 android.widget.Toast.LENGTH_SHORT,
             ).show()
         }
