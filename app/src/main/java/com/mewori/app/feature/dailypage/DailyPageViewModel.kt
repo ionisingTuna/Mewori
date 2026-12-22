@@ -300,6 +300,17 @@ class DailyPageViewModel @Inject constructor(
 
     private var authoritativeStrokePageKey: Pair<Long, Int>? = null
     private var authoritativePageStrokes: List<DrawingStroke>? = null
+    private val noteWriter = DebouncedNoteWriter(
+        scope = notePersistScope,
+        debounceMillis = NOTE_DEBOUNCE_MS,
+        persist = { epochDay, pageIndex, text ->
+            if (pageIndex == 0) {
+                dailyPageRepository.updateNoteText(epochDay, text)
+            } else {
+                extraPageRepository.updateNoteText(epochDay, pageIndex, text)
+            }
+        },
+    )
     private var authoritativeStrokeSeq: Long = 0L
     private var isSavingTask = false
     private var isSavingSpecialDay = false
@@ -328,6 +339,7 @@ class DailyPageViewModel @Inject constructor(
     }
 
     fun onPreviousDay() {
+        flushPendingNotes()
         resetAuthoritativeStrokes()
         selectedEpochDayFlow.value = selectedEpochDayFlow.value - 1L
         activePageSlotFlow.value = 0
@@ -335,6 +347,7 @@ class DailyPageViewModel @Inject constructor(
     }
 
     fun onNextDay() {
+        flushPendingNotes()
         resetAuthoritativeStrokes()
         selectedEpochDayFlow.value = selectedEpochDayFlow.value + 1L
         activePageSlotFlow.value = 0
@@ -347,12 +360,14 @@ class DailyPageViewModel @Inject constructor(
 
     fun onActivePageSlotChange(slot: Int) {
         if (activePageSlotFlow.value == slot) return
+        flushPendingNotes()
         resetAuthoritativeStrokes()
         activePageSlotFlow.value = slot.coerceAtLeast(0)
         drawingControlsFlow.update { it.copy(undoStack = emptyList(), redoStack = emptyList()) }
     }
 
     fun onAddExtraPage() {
+        flushPendingNotes()
         val epochDay = selectedEpochDayFlow.value
         val nextSlot = uiState.value.extraPages.size + 1
         viewModelScope.launch {
@@ -370,6 +385,7 @@ class DailyPageViewModel @Inject constructor(
         if (slot <= 0) return
         val extraPage = state.extraPages.getOrNull(slot - 1) ?: return
         val epochDay = state.epochDay
+        noteWriter.cancel(epochDay, extraPage.pageIndex)
         pendingStrokesFlow.update { it - (epochDay to extraPage.pageIndex) }
         viewModelScope.launch {
             extraPageRepository.deletePage(epochDay, extraPage.pageIndex)
@@ -437,18 +453,24 @@ class DailyPageViewModel @Inject constructor(
     }
 
     fun onPageNoteTextChange(epochDay: Long, newText: String) {
-        notePersistScope.launch {
-            dailyPageRepository.updateNoteText(epochDay, newText)
-        }
+        noteWriter.schedule(epochDay = epochDay, pageIndex = 0, text = newText)
     }
 
     fun onExtraPageNoteTextChange(epochDay: Long, pageIndex: Int, newText: String) {
-        notePersistScope.launch {
-            extraPageRepository.updateNoteText(epochDay, pageIndex, newText)
-        }
+        noteWriter.schedule(epochDay = epochDay, pageIndex = pageIndex, text = newText)
+    }
+
+    fun flushPendingNotes() {
+        noteWriter.flushAll()
+    }
+
+    override fun onCleared() {
+        noteWriter.flushAll()
+        super.onCleared()
     }
 
     companion object {
+        internal const val NOTE_DEBOUNCE_MS = 450L
         internal const val KEY_SELECTED_DAY = "dailySelectedDay"
         internal const val KEY_PAGE_SLOT = "dailyPageSlot"
 

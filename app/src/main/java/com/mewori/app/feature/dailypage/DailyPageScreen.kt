@@ -177,6 +177,13 @@ fun DailyPageScreen(
 
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) {
         peekingItem = null
+        viewModel.flushPendingNotes()
+    }
+
+    androidx.compose.runtime.DisposableEffect(viewModel) {
+        onDispose {
+            viewModel.flushPendingNotes()
+        }
     }
 
     val initialPageSlot = uiState.activePageSlot.coerceIn(0, (uiState.totalPages - 1).coerceAtLeast(0))
