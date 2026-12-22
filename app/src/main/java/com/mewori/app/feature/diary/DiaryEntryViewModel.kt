@@ -31,14 +31,22 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 
 data class ResolvedDiaryReference(
@@ -115,11 +123,22 @@ private data class DiaryCoreBundle(
     val recentStickerIds: List<String>,
 )
 
+private data class DiaryPrefsSlice(
+    val defaultFontAssetName: String?,
+    val diaryPaperStyle: DiaryPaperStyle,
+    val showCornerCat: Boolean,
+    val cornerCatStickerId: String,
+    val pageTurnSoundEnabled: Boolean,
+    val linkPreviewsEnabled: Boolean,
+    val recentStickerIds: List<String>,
+)
+
 private data class DiaryRefsBundle(
     val outgoing: List<com.mewori.app.domain.model.DiaryReference>,
     val incoming: List<com.mewori.app.domain.model.DiaryReference>,
     val allEntries: List<DiaryEntry>,
     val allPages: List<com.mewori.app.domain.model.DailyPage>,
+    val includeLinkableDays: Boolean,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -141,6 +160,29 @@ class DiaryEntryViewModel @Inject constructor(
     )
     private val initialEpochDay = epochDayFlow.value
     private val activePageSlotFlow = restorePageSlotFlow(savedStateHandle)
+    private val isReferencePickerOpenFlow = MutableStateFlow(false)
+    private val pendingStickerPreviewFlow = MutableStateFlow<Map<Long, Pair<Long, PlacedSticker>>>(emptyMap())
+    private val stickerWriteSeq = AtomicLong(0L)
+
+    private val diaryPrefsFlow = userPreferencesDataStore.preferencesFlow
+        .map { prefs ->
+            DiaryPrefsSlice(
+                defaultFontAssetName = prefs.defaultFontAssetName,
+                diaryPaperStyle = prefs.diaryPaperStyle,
+                showCornerCat = prefs.showCornerCat,
+                cornerCatStickerId = prefs.cornerCatStickerId,
+                pageTurnSoundEnabled = prefs.pageTurnSoundEnabled,
+                linkPreviewsEnabled = prefs.linkPreviewsEnabled,
+                recentStickerIds = prefs.recentStickerIds,
+            )
+        }
+        .distinctUntilChanged()
+
+    private val allEntriesAndPagesFlow = combine(
+        diaryRepository.observeAllEntries(),
+        dailyPageRepository.observeAllPages(),
+        ::Pair,
+    )
 
     val uiState: StateFlow<DiaryEntryUiState> = epochDayFlow
         .flatMapLatest { epochDay ->
@@ -154,8 +196,13 @@ class DiaryEntryViewModel @Inject constructor(
                 diaryAndPagesFlow,
                 mediaAttachmentRepository.observeAttachments(epochDay),
                 voiceNoteRepository.observeVoiceNotes(epochDay),
-                stickerRepository.observeStickers(epochDay, StickerSurfaceType.DIARY),
-                userPreferencesDataStore.preferencesFlow,
+                combine(
+                    stickerRepository.observeStickers(epochDay, StickerSurfaceType.DIARY),
+                    pendingStickerPreviewFlow,
+                ) { dbStickers, previews ->
+                    if (previews.isEmpty()) dbStickers else dbStickers.map { previews[it.id]?.second ?: it }
+                },
+                diaryPrefsFlow,
             ) { (persisted, extraPages, activeSlot), allMedia, allVoices, diaryStickers, prefs ->
                 DiaryCoreBundle(
                     persisted = persisted,
@@ -177,20 +224,43 @@ class DiaryEntryViewModel @Inject constructor(
             val refsFlow = combine(
                 diaryRepository.observeOutgoingReferences(epochDay),
                 diaryRepository.observeIncomingReferences(epochDay),
-                diaryRepository.observeAllEntries(),
-                dailyPageRepository.observeAllPages(),
-            ) { outgoing, incoming, allEntries, allPages ->
-                DiaryRefsBundle(
-                    outgoing = outgoing,
-                    incoming = incoming,
-                    allEntries = allEntries,
-                    allPages = allPages,
-                )
+                isReferencePickerOpenFlow,
+                ::Triple,
+            ).flatMapLatest { (outgoing, incoming, isPickerOpen) ->
+                if (outgoing.isEmpty() && incoming.isEmpty() && !isPickerOpen) {
+                    flowOf(
+                        DiaryRefsBundle(
+                            outgoing = emptyList(),
+                            incoming = emptyList(),
+                            allEntries = emptyList(),
+                            allPages = emptyList(),
+                            includeLinkableDays = false,
+                        ),
+                    )
+                } else {
+                    allEntriesAndPagesFlow.map { (allEntries, allPages) ->
+                        DiaryRefsBundle(
+                            outgoing = outgoing,
+                            incoming = incoming,
+                            allEntries = allEntries,
+                            allPages = allPages,
+                            includeLinkableDays = isPickerOpen,
+                        )
+                    }
+                }
             }
 
             combine(coreFlow, refsFlow) { core, refs ->
-                val entriesByDay = refs.allEntries.associateBy { it.epochDay }
-                val pagesByDay = refs.allPages.associateBy { it.epochDay }
+                val entriesByDay = if (refs.allEntries.isEmpty()) {
+                    emptyMap()
+                } else {
+                    refs.allEntries.associateBy { it.epochDay }
+                }
+                val pagesByDay = if (refs.allPages.isEmpty()) {
+                    emptyMap()
+                } else {
+                    refs.allPages.associateBy { it.epochDay }
+                }
 
                 val resolvedOutgoing = refs.outgoing.map { ref ->
                     val target = entriesByDay[ref.targetEpochDay]
@@ -221,31 +291,35 @@ class DiaryEntryViewModel @Inject constructor(
                     )
                 }
 
-                val candidateDays = buildSet {
-                    refs.allEntries.forEach { add(it.epochDay) }
-                    refs.allPages.forEach { page ->
-                        if (page.noteText.isNotBlank() || page.mood != null) {
-                            add(page.epochDay)
+                val linkable = if (refs.includeLinkableDays) {
+                    val candidateDays = buildSet {
+                        refs.allEntries.forEach { add(it.epochDay) }
+                        refs.allPages.forEach { page ->
+                            if (page.noteText.isNotBlank() || page.mood != null) {
+                                add(page.epochDay)
+                            }
                         }
                     }
+                    candidateDays
+                        .filter { it != epochDay }
+                        .sortedDescending()
+                        .map { day ->
+                            val diary = entriesByDay[day]
+                            val page = pagesByDay[day]
+                            LinkableDayItem(
+                                epochDay = day,
+                                title = diary?.title.orEmpty(),
+                                snippet = diary?.content.orEmpty().trim().ifBlank {
+                                    page?.noteText.orEmpty().trim()
+                                },
+                                mood = diary?.mood ?: DailyMood.fromId(page?.mood),
+                                hasDiaryEntry = diary != null,
+                                hasPlannerNote = page != null && (page.noteText.isNotBlank() || page.mood != null),
+                            )
+                        }
+                } else {
+                    emptyList()
                 }
-                val linkable = candidateDays
-                    .filter { it != epochDay }
-                    .sortedDescending()
-                    .map { day ->
-                        val diary = entriesByDay[day]
-                        val page = pagesByDay[day]
-                        LinkableDayItem(
-                            epochDay = day,
-                            title = diary?.title.orEmpty(),
-                            snippet = diary?.content.orEmpty().trim().ifBlank {
-                                page?.noteText.orEmpty().trim()
-                            },
-                            mood = diary?.mood ?: DailyMood.fromId(page?.mood),
-                            hasDiaryEntry = diary != null,
-                            hasPlannerNote = page != null && (page.noteText.isNotBlank() || page.mood != null),
-                        )
-                    }
 
                 DiaryEntryUiState(
                     epochDay = epochDay,
@@ -331,19 +405,24 @@ class DiaryEntryViewModel @Inject constructor(
         }
     }
 
+    fun onReferencePickerVisibilityChange(isOpen: Boolean) {
+        isReferencePickerOpenFlow.value = isOpen
+    }
+
     fun onDeleteActiveExtraPage() {
         val state = uiState.value
         val extra = state.activeExtraPage() ?: return
         val epochDay = state.epochDay
         val stickerPageIndex = state.stickerPageIndexForSlot(state.activePageSlot)
-        viewModelScope.launch {
+        val targetSlot = (state.activePageSlot - 1).coerceAtLeast(0)
+        diaryPersistScope.launch {
             diaryRepository.deleteExtraPage(epochDay, extra.pageIndex)
             stickerRepository.deleteStickersForPage(
                 epochDay = epochDay,
                 pageIndex = stickerPageIndex,
                 surfaceType = StickerSurfaceType.DIARY,
             )
-            activePageSlotFlow.value = (state.activePageSlot - 1).coerceAtLeast(0)
+            activePageSlotFlow.value = targetSlot
         }
     }
 
@@ -387,7 +466,7 @@ class DiaryEntryViewModel @Inject constructor(
     fun onDeleteEntry() {
         val epochDay = epochDayFlow.value
         val extraPages = uiState.value.extraPages
-        viewModelScope.launch {
+        diaryPersistScope.launch {
             diaryRepository.deleteEntry(epochDay)
             mediaAttachmentRepository.deleteAttachmentsForPage(epochDay, DIARY_MEDIA_PAGE_INDEX)
             stickerRepository.deleteStickersForPage(
@@ -486,14 +565,45 @@ class DiaryEntryViewModel @Inject constructor(
         }
     }
 
+    fun onPreviewStickerTransform(sticker: PlacedSticker) {
+        val diarySticker = sticker.copy(surfaceType = StickerSurfaceType.DIARY)
+        val seq = stickerWriteSeq.incrementAndGet()
+        pendingStickerPreviewFlow.update { it + (diarySticker.id to (seq to diarySticker)) }
+    }
+
     fun onUpdateStickerTransform(sticker: PlacedSticker) {
-        viewModelScope.launch {
-            stickerRepository.saveSticker(sticker.copy(surfaceType = StickerSurfaceType.DIARY))
+        val diarySticker = sticker.copy(surfaceType = StickerSurfaceType.DIARY)
+        val seq = stickerWriteSeq.incrementAndGet()
+        pendingStickerPreviewFlow.update { it + (diarySticker.id to (seq to diarySticker)) }
+        stickerPersistScope.launch {
+            var succeeded = false
+            try {
+                stickerRepository.saveSticker(diarySticker)
+                succeeded = true
+            } catch (_: Throwable) {
+                pendingStickerPreviewFlow.update { current ->
+                    if (current[diarySticker.id]?.first == seq) current - diarySticker.id else current
+                }
+            }
+            if (succeeded) {
+                viewModelScope.launch {
+                    withTimeoutOrNull(2_000L) {
+                        stickerRepository.observeStickers(
+                            epochDay = diarySticker.epochDay,
+                            surfaceType = StickerSurfaceType.DIARY,
+                        ).first { list -> list.any { it == diarySticker } }
+                    }
+                    pendingStickerPreviewFlow.update { current ->
+                        if (current[diarySticker.id]?.first == seq) current - diarySticker.id else current
+                    }
+                }
+            }
         }
     }
 
     fun onDeleteSticker(id: Long) {
-        viewModelScope.launch {
+        pendingStickerPreviewFlow.update { it - id }
+        stickerPersistScope.launch {
             stickerRepository.deleteSticker(id)
         }
     }
@@ -520,6 +630,11 @@ class DiaryEntryViewModel @Inject constructor(
 
         @OptIn(ExperimentalCoroutinesApi::class)
         private val diaryPersistScope = CoroutineScope(
+            SupervisorJob() + Dispatchers.IO.limitedParallelism(1),
+        )
+
+        @OptIn(ExperimentalCoroutinesApi::class)
+        private val stickerPersistScope = CoroutineScope(
             SupervisorJob() + Dispatchers.IO.limitedParallelism(1),
         )
     }

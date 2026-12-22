@@ -14,6 +14,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -122,9 +123,11 @@ import com.mewori.app.feature.dailypage.components.VoiceNotesSection
 import com.mewori.app.domain.model.VoiceNoteItem
 import com.mewori.app.ui.components.ConfirmDeleteDialog
 import com.mewori.app.ui.theme.MeworiThemeTokens
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
 
@@ -378,10 +381,14 @@ fun DiaryEntryScreen(
                 val targetEpochDay = uiState.epochDay
                 scope.launch {
                     uris.forEach { uri ->
-                        val title = AlarmSoundPickerHelper.resolveSoundTitle(context, uri)
+                        val title = withContext(Dispatchers.IO) {
+                            AlarmSoundPickerHelper.resolveSoundTitle(context, uri)
+                        }
                         val copiedPath = LocalPhotoStorage.importAudioFile(context, uri, targetEpochDay)
                         if (copiedPath != null) {
-                            val duration = LocalPhotoStorage.extractAudioDurationMillis(copiedPath)
+                            val duration = withContext(Dispatchers.IO) {
+                                LocalPhotoStorage.extractAudioDurationMillis(copiedPath)
+                            }
                             viewModel.onAddVoiceNote(
                                 targetEpochDay = targetEpochDay,
                                 title = title,
@@ -393,6 +400,10 @@ fun DiaryEntryScreen(
                 }
             }
         }
+    }
+
+    LaunchedEffect(showReferencePicker) {
+        viewModel.onReferencePickerVisibilityChange(showReferencePicker)
     }
 
     val pageKey = uiState.epochDay
@@ -677,6 +688,7 @@ fun DiaryEntryScreen(
                 StickerControlBar(
                     sticker = activeSticker,
                     onUpdate = viewModel::onUpdateStickerTransform,
+                    onPreview = viewModel::onPreviewStickerTransform,
                     onDelete = {
                         selectedDiaryStickerId = null
                         viewModel.onDeleteSticker(activeSticker.id)
@@ -854,25 +866,33 @@ fun DiaryEntryScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    for (slot in 0 until uiState.totalPages) {
-                        val selected = uiState.activePageSlot == slot
-                        androidx.compose.material3.FilterChip(
-                            selected = selected,
-                            onClick = {
-                                if (uiState.pageTurnSoundEnabled) soundPlayer.playSoftPop()
-                                viewModel.onSelectPageSlot(slot)
-                            },
-                            label = {
-                                Text(
-                                    text = stringResource(id = R.string.diary_page_tab, slot + 1),
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            },
-                            colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = colors.sakuraSoft,
-                                selectedLabelColor = colors.sakuraDeep,
-                            ),
-                        )
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .horizontalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        for (slot in 0 until uiState.totalPages) {
+                            val selected = uiState.activePageSlot == slot
+                            androidx.compose.material3.FilterChip(
+                                selected = selected,
+                                onClick = {
+                                    if (uiState.pageTurnSoundEnabled) soundPlayer.playSoftPop()
+                                    viewModel.onSelectPageSlot(slot)
+                                },
+                                label = {
+                                    Text(
+                                        text = stringResource(id = R.string.diary_page_tab, slot + 1),
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                },
+                                colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = colors.sakuraSoft,
+                                    selectedLabelColor = colors.sakuraDeep,
+                                ),
+                            )
+                        }
                     }
                     if (!isEditingLocked) {
                         if (uiState.activePageSlot > 0) {

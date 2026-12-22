@@ -79,23 +79,28 @@ class DiaryRepositoryImpl @Inject constructor(
     override suspend fun saveEntry(entry: DiaryEntry) {
         val now = System.currentTimeMillis()
         database.withTransaction {
+            val existing = diaryEntryDao.getByEpochDay(entry.epochDay)
             if (entry.isBlank) {
                 diaryEntryDao.deleteByEpochDay(entry.epochDay)
-                dailyPageRepository.updateMood(entry.epochDay, null)
+                if (existing?.mood != null) {
+                    dailyPageRepository.updateMood(entry.epochDay, null)
+                }
                 return@withTransaction
             }
-            val existing = diaryEntryDao.getByEpochDay(entry.epochDay)
+            val newMoodId = entry.mood?.id
             diaryEntryDao.upsert(
                 DiaryEntryEntity(
                     epochDay = entry.epochDay,
                     title = entry.title,
                     content = entry.content,
-                    mood = entry.mood?.id,
+                    mood = newMoodId,
                     createdAtMillis = existing?.createdAtMillis ?: now,
                     updatedAtMillis = now,
                 ),
             )
-            dailyPageRepository.updateMood(entry.epochDay, entry.mood?.id)
+            if (existing == null || existing.mood != newMoodId) {
+                dailyPageRepository.updateMood(entry.epochDay, newMoodId)
+            }
         }
     }
 
@@ -117,10 +122,10 @@ class DiaryRepositoryImpl @Inject constructor(
     override suspend fun saveExtraPageContent(epochDay: Long, pageIndex: Int, content: String) {
         val now = System.currentTimeMillis()
         database.withTransaction {
-            val existing = diaryExtraPageDao.getByDayAndIndex(epochDay, pageIndex)
+            val existing = diaryExtraPageDao.getByDayAndIndex(epochDay, pageIndex) ?: return@withTransaction
             diaryExtraPageDao.upsert(
                 DiaryExtraPageEntity(
-                    id = existing?.id ?: 0L,
+                    id = existing.id,
                     epochDay = epochDay,
                     pageIndex = pageIndex,
                     content = content,
