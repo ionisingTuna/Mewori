@@ -160,7 +160,12 @@ class TaskRepositoryImpl @Inject constructor(
             }
             normalizedSoundUri = normalizedTask.soundUri
             val upsertedId = taskDao.upsert(normalizedTask.toEntity())
-            if (upsertedId > 0L) upsertedId else normalizedTask.id
+            val resolvedId = if (upsertedId > 0L) upsertedId else normalizedTask.id
+            if (task.id != 0L && normalizedTask.repeatRule == SpecialDayRepeat.NONE) {
+                taskExclusionDao.deleteForTask(resolvedId)
+                taskCompletionDao.deleteForTask(resolvedId)
+            }
+            resolvedId
         }
         if (oldSoundUri != null && oldSoundUri != normalizedSoundUri) {
             cleanupUnusedSoundFile(oldSoundUri, savedId)

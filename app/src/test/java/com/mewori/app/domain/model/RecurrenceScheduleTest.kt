@@ -98,4 +98,20 @@ class RecurrenceScheduleTest {
         assertEquals(LocalDate.of(2027, 6, 11), schedule.nextOccurrenceOnOrAfter(LocalDate.of(2027, 6, 11)))
         assertEquals(LocalDate.of(2028, 6, 10), schedule.nextStartOccurrenceOnOrAfter(LocalDate.of(2027, 6, 11)))
     }
+
+    @Test
+    fun nonRepeatingSchedule_ignoresStaleExcludedEpochDays() {
+        val start = LocalDate.of(2026, 12, 23)
+        val schedule = RecurrenceSchedule(
+            startEpochDay = start.toEpochDay(),
+            repeatRule = SpecialDayRepeat.NONE,
+            excludedEpochDays = setOf(start.toEpochDay()),
+        )
+
+        assertTrue(schedule.occursOn(start))
+        assertEquals(start, schedule.activeOccurrenceStartOn(start))
+        assertEquals(start, schedule.nextStartOccurrenceOnOrAfter(start))
+        assertEquals(start, schedule.nextOccurrenceOnOrAfter(start))
+        assertEquals(listOf(start), schedule.occurrencesInRange(start, start.plusDays(5)))
+    }
 }

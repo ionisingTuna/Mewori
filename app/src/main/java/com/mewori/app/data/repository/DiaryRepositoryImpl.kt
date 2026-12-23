@@ -15,6 +15,7 @@ import com.mewori.app.domain.model.DiaryReference
 import com.mewori.app.domain.repository.DailyPageRepository
 import com.mewori.app.domain.repository.DiaryRepository
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
@@ -30,9 +31,33 @@ class DiaryRepositoryImpl @Inject constructor(
 ) : DiaryRepository {
 
     override fun observeAllEntries(): Flow<List<DiaryEntry>> {
-        return diaryEntryDao.observeAll().distinctUntilChanged().map { entities ->
-            entities.map { it.toDomain() }
-        }
+        return combine(
+            diaryEntryDao.observeAll().distinctUntilChanged(),
+            diaryExtraPageDao.observeAll().distinctUntilChanged(),
+        ) { entries, extraPages ->
+            val byDay = LinkedHashMap<Long, DiaryEntry>(entries.size)
+            entries.forEach { entity ->
+                byDay[entity.epochDay] = entity.toDomain()
+            }
+            extraPages
+                .groupBy { it.epochDay }
+                .forEach { (day, pages) ->
+                    val firstNonBlank = pages.firstOrNull { it.content.isNotBlank() } ?: return@forEach
+                    if (!byDay.containsKey(day)) {
+                        val minUpdated = pages.minOf { it.updatedAtMillis }
+                        val maxUpdated = pages.maxOf { it.updatedAtMillis }
+                        byDay[day] = DiaryEntry(
+                            epochDay = day,
+                            title = "",
+                            content = firstNonBlank.content,
+                            mood = null,
+                            createdAtMillis = minUpdated,
+                            updatedAtMillis = maxUpdated,
+                        )
+                    }
+                }
+            byDay.values.sortedByDescending { it.epochDay }
+        }.distinctUntilChanged()
     }
 
     override fun observeEntry(epochDay: Long): Flow<DiaryEntry?> {
@@ -63,13 +88,17 @@ class DiaryRepositoryImpl @Inject constructor(
         note: String,
     ): Long {
         if (sourceEpochDay == targetEpochDay) return -1L
-        return diaryReferenceDao.insert(
-            DiaryReferenceEntity(
-                sourceEpochDay = sourceEpochDay,
-                targetEpochDay = targetEpochDay,
-                note = note.trim(),
-            ),
-        )
+        return database.withTransaction {
+            val existingId = diaryReferenceDao.findIdByPair(sourceEpochDay, targetEpochDay)
+            if (existingId != null) return@withTransaction existingId
+            diaryReferenceDao.insert(
+                DiaryReferenceEntity(
+                    sourceEpochDay = sourceEpochDay,
+                    targetEpochDay = targetEpochDay,
+                    note = note.trim(),
+                ),
+            )
+        }
     }
 
     override suspend fun deleteReference(id: Long) {
@@ -98,8 +127,10 @@ class DiaryRepositoryImpl @Inject constructor(
                     updatedAtMillis = now,
                 ),
             )
-            if (existing == null || existing.mood != newMoodId) {
+            if (newMoodId != null && (existing == null || existing.mood != newMoodId)) {
                 dailyPageRepository.updateMood(entry.epochDay, newMoodId)
+            } else if (existing?.mood != null && newMoodId == null) {
+                dailyPageRepository.updateMood(entry.epochDay, null)
             }
         }
     }

@@ -586,6 +586,11 @@ class UpcomingEventsViewModel @Inject constructor(
                             } else {
                                 existing.repeatEndEpochDay?.takeIf { it >= epochDay }
                             }
+                            val effectiveExclusions = if (current.repeatRule == SpecialDayRepeat.NONE) {
+                                emptySet()
+                            } else {
+                                existing.excludedEpochDays
+                            }
                             existing.copy(
                                 epochDay = epochDay,
                                 title = trimmedTitle,
@@ -595,6 +600,7 @@ class UpcomingEventsViewModel @Inject constructor(
                                 repeatRule = current.repeatRule,
                                 repeatDaysMask = effectiveMask,
                                 repeatEndEpochDay = effectiveRepeatEnd,
+                                excludedEpochDays = effectiveExclusions,
                                 alarmEnabled = current.remindMe,
                                 alarmHour = if (current.remindMe) current.remindHour else null,
                                 alarmMinute = if (current.remindMe) current.remindMinute else null,

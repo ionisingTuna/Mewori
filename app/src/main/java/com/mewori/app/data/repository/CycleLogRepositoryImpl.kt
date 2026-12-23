@@ -92,7 +92,11 @@ class CycleLogRepositoryImpl @Inject constructor(
                         cycleLogDao.upsert(latest.copy(durationDays = clampedDuration))
                     }
                     else -> {
-                        cycleLogDao.deleteById(latest.id)
+                        val secondLatest = existingAll.getOrNull(1)
+                        val replacesLatestOnly = secondLatest == null || startEpochDay >= secondLatest.startEpochDay
+                        if (replacesLatestOnly) {
+                            cycleLogDao.deleteById(latest.id)
+                        }
                         val existingForDate = cycleLogDao.getByStartEpochDay(startEpochDay)
                         if (existingForDate != null) {
                             cycleLogDao.upsert(existingForDate.copy(durationDays = clampedDuration))

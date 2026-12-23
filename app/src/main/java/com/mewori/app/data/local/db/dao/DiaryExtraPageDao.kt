@@ -30,6 +30,13 @@ interface DiaryExtraPageDao {
     @Query("DELETE FROM diary_extra_pages WHERE epoch_day = :epochDay AND page_index = :pageIndex")
     suspend fun deleteByDayAndIndex(epochDay: Long, pageIndex: Int)
 
+    @Query(
+        "SELECT DISTINCT epoch_day FROM diary_extra_pages " +
+            "WHERE epoch_day BETWEEN :startEpochDay AND :endEpochDay " +
+            "AND TRIM(content) != ''",
+    )
+    fun observeEpochDaysWithDiaryExtraPages(startEpochDay: Long, endEpochDay: Long): Flow<List<Long>>
+
     @Query("DELETE FROM diary_extra_pages WHERE epoch_day = :epochDay")
     suspend fun deleteAllForDay(epochDay: Long)
 }

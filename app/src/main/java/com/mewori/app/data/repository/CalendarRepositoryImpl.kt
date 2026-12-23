@@ -3,6 +3,7 @@ package com.mewori.app.data.repository
 import com.mewori.app.data.local.datastore.UserPreferencesDataStore
 import com.mewori.app.data.local.db.dao.DailyPageDao
 import com.mewori.app.data.local.db.dao.DiaryEntryDao
+import com.mewori.app.data.local.db.dao.DiaryExtraPageDao
 import com.mewori.app.data.local.db.dao.ExtraPageDao
 import com.mewori.app.data.local.db.dao.MediaAttachmentDao
 import com.mewori.app.data.local.db.dao.PageDrawingDao
@@ -27,6 +28,7 @@ class CalendarRepositoryImpl @Inject constructor(
     private val mediaAttachmentDao: MediaAttachmentDao,
     private val stickerPlacementDao: StickerPlacementDao,
     private val diaryEntryDao: DiaryEntryDao,
+    private val diaryExtraPageDao: DiaryExtraPageDao,
     private val userPreferencesDataStore: UserPreferencesDataStore,
 ) : CalendarRepository {
 
@@ -47,8 +49,9 @@ class CalendarRepositoryImpl @Inject constructor(
             mediaAttachmentDao.observeEpochDaysWithMedia(startEpochDay, endEpochDay),
             stickerPlacementDao.observeEpochDaysWithStickers(startEpochDay, endEpochDay),
             diaryEntryDao.observeEpochDaysWithDiaryEntries(startEpochDay, endEpochDay),
-        ) { extraDays, mediaDays, stickerDays, diaryDays ->
-            (extraDays + mediaDays + stickerDays + diaryDays).toSet()
+            diaryExtraPageDao.observeEpochDaysWithDiaryExtraPages(startEpochDay, endEpochDay),
+        ) { extraDays, mediaDays, stickerDays, diaryDays, diaryExtraDays ->
+            (extraDays + mediaDays + stickerDays + diaryDays + diaryExtraDays).toSet()
         }
         return combine(baseFlow, creativeFlow) { baseDays, creativeDays ->
             baseDays + creativeDays

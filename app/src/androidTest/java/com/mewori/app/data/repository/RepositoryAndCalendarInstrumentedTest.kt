@@ -140,6 +140,7 @@ class RepositoryAndCalendarInstrumentedTest {
             mediaAttachmentDao = db.mediaAttachmentDao(),
             stickerPlacementDao = db.stickerPlacementDao(),
             diaryEntryDao = db.diaryEntryDao(),
+            diaryExtraPageDao = db.diaryExtraPageDao(),
             userPreferencesDataStore = userPrefs,
         )
 

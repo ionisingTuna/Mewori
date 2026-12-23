@@ -16,6 +16,13 @@ interface DiaryReferenceDao {
     @Query("SELECT * FROM diary_references WHERE target_epoch_day = :epochDay ORDER BY source_epoch_day DESC")
     fun observeIncoming(epochDay: Long): Flow<List<DiaryReferenceEntity>>
 
+    @Query(
+        "SELECT id FROM diary_references " +
+            "WHERE source_epoch_day = :sourceEpochDay AND target_epoch_day = :targetEpochDay " +
+            "LIMIT 1",
+    )
+    suspend fun findIdByPair(sourceEpochDay: Long, targetEpochDay: Long): Long?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(entity: DiaryReferenceEntity): Long
 
