@@ -95,7 +95,7 @@ jobs:
           echo "aab_path=$AAB_PATH" >> "$GITHUB_OUTPUT"
 
       - name: Upload AAB artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: mewori-play-aab
           path: ${{ steps.build.outputs.aab_path }}
