@@ -241,7 +241,46 @@ object LinkPreviewFetcher {
             if (b0 >= 240) return false // 240.0.0.0/4 reserved / broadcast
         } else if (bytes.size == 16) {
             val b0 = bytes[0].toInt() and 0xFF
+            val b1 = bytes[1].toInt() and 0xFF
+            val b2 = bytes[2].toInt() and 0xFF
+            val b3 = bytes[3].toInt() and 0xFF
+            val b4 = bytes[4].toInt() and 0xFF
+            val b5 = bytes[5].toInt() and 0xFF
             if ((b0 and 0xFE) == 0xFC) return false // fc00::/7 IPv6 ULA
+            // ::/96 deprecated IPv4-compatible IPv6 (e.g., ::127.0.0.1)
+            val first12Zero = (0 until 12).all { bytes[it].toInt() == 0 }
+            if (first12Zero) return false
+            // ::ffff:0:0:0/96 IPv4-translated
+            val ipv4Translated = (0 until 8).all { bytes[it].toInt() == 0 } &&
+                (bytes[8].toInt() and 0xFF) == 0xFF &&
+                (bytes[9].toInt() and 0xFF) == 0xFF &&
+                bytes[10].toInt() == 0 &&
+                bytes[11].toInt() == 0
+            if (ipv4Translated) return false
+            // 64:ff9b::/96 (NAT64 well-known): validate embedded IPv4 destination so IPv6-only
+            // cellular networks (DNS64/NAT64) keep working for public IPv4 sites while blocking private IPv4.
+            // 64:ff9b:1::/48 (RFC 8215 local-use NAT64) stays unconditionally blocked.
+            if (b0 == 0x00 && b1 == 0x64 && b2 == 0xFF && b3 == 0x9B) {
+                val isWellKnownNat64 = (4 until 12).all { bytes[it].toInt() == 0 }
+                if (isWellKnownNat64) {
+                    val embeddedIpv4 = InetAddress.getByAddress(bytes.copyOfRange(12, 16))
+                    return isPublicAddress(embeddedIpv4)
+                }
+                val isLocalNat64 = b4 == 0x00 && b5 == 0x01
+                if (isLocalNat64) return false
+            }
+            // 100::/64 Discard-only
+            if (b0 == 0x01 && b1 == 0x00 && (2 until 8).all { bytes[it].toInt() == 0 }) return false
+            // 2001:0000::/32 Teredo, 2001:0002::/48 Benchmarking, 2001:0010::/28 & 2001:0020::/28 ORCHID, 2001:0db8::/32 Docs
+            if (b0 == 0x20 && b1 == 0x01) {
+                if (b2 == 0x00 && b3 == 0x00) return false
+                if (b2 == 0x00 && b3 == 0x02 && b4 == 0x00 && b5 == 0x00) return false
+                if (b2 == 0x00 && (b3 and 0xF0) == 0x10) return false
+                if (b2 == 0x00 && (b3 and 0xF0) == 0x20) return false
+                if (b2 == 0x0D && b3 == 0xB8) return false
+            }
+            // 2002::/16 6to4
+            if (b0 == 0x20 && b1 == 0x02) return false
         }
         return true
     }
@@ -263,7 +302,8 @@ object LinkPreviewFetcher {
         if (scheme != "http" && scheme != "https") return null
         val host = parsed.host
         if (host.isNullOrBlank()) return null
-        val addresses = runCatching { InetAddress.getAllByName(host) }.getOrNull() ?: return null
+        val lookupHost = normalizeSniHost(host) ?: host
+        val addresses = runCatching { InetAddress.getAllByName(lookupHost) }.getOrNull() ?: return null
         if (addresses.isEmpty() || !addresses.all { isPublicAddress(it) }) return null
         val preferred = addresses.firstOrNull { it !is Inet6Address } ?: addresses.first()
         return ResolvedPublicTarget(url = parsed, originalHost = host, pinnedAddress = preferred)
@@ -285,31 +325,39 @@ object LinkPreviewFetcher {
 
     private fun openPinnedConnection(target: ResolvedPublicTarget): HttpURLConnection {
         val pinnedUrl = buildPinnedIpUrl(target.url, target.pinnedAddress)
+        val asciiHost = normalizeSniHost(target.originalHost)
+        val effectiveHost = asciiHost ?: target.originalHost
         val conn = (pinnedUrl.openConnection() as HttpURLConnection).apply {
             connectTimeout = 5500
             readTimeout = 5500
             instanceFollowRedirects = false
             val hostHeader = if (target.url.port != -1 && target.url.port != target.url.defaultPort) {
-                "${target.originalHost}:${target.url.port}"
+                "$effectiveHost:${target.url.port}"
             } else {
-                target.originalHost
+                effectiveHost
             }
             setRequestProperty("Host", hostHeader)
             setRequestProperty("User-Agent", BROWSER_USER_AGENT)
         }
         if (conn is HttpsURLConnection) {
-            val host = target.originalHost
-            if (!isIpLiteral(host)) {
+            if (asciiHost != null) {
                 conn.sslSocketFactory = SniPinnedSslSocketFactory(
-                    sniHost = host,
+                    sniHost = asciiHost,
                     delegate = HttpsURLConnection.getDefaultSSLSocketFactory(),
                 )
             }
             conn.hostnameVerifier = HostnameVerifier { _, session ->
-                HttpsURLConnection.getDefaultHostnameVerifier().verify(host, session)
+                HttpsURLConnection.getDefaultHostnameVerifier().verify(effectiveHost, session)
             }
         }
         return conn
+    }
+
+    internal fun normalizeSniHost(host: String): String? {
+        val trimmed = host.trim().trimEnd('.')
+        if (trimmed.isEmpty() || isIpLiteral(trimmed)) return null
+        val ascii = runCatching { java.net.IDN.toASCII(trimmed) }.getOrNull()?.trimEnd('.')
+        return ascii?.takeIf { it.isNotEmpty() && !isIpLiteral(it) }
     }
 
     private class SniPinnedSslSocketFactory(

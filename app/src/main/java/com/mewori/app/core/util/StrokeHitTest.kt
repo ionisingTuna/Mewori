@@ -11,12 +11,17 @@ object StrokeHitTest {
         eraserPoints: List<StrokePoint>,
         strokes: List<DrawingStroke>,
         hitRadiusNorm: Float = 0.035f,
+        aspectRatio: Float = 1f,
+        eraserYRelativeToWidth: Boolean = false,
     ): Set<Long> {
         if (eraserPoints.isEmpty() || strokes.isEmpty()) return emptySet()
+        val safeAspect = aspectRatio.coerceAtLeast(0.01f)
+        val eraserYScale = if (eraserYRelativeToWidth) 1f else safeAspect
         val touched = mutableSetOf<Long>()
         for (stroke in strokes) {
             if (stroke.tool == PenToolType.ERASER) continue
-            if (strokeIntersectsEraser(stroke, eraserPoints, hitRadiusNorm)) {
+            val strokeYScale = if (stroke.yRelativeToWidth) 1f else safeAspect
+            if (strokeIntersectsEraser(stroke, eraserPoints, hitRadiusNorm, strokeYScale, eraserYScale)) {
                 touched += stroke.id
             }
         }
@@ -27,11 +32,16 @@ object StrokeHitTest {
         eraserPoints: List<StrokePoint>,
         strokes: List<DrawingStroke>,
         hitRadiusNorm: Float = 0.035f,
+        aspectRatio: Float = 1f,
+        eraserYRelativeToWidth: Boolean = false,
     ): Boolean {
         if (eraserPoints.isEmpty() || strokes.isEmpty()) return false
+        val safeAspect = aspectRatio.coerceAtLeast(0.01f)
+        val eraserYScale = if (eraserYRelativeToWidth) 1f else safeAspect
         return strokes.any { stroke ->
-            stroke.tool != PenToolType.ERASER &&
-                strokeIntersectsEraser(stroke, eraserPoints, hitRadiusNorm)
+            if (stroke.tool == PenToolType.ERASER) return@any false
+            val strokeYScale = if (stroke.yRelativeToWidth) 1f else safeAspect
+            strokeIntersectsEraser(stroke, eraserPoints, hitRadiusNorm, strokeYScale, eraserYScale)
         }
     }
 
@@ -39,6 +49,8 @@ object StrokeHitTest {
         stroke: DrawingStroke,
         eraserPoints: List<StrokePoint>,
         hitRadiusNorm: Float,
+        strokeYScale: Float,
+        eraserYScale: Float,
     ): Boolean {
         val pts = stroke.points
         if (pts.isEmpty() || eraserPoints.isEmpty()) return false
@@ -48,14 +60,15 @@ object StrokeHitTest {
 
         if (pts.size == 1) {
             val p = pts.first()
+            val py = p.y * strokeYScale
             if (eraserPoints.size == 1) {
                 val e = eraserPoints.first()
-                return hypot(e.x - p.x, e.y - p.y) <= threshold
+                return hypot(e.x - p.x, e.y * eraserYScale - py) <= threshold
             }
             for (j in 0 until eraserPoints.lastIndex) {
                 val e1 = eraserPoints[j]
                 val e2 = eraserPoints[j + 1]
-                if (pointToSegmentDistance(p.x, p.y, e1.x, e1.y, e2.x, e2.y) <= threshold) {
+                if (pointToSegmentDistance(p.x, py, e1.x, e1.y * eraserYScale, e2.x, e2.y * eraserYScale) <= threshold) {
                     return true
                 }
             }
@@ -64,10 +77,11 @@ object StrokeHitTest {
 
         if (eraserPoints.size == 1) {
             val e = eraserPoints.first()
+            val ey = e.y * eraserYScale
             for (i in 0 until pts.lastIndex) {
                 val a = pts[i]
                 val b = pts[i + 1]
-                if (pointToSegmentDistance(e.x, e.y, a.x, a.y, b.x, b.y) <= threshold) {
+                if (pointToSegmentDistance(e.x, ey, a.x, a.y * strokeYScale, b.x, b.y * strokeYScale) <= threshold) {
                     return true
                 }
             }
@@ -77,10 +91,12 @@ object StrokeHitTest {
         for (j in 0 until eraserPoints.lastIndex) {
             val e1 = eraserPoints[j]
             val e2 = eraserPoints[j + 1]
+            val e1y = e1.y * eraserYScale
+            val e2y = e2.y * eraserYScale
             for (i in 0 until pts.lastIndex) {
                 val a = pts[i]
                 val b = pts[i + 1]
-                if (segmentToSegmentDistance(e1.x, e1.y, e2.x, e2.y, a.x, a.y, b.x, b.y) <= threshold) {
+                if (segmentToSegmentDistance(e1.x, e1y, e2.x, e2y, a.x, a.y * strokeYScale, b.x, b.y * strokeYScale) <= threshold) {
                     return true
                 }
             }

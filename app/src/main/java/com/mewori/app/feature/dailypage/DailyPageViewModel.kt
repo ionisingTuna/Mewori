@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import com.mewori.app.R
 import com.mewori.app.core.alarm.AlarmScheduler
+import com.mewori.app.core.alarm.AlarmSoundPickerHelper
 import com.mewori.app.core.navigation.DailyPageRoute
 import com.mewori.app.core.util.LocalPhotoStorage
 import com.mewori.app.core.util.ThemePrefsCache
@@ -55,9 +56,12 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
+import java.util.Collections
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 
@@ -350,6 +354,7 @@ class DailyPageViewModel @Inject constructor(
     fun onPreviousDay() {
         flushPendingNotes()
         resetAuthoritativeStrokes()
+        pendingPageScrollSlotFlow.value = null
         selectedEpochDayFlow.value = selectedEpochDayFlow.value - 1L
         activePageSlotFlow.value = 0
         drawingControlsFlow.update { it.copy(undoStack = emptyList(), redoStack = emptyList()) }
@@ -358,6 +363,7 @@ class DailyPageViewModel @Inject constructor(
     fun onNextDay() {
         flushPendingNotes()
         resetAuthoritativeStrokes()
+        pendingPageScrollSlotFlow.value = null
         selectedEpochDayFlow.value = selectedEpochDayFlow.value + 1L
         activePageSlotFlow.value = 0
         drawingControlsFlow.update { it.copy(undoStack = emptyList(), redoStack = emptyList()) }
@@ -380,11 +386,14 @@ class DailyPageViewModel @Inject constructor(
         val epochDay = selectedEpochDayFlow.value
         val nextSlot = uiState.value.extraPages.size + 1
         viewModelScope.launch {
-            extraPageRepository.addNewPage(epochDay)
-            resetAuthoritativeStrokes()
-            activePageSlotFlow.value = nextSlot
-            pendingPageScrollSlotFlow.value = nextSlot
-            drawingControlsFlow.update { it.copy(undoStack = emptyList(), redoStack = emptyList()) }
+            val createdPageIndex = extraPageRepository.addNewPage(epochDay)
+            deletedExtraPages.remove(epochDay to createdPageIndex)
+            if (selectedEpochDayFlow.value == epochDay) {
+                resetAuthoritativeStrokes()
+                activePageSlotFlow.value = nextSlot
+                pendingPageScrollSlotFlow.value = nextSlot
+                drawingControlsFlow.update { it.copy(undoStack = emptyList(), redoStack = emptyList()) }
+            }
         }
     }
 
@@ -394,18 +403,28 @@ class DailyPageViewModel @Inject constructor(
         if (slot <= 0) return
         val extraPage = state.extraPages.getOrNull(slot - 1) ?: return
         val epochDay = state.epochDay
+        val key = epochDay to extraPage.pageIndex
+        deletedExtraPages.add(key)
         noteWriter.cancel(epochDay, extraPage.pageIndex)
-        pendingStrokesFlow.update { it - (epochDay to extraPage.pageIndex) }
-        viewModelScope.launch {
-            extraPageRepository.deletePage(epochDay, extraPage.pageIndex)
-            stickerRepository.deleteStickersForPage(epochDay, extraPage.pageIndex)
-            mediaAttachmentRepository.deleteAttachmentsForPage(epochDay, extraPage.pageIndex)
-            voiceNoteRepository.deleteVoiceNotesForPage(epochDay, extraPage.pageIndex)
-            resetAuthoritativeStrokes()
-            val targetSlot = (slot - 1).coerceAtLeast(0)
-            activePageSlotFlow.value = targetSlot
-            pendingPageScrollSlotFlow.value = targetSlot
-            drawingControlsFlow.update { it.copy(undoStack = emptyList(), redoStack = emptyList()) }
+        pendingStrokesFlow.update { it - key }
+        val targetSlot = (slot - 1).coerceAtLeast(0)
+        notePersistScope.launch {
+            try {
+                extraPageRepository.deletePage(epochDay, extraPage.pageIndex)
+                stickerRepository.deleteStickersForPage(epochDay, extraPage.pageIndex)
+                mediaAttachmentRepository.deleteAttachmentsForPage(epochDay, extraPage.pageIndex)
+                voiceNoteRepository.deleteVoiceNotesForPage(epochDay, extraPage.pageIndex)
+                withContext(Dispatchers.Main.immediate) {
+                    if (selectedEpochDayFlow.value == epochDay) {
+                        resetAuthoritativeStrokes()
+                        activePageSlotFlow.value = targetSlot
+                        pendingPageScrollSlotFlow.value = targetSlot
+                        drawingControlsFlow.update { it.copy(undoStack = emptyList(), redoStack = emptyList()) }
+                    }
+                }
+            } finally {
+                deletedExtraPages.remove(key)
+            }
         }
     }
 
@@ -532,6 +551,134 @@ class DailyPageViewModel @Inject constructor(
         }
     }
 
+    private val editorSessionCounter = AtomicLong(0L)
+
+    fun onImportSafAlarmSound(uri: Uri) {
+        val sessionToken = editorSessionCounter.get()
+        if (sessionToken <= 0L || !editorStateFlow.value.isVisible) return
+        mediaImportScope.launch {
+            val title = AlarmSoundPickerHelper.resolveSoundTitle(appContext, uri)
+            val localPath = LocalPhotoStorage.importAlarmSound(appContext, uri)
+            if (localPath != null) {
+                val accepted = withContext(Dispatchers.Main.immediate) {
+                    if (editorSessionCounter.get() == sessionToken && editorStateFlow.value.isVisible) {
+                        onEditorSoundImported(localPath, title)
+                        true
+                    } else {
+                        false
+                    }
+                }
+                if (!accepted) {
+                    LocalPhotoStorage.deleteLocalFiles(appContext, localPath)
+                }
+            } else {
+                AlarmSoundPickerHelper.takePersistableReadPermission(appContext, uri)
+                withContext(Dispatchers.Main.immediate) {
+                    if (editorSessionCounter.get() == sessionToken && editorStateFlow.value.isVisible) {
+                        onEditorSoundSelected(uri.toString(), title)
+                    }
+                }
+            }
+        }
+    }
+
+    fun onImportVoiceNoteAudios(
+        uris: List<Uri>,
+        targetEpochDay: Long,
+        targetPageIndex: Int,
+    ) {
+        if (uris.isEmpty()) return
+        mediaImportScope.launch {
+            uris.forEach { uri ->
+                val title = AlarmSoundPickerHelper.resolveSoundTitle(appContext, uri)
+                val copiedPath = LocalPhotoStorage.importAudioFile(appContext, uri, targetEpochDay) ?: return@forEach
+                try {
+                    val duration = LocalPhotoStorage.extractAudioDurationMillis(copiedPath)
+                    voiceNoteRepository.addVoiceNote(
+                        VoiceNoteItem(
+                            epochDay = targetEpochDay,
+                            pageIndex = targetPageIndex,
+                            title = title,
+                            filePath = copiedPath,
+                            durationMillis = duration,
+                        ),
+                    )
+                } catch (t: Throwable) {
+                    LocalPhotoStorage.deleteLocalFiles(appContext, copiedPath)
+                    if (t is kotlinx.coroutines.CancellationException) throw t
+                }
+            }
+        }
+    }
+
+    fun onImportBackgroundPhoto(
+        uri: Uri,
+        targetEpochDay: Long,
+    ) {
+        mediaImportScope.launch {
+            val savedPath = LocalPhotoStorage.importPickedImage(appContext, uri, targetEpochDay) ?: return@launch
+            try {
+                dailyPageRepository.updateBackgroundImage(targetEpochDay, savedPath)
+            } catch (t: Throwable) {
+                LocalPhotoStorage.deleteLocalFiles(appContext, savedPath)
+                if (t is kotlinx.coroutines.CancellationException) throw t
+            }
+        }
+    }
+
+    fun onImportNotePhotos(
+        uris: List<Uri>,
+        targetEpochDay: Long,
+        targetPageIndex: Int,
+    ) {
+        if (uris.isEmpty()) return
+        mediaImportScope.launch {
+            uris.forEach { uri ->
+                val savedPath = LocalPhotoStorage.importNotePhoto(appContext, uri, targetEpochDay) ?: return@forEach
+                try {
+                    mediaAttachmentRepository.addAttachment(
+                        MediaAttachment(
+                            epochDay = targetEpochDay,
+                            pageIndex = targetPageIndex,
+                            type = MediaType.PHOTO,
+                            filePath = savedPath,
+                        ),
+                    )
+                } catch (t: Throwable) {
+                    LocalPhotoStorage.deleteLocalFiles(appContext, savedPath)
+                    if (t is kotlinx.coroutines.CancellationException) throw t
+                }
+            }
+        }
+    }
+
+    fun onImportNoteVideos(
+        uris: List<Uri>,
+        targetEpochDay: Long,
+        targetPageIndex: Int,
+    ) {
+        if (uris.isEmpty()) return
+        mediaImportScope.launch {
+            uris.forEach { uri ->
+                val imported = LocalPhotoStorage.importNoteVideo(appContext, uri, targetEpochDay) ?: return@forEach
+                try {
+                    mediaAttachmentRepository.addAttachment(
+                        MediaAttachment(
+                            epochDay = targetEpochDay,
+                            pageIndex = targetPageIndex,
+                            type = MediaType.VIDEO,
+                            filePath = imported.first,
+                            thumbnailPath = imported.second,
+                        ),
+                    )
+                } catch (t: Throwable) {
+                    LocalPhotoStorage.deleteLocalFiles(appContext, imported.first, imported.second)
+                    if (t is kotlinx.coroutines.CancellationException) throw t
+                }
+            }
+        }
+    }
+
     fun onSelectFont(fontId: String?) {
         val epochDay = selectedEpochDayFlow.value
         viewModelScope.launch {
@@ -540,11 +687,12 @@ class DailyPageViewModel @Inject constructor(
     }
 
     fun onPageNoteTextChange(epochDay: Long, newText: String) {
-        noteWriter.schedule(epochDay = epochDay, pageIndex = 0, text = newText)
+        noteWriter.persistImmediately(epochDay = epochDay, pageIndex = 0, text = newText)
     }
 
     fun onExtraPageNoteTextChange(epochDay: Long, pageIndex: Int, newText: String) {
-        noteWriter.schedule(epochDay = epochDay, pageIndex = pageIndex, text = newText)
+        if ((epochDay to pageIndex) in deletedExtraPages) return
+        noteWriter.persistImmediately(epochDay = epochDay, pageIndex = pageIndex, text = newText)
     }
 
     fun flushPendingNotes() {
@@ -552,6 +700,14 @@ class DailyPageViewModel @Inject constructor(
     }
 
     override fun onCleared() {
+        editorSessionCounter.set(-1L)
+        val staleSounds = pendingImportedSoundPaths.toList()
+        pendingImportedSoundPaths.clear()
+        if (staleSounds.isNotEmpty()) {
+            mediaImportScope.launch {
+                staleSounds.forEach { taskRepository.deleteUnusedSoundFileIfOrphaned(it) }
+            }
+        }
         noteWriter.flushAll()
         super.onCleared()
     }
@@ -579,11 +735,15 @@ class DailyPageViewModel @Inject constructor(
         private val strokePersistScope = CoroutineScope(
             SupervisorJob() + Dispatchers.IO.limitedParallelism(1),
         )
+        private val strokePersistMutex = Mutex()
 
         @OptIn(ExperimentalCoroutinesApi::class)
         private val stickerPersistScope = CoroutineScope(
             SupervisorJob() + Dispatchers.IO.limitedParallelism(1),
         )
+        private val stickerPersistMutex = Mutex()
+        private val deletedStickerIds = Collections.synchronizedSet(HashSet<Long>())
+        private val deletedExtraPages = Collections.synchronizedSet(HashSet<Pair<Long, Int>>())
 
         private val mediaImportScope = CoroutineScope(
             SupervisorJob() + Dispatchers.IO,
@@ -652,10 +812,12 @@ class DailyPageViewModel @Inject constructor(
         strokePersistScope.launch {
             var succeeded = false
             try {
-                if (pageIndex == 0) {
-                    pageDrawingRepository.saveStrokes(epochDay, strokes)
-                } else {
-                    extraPageRepository.saveStrokes(epochDay, pageIndex, strokes)
+                strokePersistMutex.withLock {
+                    if (pageIndex == 0) {
+                        pageDrawingRepository.saveStrokes(epochDay, strokes)
+                    } else {
+                        extraPageRepository.saveStrokes(epochDay, pageIndex, strokes)
+                    }
                 }
                 succeeded = true
             } catch (_: Throwable) {
@@ -767,13 +929,17 @@ class DailyPageViewModel @Inject constructor(
     }
 
     fun onUpdateStickerTransform(sticker: PlacedSticker) {
+        if (deletedStickerIds.contains(sticker.id)) return
         val seq = stickerWriteSeq.incrementAndGet()
         pendingStickerPreviewFlow.update { it + (sticker.id to (seq to sticker)) }
         stickerPersistScope.launch {
             var succeeded = false
             try {
-                stickerRepository.saveSticker(sticker)
-                succeeded = true
+                stickerPersistMutex.withLock {
+                    if (deletedStickerIds.contains(sticker.id)) return@withLock
+                    stickerRepository.saveSticker(sticker)
+                    succeeded = true
+                }
             } catch (_: Throwable) {
                 pendingStickerPreviewFlow.update { current ->
                     if (current[sticker.id]?.first == seq) current - sticker.id else current
@@ -795,9 +961,12 @@ class DailyPageViewModel @Inject constructor(
     }
 
     fun onDeleteSticker(id: Long) {
+        deletedStickerIds.add(id)
         pendingStickerPreviewFlow.update { it - id }
         stickerPersistScope.launch {
-            stickerRepository.deleteSticker(id)
+            stickerPersistMutex.withLock {
+                stickerRepository.deleteSticker(id)
+            }
         }
     }
 
@@ -905,6 +1074,7 @@ class DailyPageViewModel @Inject constructor(
     }
 
     fun onOpenNewTaskEditor() {
+        editorSessionCounter.incrementAndGet()
         cleanupPendingImportedSounds(keepSoundUri = null)
         editorStateFlow.value = TaskEditorState(isVisible = true)
         viewModelScope.launch {
@@ -924,6 +1094,7 @@ class DailyPageViewModel @Inject constructor(
     }
 
     fun onOpenEditTaskEditor(task: TaskItem) {
+        editorSessionCounter.incrementAndGet()
         cleanupPendingImportedSounds(keepSoundUri = null)
         editorStateFlow.value = TaskEditorState(
             isVisible = true,
@@ -945,6 +1116,7 @@ class DailyPageViewModel @Inject constructor(
     }
 
     fun onDismissTaskEditor() {
+        editorSessionCounter.incrementAndGet()
         cleanupPendingImportedSounds(keepSoundUri = null)
         editorStateFlow.value = TaskEditorState()
     }
@@ -1054,6 +1226,7 @@ class DailyPageViewModel @Inject constructor(
 
         val epochDay = selectedEpochDayFlow.value
         val effectiveCheckable = current.itemType == PlanItemType.TASK || current.isCheckable
+        editorSessionCounter.incrementAndGet()
         isSavingTask = true
         viewModelScope.launch {
             try {

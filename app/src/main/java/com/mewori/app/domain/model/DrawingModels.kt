@@ -33,6 +33,7 @@ data class DrawingStroke(
     val strokeWidthDp: Float,
     val alpha: Float,
     val points: List<StrokePoint>,
+    val yRelativeToWidth: Boolean = false,
 )
 
 object MeworiPenPalette {

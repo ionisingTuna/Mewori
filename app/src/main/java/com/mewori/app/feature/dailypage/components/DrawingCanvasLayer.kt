@@ -96,8 +96,9 @@ fun DrawingCanvasLayer(
                 val down = awaitFirstDown(requireUnconsumed = false)
                 val canvasW = size.width.toFloat().coerceAtLeast(1f)
                 val canvasH = size.height.toFloat().coerceAtLeast(1f)
-                val hitRadiusNorm = ((currentWidth.dp.toPx() * 0.65f) / minOf(canvasW, canvasH))
-                    .coerceIn(0.02f, 0.08f)
+                val aspectRatio = canvasH / canvasW
+                val hitRadiusNorm = ((currentWidth.dp.toPx() * 0.65f) / canvasW)
+                    .coerceIn(0.015f, 0.08f)
 
                 val downPressure = if (down.type == PointerType.Stylus) {
                     down.pressure.coerceIn(0.4f, 1.5f)
@@ -115,12 +116,12 @@ fun DrawingCanvasLayer(
 
                     val firstPoint = StrokePoint(
                         x = (down.position.x / canvasW).coerceIn(0f, 1f),
-                        y = (down.position.y / canvasH).coerceIn(0f, 1f),
+                        y = (down.position.y / canvasW).coerceIn(0f, aspectRatio),
                         pressure = downPressure,
                     )
                     activePoints.add(firstPoint)
                     val firstX = firstPoint.x * canvasW
-                    val firstY = firstPoint.y * canvasH
+                    val firstY = firstPoint.y * canvasW
                     livePath.moveTo(firstX, firstY)
                     livePath.lineTo(firstX + 0.5f, firstY + 0.5f)
                     livePressureSum = firstPoint.pressure
@@ -136,6 +137,8 @@ fun DrawingCanvasLayer(
                             eraserPoints = listOf(firstPoint),
                             strokes = currentStrokes,
                             hitRadiusNorm = hitRadiusNorm,
+                            aspectRatio = aspectRatio,
+                            eraserYRelativeToWidth = true,
                         )
                         if (pendingErasedIds.isNotEmpty()) {
                             currentOnStrokeSound?.invoke(PenToolType.ERASER, true)
@@ -158,15 +161,15 @@ fun DrawingCanvasLayer(
                         val prevPoint = activePoints.last()
                         val nextPoint = StrokePoint(
                             x = (change.position.x / canvasW).coerceIn(0f, 1f),
-                            y = (change.position.y / canvasH).coerceIn(0f, 1f),
+                            y = (change.position.y / canvasW).coerceIn(0f, aspectRatio),
                             pressure = pressure,
                         )
                         activePoints.add(nextPoint)
                         livePressureSum += pressure
                         val prevX = prevPoint.x * canvasW
-                        val prevY = prevPoint.y * canvasH
+                        val prevY = prevPoint.y * canvasW
                         val currX = nextPoint.x * canvasW
-                        val currY = nextPoint.y * canvasH
+                        val currY = nextPoint.y * canvasW
                         if (activePoints.size == 2) {
                             livePath.reset()
                             livePath.moveTo(prevX, prevY)
@@ -189,6 +192,8 @@ fun DrawingCanvasLayer(
                                     eraserPoints = listOf(prevPoint, nextPoint),
                                     strokes = remaining,
                                     hitRadiusNorm = hitRadiusNorm,
+                                    aspectRatio = aspectRatio,
+                                    eraserYRelativeToWidth = true,
                                 )
                                 if (newlyTouched.isNotEmpty()) {
                                     pendingErasedIds = pendingErasedIds + newlyTouched
@@ -222,6 +227,8 @@ fun DrawingCanvasLayer(
                                 eraserPoints = collectedPoints,
                                 strokes = currentStrokes,
                                 hitRadiusNorm = hitRadiusNorm,
+                                aspectRatio = aspectRatio,
+                                eraserYRelativeToWidth = true,
                             )
                             if (touchedAny) {
                                 val eraserStroke = DrawingStroke(
@@ -231,6 +238,7 @@ fun DrawingCanvasLayer(
                                     strokeWidthDp = currentWidth,
                                     alpha = tool.defaultAlpha,
                                     points = collectedPoints,
+                                    yRelativeToWidth = true,
                                 )
                                 currentOnComplete(eraserStroke)
                             }
@@ -243,6 +251,7 @@ fun DrawingCanvasLayer(
                                 strokeWidthDp = currentWidth,
                                 alpha = tool.defaultAlpha,
                                 points = collectedPoints,
+                                yRelativeToWidth = true,
                             )
                             currentOnComplete(newStroke)
                         }
@@ -299,7 +308,12 @@ fun DrawingCanvasLayer(
                     avgPressure = avgPressure,
                 )
             } else {
-                val built = buildStrokePath(activePoints, size.width, size.height)
+                val built = buildStrokePath(
+                    points = activePoints,
+                    width = size.width,
+                    height = size.height,
+                    yRelativeToWidth = true,
+                )
                 renderStrokePath(
                     tool = activeTool,
                     colorArgb = activeColorArgb,
@@ -329,7 +343,7 @@ private fun DrawScope.drawCachedStroke(
     ) {
         existing
     } else {
-        val built = buildStrokePath(stroke.points, w, h)
+        val built = buildStrokePath(stroke.points, w, h, stroke.yRelativeToWidth)
         cache[stroke.id] = built
         built
     }
@@ -347,27 +361,29 @@ private fun buildStrokePath(
     points: List<StrokePoint>,
     width: Float,
     height: Float,
+    yRelativeToWidth: Boolean,
 ): CachedStrokePath {
+    val yScale = if (yRelativeToWidth) width else height
     var pressureSum = 0f
     val path = Path().apply {
         val first = points[0]
         pressureSum += first.pressure
-        moveTo(first.x * width, first.y * height)
+        moveTo(first.x * width, first.y * yScale)
         if (points.size == 1) {
-            lineTo(first.x * width + 0.5f, first.y * height + 0.5f)
+            lineTo(first.x * width + 0.5f, first.y * yScale + 0.5f)
         } else {
             for (i in 1 until points.size) {
                 val prev = points[i - 1]
                 val curr = points[i]
                 pressureSum += curr.pressure
                 val prevX = prev.x * width
-                val prevY = prev.y * height
+                val prevY = prev.y * yScale
                 val currX = curr.x * width
-                val currY = curr.y * height
+                val currY = curr.y * yScale
                 quadraticTo(prevX, prevY, (prevX + currX) * 0.5f, (prevY + currY) * 0.5f)
             }
             val last = points[points.size - 1]
-            lineTo(last.x * width, last.y * height)
+            lineTo(last.x * width, last.y * yScale)
         }
     }
     val avgPressure = (pressureSum / points.size.toFloat()).coerceIn(0.6f, 1.4f)

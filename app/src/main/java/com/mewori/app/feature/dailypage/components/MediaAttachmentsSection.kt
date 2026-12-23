@@ -308,50 +308,55 @@ private fun MediaThumbnailCard(
                 Box(
                     modifier = Modifier
                         .size(106.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .then(mediaTapModifier),
+                        .clip(RoundedCornerShape(10.dp)),
                 ) {
-                    val loaded = bitmap
-                    if (loaded != null) {
-                        Image(
-                            bitmap = loaded.asImageBitmap(),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(colors.sakuraSoft.copy(alpha = 0.45f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = if (attachment.type == MediaType.VIDEO) {
-                                    Icons.Outlined.Videocam
-                                } else {
-                                    Icons.Outlined.PhotoLibrary
-                                },
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(mediaTapModifier),
+                    ) {
+                        val loaded = bitmap
+                        if (loaded != null) {
+                            Image(
+                                bitmap = loaded.asImageBitmap(),
                                 contentDescription = null,
-                                tint = colors.sakuraDeep,
-                                modifier = Modifier.size(30.dp),
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
                             )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(colors.sakuraSoft.copy(alpha = 0.45f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = if (attachment.type == MediaType.VIDEO) {
+                                        Icons.Outlined.Videocam
+                                    } else {
+                                        Icons.Outlined.PhotoLibrary
+                                    },
+                                    contentDescription = null,
+                                    tint = colors.sakuraDeep,
+                                    modifier = Modifier.size(30.dp),
+                                )
+                            }
                         }
-                    }
 
-                    if (attachment.type == MediaType.VIDEO) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color.Black.copy(alpha = 0.22f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.PlayCircleFilled,
-                                contentDescription = stringResource(id = R.string.cd_play_video),
-                                tint = Color.White,
-                                modifier = Modifier.size(36.dp),
-                            )
+                        if (attachment.type == MediaType.VIDEO) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color.Black.copy(alpha = 0.22f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PlayCircleFilled,
+                                    contentDescription = stringResource(id = R.string.cd_play_video),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(36.dp),
+                                )
+                            }
                         }
                     }
 

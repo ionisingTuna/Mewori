@@ -228,7 +228,7 @@ fun DailyPageScreen(
     LaunchedEffect(uiState.pendingPageScrollSlot, uiState.totalPages) {
         val pending = uiState.pendingPageScrollSlot ?: return@LaunchedEffect
         if (pending >= uiState.totalPages) return@LaunchedEffect
-        if (pagerState.currentPage != pending) {
+        if (pagerState.currentPage != pending || pagerState.currentPageOffsetFraction != 0f) {
             pagerState.animateScrollToPage(pending)
         }
         viewModel.onConsumePendingPageScroll()
@@ -264,24 +264,16 @@ fun DailyPageScreen(
         }
     }
 
+    var pendingPickerEpochDay by rememberSaveable { mutableLongStateOf(uiState.epochDay) }
+    var pendingPickerPageIndex by rememberSaveable { mutableIntStateOf(0) }
+
     val safAudioPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
             val uri = result.data?.data
             if (uri != null) {
-                scope.launch {
-                    val title = withContext(Dispatchers.IO) {
-                        AlarmSoundPickerHelper.resolveSoundTitle(context, uri)
-                    }
-                    val localPath = LocalPhotoStorage.importAlarmSound(context, uri)
-                    if (localPath != null) {
-                        viewModel.onEditorSoundImported(localPath, title)
-                    } else {
-                        AlarmSoundPickerHelper.takePersistableReadPermission(context, uri)
-                        viewModel.onEditorSoundSelected(uri.toString(), title)
-                    }
-                }
+                viewModel.onImportSafAlarmSound(uri)
             }
         }
     }
@@ -292,28 +284,11 @@ fun DailyPageScreen(
         if (result.resultCode == Activity.RESULT_OK) {
             val uris = AlarmSoundPickerHelper.extractPickedUris(result.data)
             if (uris.isNotEmpty()) {
-                val targetEpochDay = uiState.epochDay
-                val targetPageIndex = uiState.pageIndexForSlot(uiState.activePageSlot)
-                scope.launch {
-                    uris.forEach { uri ->
-                        val title = withContext(Dispatchers.IO) {
-                            AlarmSoundPickerHelper.resolveSoundTitle(context, uri)
-                        }
-                        val copiedPath = LocalPhotoStorage.importAudioFile(context, uri, targetEpochDay)
-                        if (copiedPath != null) {
-                            val duration = withContext(Dispatchers.IO) {
-                                LocalPhotoStorage.extractAudioDurationMillis(copiedPath)
-                            }
-                            viewModel.onAddVoiceNote(
-                                targetEpochDay = targetEpochDay,
-                                targetPageIndex = targetPageIndex,
-                                title = title,
-                                filePath = copiedPath,
-                                durationMillis = duration,
-                            )
-                        }
-                    }
-                }
+                viewModel.onImportVoiceNoteAudios(
+                    uris = uris,
+                    targetEpochDay = pendingPickerEpochDay,
+                    targetPageIndex = pendingPickerPageIndex,
+                )
             }
         }
     }
@@ -322,13 +297,10 @@ fun DailyPageScreen(
         contract = ActivityResultContracts.PickVisualMedia(),
     ) { uri ->
         if (uri != null) {
-            val targetEpochDay = uiState.epochDay
-            scope.launch {
-                val savedPath = LocalPhotoStorage.importPickedImage(context, uri, targetEpochDay)
-                if (savedPath != null) {
-                    viewModel.onBackgroundImageChanged(targetEpochDay, savedPath)
-                }
-            }
+            viewModel.onImportBackgroundPhoto(
+                uri = uri,
+                targetEpochDay = pendingPickerEpochDay,
+            )
         }
     }
 
@@ -336,21 +308,11 @@ fun DailyPageScreen(
         contract = ActivityResultContracts.PickMultipleVisualMedia(20),
     ) { uris ->
         if (uris.isNotEmpty()) {
-            val targetEpochDay = uiState.epochDay
-            val targetPageIndex = uiState.pageIndexForSlot(uiState.activePageSlot)
-            scope.launch {
-                uris.forEach { uri ->
-                    val savedPath = LocalPhotoStorage.importNotePhoto(context, uri, targetEpochDay)
-                    if (savedPath != null) {
-                        viewModel.onAddMediaAttachment(
-                            targetEpochDay = targetEpochDay,
-                            targetPageIndex = targetPageIndex,
-                            type = MediaType.PHOTO,
-                            filePath = savedPath,
-                        )
-                    }
-                }
-            }
+            viewModel.onImportNotePhotos(
+                uris = uris,
+                targetEpochDay = pendingPickerEpochDay,
+                targetPageIndex = pendingPickerPageIndex,
+            )
         }
     }
 
@@ -358,22 +320,11 @@ fun DailyPageScreen(
         contract = ActivityResultContracts.PickMultipleVisualMedia(20),
     ) { uris ->
         if (uris.isNotEmpty()) {
-            val targetEpochDay = uiState.epochDay
-            val targetPageIndex = uiState.pageIndexForSlot(uiState.activePageSlot)
-            scope.launch {
-                uris.forEach { uri ->
-                    val imported = LocalPhotoStorage.importNoteVideo(context, uri, targetEpochDay)
-                    if (imported != null) {
-                        viewModel.onAddMediaAttachment(
-                            targetEpochDay = targetEpochDay,
-                            targetPageIndex = targetPageIndex,
-                            type = MediaType.VIDEO,
-                            filePath = imported.first,
-                            thumbnailPath = imported.second,
-                        )
-                    }
-                }
-            }
+            viewModel.onImportNoteVideos(
+                uris = uris,
+                targetEpochDay = pendingPickerEpochDay,
+                targetPageIndex = pendingPickerPageIndex,
+            )
         }
     }
 
@@ -788,9 +739,13 @@ fun DailyPageScreen(
                                     }
                                 },
                                 onAttachAudioFile = {
-                                    voiceNoteAudioPickerLauncher.launch(
-                                        AlarmSoundPickerHelper.buildSafAudioPickerIntent(allowMultiple = true),
-                                    )
+                                    pendingPickerEpochDay = pageEpochDay
+                                    pendingPickerPageIndex = pageIndex
+                                    runCatching {
+                                        voiceNoteAudioPickerLauncher.launch(
+                                            AlarmSoundPickerHelper.buildSafAudioPickerIntent(allowMultiple = true),
+                                        )
+                                    }
                                 },
                                 onTogglePlay = { item ->
                                     if (playingVoiceNoteId == item.id) {
@@ -801,14 +756,22 @@ fun DailyPageScreen(
                                 },
                                 onDeleteVoiceNote = { item -> pendingDeleteVoice = item },
                                 onPickNotePhoto = {
-                                    notePhotoPickerLauncher.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                                    )
+                                    pendingPickerEpochDay = pageEpochDay
+                                    pendingPickerPageIndex = pageIndex
+                                    runCatching {
+                                        notePhotoPickerLauncher.launch(
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                        )
+                                    }
                                 },
                                 onPickNoteVideo = {
-                                    noteVideoPickerLauncher.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly),
-                                    )
+                                    pendingPickerEpochDay = pageEpochDay
+                                    pendingPickerPageIndex = pageIndex
+                                    runCatching {
+                                        noteVideoPickerLauncher.launch(
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly),
+                                        )
+                                    }
                                 },
                                 onCaptureNotePhoto = { requestCameraAndLaunch(DailyPageCameraTarget.NOTE_PHOTO) },
                                 onCaptureNoteVideo = { requestCameraAndLaunch(DailyPageCameraTarget.NOTE_VIDEO) },
@@ -875,14 +838,22 @@ fun DailyPageScreen(
                                     onStickerTransformed = viewModel::onUpdateStickerTransform,
                                     onDeleteSticker = viewModel::onDeleteSticker,
                                     onPickNotePhoto = {
-                                        notePhotoPickerLauncher.launch(
-                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                                        )
+                                        pendingPickerEpochDay = extraPage.epochDay
+                                        pendingPickerPageIndex = extraPage.pageIndex
+                                        runCatching {
+                                            notePhotoPickerLauncher.launch(
+                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                            )
+                                        }
                                     },
                                     onPickNoteVideo = {
-                                        noteVideoPickerLauncher.launch(
-                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly),
-                                        )
+                                        pendingPickerEpochDay = extraPage.epochDay
+                                        pendingPickerPageIndex = extraPage.pageIndex
+                                        runCatching {
+                                            noteVideoPickerLauncher.launch(
+                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly),
+                                            )
+                                        }
                                     },
                                     onCaptureNotePhoto = { requestCameraAndLaunch(DailyPageCameraTarget.NOTE_PHOTO) },
                                     onCaptureNoteVideo = { requestCameraAndLaunch(DailyPageCameraTarget.NOTE_VIDEO) },
@@ -1029,9 +1000,13 @@ fun DailyPageScreen(
             availableFonts = availableFonts,
             onSelectTemplate = viewModel::onSelectTemplate,
             onPickPhoto = {
-                photoPickerLauncher.launch(
-                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                )
+                pendingPickerEpochDay = uiState.epochDay
+                pendingPickerPageIndex = 0
+                runCatching {
+                    photoPickerLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                    )
+                }
             },
             onTakeCameraPhoto = {
                 requestCameraAndLaunch(DailyPageCameraTarget.PAGE_BACKGROUND)
