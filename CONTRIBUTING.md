@@ -1,21 +1,45 @@
-# Mewori'ye Katkıda Bulunma Rehberi
+# Contributing to Mewori
 
-Mewori açık kaynaklı ve çevrimdışı öncelikli bir Android uygulamasıdır. Katkıda bulunurken aşağıdaki kurallara dikkat etmeniz projeyi düzenli tutar:
+Thank you for considering contributing to **Mewori**! Mewori is an open-source, offline-first Android planner and personal memory diary built with Kotlin and Jetpack Compose.
 
-## 1. Yeni Çıkartma Ekleme
-1. PNG, WebP veya Vector XML dosyanızı `app/src/main/res/drawable/` klasörüne ekleyin (örn. `sticker_mochi.webp`).
-2. `domain/model/StickerModels.kt` içindeki `StickerCatalog.allStickers` listesine tek satırda kaydedin.
+## Local Setup & Verification
 
-## 2. Yeni Yazı Tipi (`.ttf` / `.otf`) Ekleme
-- Dosyayı `app/src/main/assets/fonts/` klasörüne bırakmanız yeterlidir. `AssetFontLoader` klasörü otomatik tarar ve metin modunda listeler.
+- **JDK 17** (`JAVA_HOME`) and **Android SDK 36** (`compileSdk 36`, `targetSdk 36`).
+- Always use the bundled `./gradlew` wrapper.
+- Before opening a Pull Request, run:
 
-## 3. Yeni Sayfa Şablonu Ekleme
-1. `domain/model/PageTemplate.kt` enum'ına yeni şablonu ekleyin.
-2. `feature/dailypage/components/NotebookPaperSurface.kt` içindeki `when (template)` bloğunda çizimini tanımlayın.
+```bash
+./gradlew testDebugUnitTest lintDebug compileDebugAndroidTestKotlin assembleDebug
+```
 
-## 4. Veritabanı (Room) Değişiklikleri
-- **Asla** `fallbackToDestructiveMigration()` eklemeyin.
-- `MeworiDatabase` sürümünü artırın ve `data/local/db/DatabaseMigrations.kt` içine ilgili `Migration(N, N+1)` nesnesini ekleyip `ALL_MIGRATIONS` dizisine dahil edin.
+## Project Conventions
 
-## 5. Koyu Tema veya Yeni Renk Tokenları
-- Tüm renk, tipografi ve köşe yuvarlaklığı değerleri yalnızca `ui/theme/Theme.kt` içinde tutulmalıdır. Ekranlarda sabit hex renk kodu kullanmayın.
+### 1. Localization Parity (EN / TR / DE)
+- Every user-facing string must exist in **all three** resource files with matching format specifiers:
+  - `app/src/main/res/values/strings.xml` (English)
+  - `app/src/main/res/values-tr/strings.xml` (Turkish)
+  - `app/src/main/res/values-de/strings.xml` (German)
+- Never hardcode user-visible UI strings in Kotlin composables.
+
+### 2. Database (Room) Changes
+- **Never** enable `fallbackToDestructiveMigration()`.
+- Bump `MeworiDatabase.SCHEMA_VERSION`, add an explicit `Migration(N, N+1)` in `data/local/db/DatabaseMigrations.kt`, register it in `ALL_MIGRATIONS`, update `BackupManager.CURRENT_ROOM_IDENTITY_HASH`, and add migration coverage in `MeworiDatabaseMigrationTest`.
+
+### 3. Themes, Paper Tones & Color Tokens
+- Keep all color, typography, and shape tokens centralized in `ui/theme/Theme.kt`.
+- Avoid hardcoded hex colors in feature screens so Light, Dark, AMOLED, and Material You Dynamic Wallpaper palettes remain consistent.
+
+### 4. Adding Stickers, Fonts & Paper Templates
+- **Stickers:** Add Vector XML / PNG / WebP assets under `app/src/main/res/drawable/` and register them in `domain/model/StickerModels.kt` (`StickerCatalog.allStickers`).
+- **Fonts:** Drop `.ttf` or `.otf` files into `app/src/main/assets/fonts/` — `AssetFontLoader` discovers them automatically.
+- **Paper Templates:** Add an entry to `domain/model/PageTemplate.kt` and draw its pattern in `feature/dailypage/components/NotebookPaperSurface.kt`.
+
+### 5. Privacy & Offline-First Principles
+- Do not introduce analytics, telemetry, ad SDKs, crash trackers, or unnecessary network calls.
+- Any optional network feature (such as link previews) must remain user-toggleable and strictly SSRF-hardened.
+
+## Pull Requests
+
+- Keep pull requests focused and atomic.
+- Include unit tests for bug fixes and new domain logic.
+- Include before/after screenshots for UI changes (Light and AMOLED Dark when applicable).
