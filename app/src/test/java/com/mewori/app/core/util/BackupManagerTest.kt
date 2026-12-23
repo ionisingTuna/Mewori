@@ -967,4 +967,116 @@ class BackupManagerTest {
             BackupManager.isDatabaseDowngradeDetected(newerDb),
         )
     }
+
+    @Test
+    fun mergeLocalAutoBackupPrefs_rebindsDefaultAlarmSoundUriToCurrentFilesDir() = kotlinx.coroutines.runBlocking {
+        val restoredPrefsFile = tempFolder.newFile("restored_sound.preferences_pb")
+        val localPrefsFile = File(tempFolder.root, "missing_local.preferences_pb")
+        val targetFilesDir = tempFolder.newFolder("rebound_alarm_files")
+
+        val restoredPrefs = androidx.datastore.preferences.core.mutablePreferencesOf(
+            androidx.datastore.preferences.core.stringPreferencesKey("default_alarm_sound_uri") to
+                "/data/user/99/com.tempestian.mewori/files/alarm_sounds/custom_chime.mp3",
+            androidx.datastore.preferences.core.stringPreferencesKey("default_alarm_sound_title") to
+                "Custom Chime",
+        )
+        java.io.FileOutputStream(restoredPrefsFile).use { out ->
+            androidx.datastore.preferences.core.PreferencesFileSerializer.writeTo(restoredPrefs, out)
+        }
+
+        val ok = BackupManager.mergeLocalAutoBackupPrefs(
+            restoredPrefsFile = restoredPrefsFile,
+            existingLocalPrefsFile = localPrefsFile,
+            currentFilesDir = targetFilesDir,
+        )
+        assertTrue(ok)
+
+        val merged = java.io.FileInputStream(restoredPrefsFile).use { input ->
+            androidx.datastore.preferences.core.PreferencesFileSerializer.readFrom(input)
+        }
+        val expectedPath = File(File(targetFilesDir, "alarm_sounds"), "custom_chime.mp3").absolutePath
+        assertEquals(
+            expectedPath,
+            merged[androidx.datastore.preferences.core.stringPreferencesKey("default_alarm_sound_uri")],
+        )
+        assertEquals(
+            "Custom Chime",
+            merged[androidx.datastore.preferences.core.stringPreferencesKey("default_alarm_sound_title")],
+        )
+    }
+
+    @Test
+    fun isDatabaseDowngradeDetected_readsCommittedWalPage1UserVersionAndIgnoresUncommittedFrames() {
+        val dbFile = createFakeSqliteDb(
+            "wal_downgrade.db",
+            schemaVersion = BackupManager.CURRENT_DB_SCHEMA_VERSION,
+        )
+        val walFile = File("${dbFile.absolutePath}-wal")
+        val pageSize = 4096
+        val salt1 = 0x11223344
+        val salt2 = 0x55667788
+
+        fun writeBeInt(buf: ByteArray, offset: Int, value: Int) {
+            buf[offset] = ((value ushr 24) and 0xFF).toByte()
+            buf[offset + 1] = ((value ushr 16) and 0xFF).toByte()
+            buf[offset + 2] = ((value ushr 8) and 0xFF).toByte()
+            buf[offset + 3] = (value and 0xFF).toByte()
+        }
+
+        fun makePage1(userVersion: Int): ByteArray {
+            val page = ByteArray(pageSize)
+            val magic = "SQLite format 3\u0000".toByteArray(Charsets.US_ASCII)
+            System.arraycopy(magic, 0, page, 0, magic.size)
+            writeBeInt(page, 60, userVersion)
+            return page
+        }
+
+        val walHeader = ByteArray(32)
+        writeBeInt(walHeader, 0, 0x377F0682) // little-endian checksum WAL magic
+        writeBeInt(walHeader, 4, 3_007_000)
+        writeBeInt(walHeader, 8, pageSize)
+        writeBeInt(walHeader, 12, 1)
+        writeBeInt(walHeader, 16, salt1)
+        writeBeInt(walHeader, 20, salt2)
+        val (hs0, hs1) = BackupManager.walChecksum(walHeader, 0, 24, 0, 0, bigEndian = false)
+        writeBeInt(walHeader, 24, hs0)
+        writeBeInt(walHeader, 28, hs1)
+
+        // Frame 1 (committed): bumps user_version to CURRENT + 3
+        val frame1Page = makePage1(BackupManager.CURRENT_DB_SCHEMA_VERSION + 3)
+        val frame1Header = ByteArray(24)
+        writeBeInt(frame1Header, 0, 1) // page 1
+        writeBeInt(frame1Header, 4, 2) // commit frame (dbSizeAfterCommit > 0)
+        writeBeInt(frame1Header, 8, salt1)
+        writeBeInt(frame1Header, 12, salt2)
+        val (f1h0, f1h1) = BackupManager.walChecksum(frame1Header, 0, 8, hs0, hs1, bigEndian = false)
+        val (f1s0, f1s1) = BackupManager.walChecksum(frame1Page, 0, pageSize, f1h0, f1h1, bigEndian = false)
+        writeBeInt(frame1Header, 16, f1s0)
+        writeBeInt(frame1Header, 20, f1s1)
+
+        // Frame 2 (uncommitted): sets user_version to CURRENT + 99 without commit marker
+        val frame2Page = makePage1(BackupManager.CURRENT_DB_SCHEMA_VERSION + 99)
+        val frame2Header = ByteArray(24)
+        writeBeInt(frame2Header, 0, 1) // page 1
+        writeBeInt(frame2Header, 4, 0) // uncommitted
+        writeBeInt(frame2Header, 8, salt1)
+        writeBeInt(frame2Header, 12, salt2)
+        val (f2h0, f2h1) = BackupManager.walChecksum(frame2Header, 0, 8, f1s0, f1s1, bigEndian = false)
+        val (f2s0, f2s1) = BackupManager.walChecksum(frame2Page, 0, pageSize, f2h0, f2h1, bigEndian = false)
+        writeBeInt(frame2Header, 16, f2s0)
+        writeBeInt(frame2Header, 20, f2s1)
+
+        java.io.FileOutputStream(walFile).use { out ->
+            out.write(walHeader)
+            out.write(frame1Header)
+            out.write(frame1Page)
+            out.write(frame2Header)
+            out.write(frame2Page)
+        }
+
+        assertEquals(
+            BackupManager.CURRENT_DB_SCHEMA_VERSION + 3,
+            BackupManager.isDatabaseDowngradeDetected(dbFile),
+        )
+    }
 }

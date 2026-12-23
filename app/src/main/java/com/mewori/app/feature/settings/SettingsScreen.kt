@@ -5,6 +5,7 @@ import android.app.Activity
 import android.os.Build
 import android.os.CancellationSignal
 import android.text.format.Formatter
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -315,6 +316,11 @@ fun SettingsScreen(
         selectedLabelColor = colors.sakuraDeep,
     )
 
+    val isBackupLocked = backupStatus == BackupUiStatus.BUSY ||
+        com.mewori.app.core.util.BackupManager.isRestartPending
+
+    BackHandler(enabled = isBackupLocked) {}
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = colors.paperCream,
@@ -328,7 +334,10 @@ fun SettingsScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBackClick) {
+                    IconButton(
+                        onClick = onBackClick,
+                        enabled = !isBackupLocked,
+                    ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
                             contentDescription = stringResource(id = R.string.cd_back),
@@ -1170,12 +1179,14 @@ fun SettingsScreen(
                                     alarmPreviewPlayer.stop()
                                     isDefaultAlarmPreviewPlaying = false
                                 }
-                                defaultRingtoneLauncher.launch(
-                                    AlarmSoundPickerHelper.buildRingtonePickerIntent(
-                                        context = context,
-                                        currentUriString = prefs.defaultAlarmSoundUri,
-                                    ),
-                                )
+                                runCatching {
+                                    defaultRingtoneLauncher.launch(
+                                        AlarmSoundPickerHelper.buildRingtonePickerIntent(
+                                            context = context,
+                                            currentUriString = prefs.defaultAlarmSoundUri,
+                                        ),
+                                    )
+                                }
                             },
                             modifier = Modifier.weight(1f),
                             shape = MaterialTheme.shapes.small,
@@ -1200,9 +1211,11 @@ fun SettingsScreen(
                                     alarmPreviewPlayer.stop()
                                     isDefaultAlarmPreviewPlaying = false
                                 }
-                                defaultDeviceAudioLauncher.launch(
-                                    AlarmSoundPickerHelper.buildSafAudioPickerIntent(),
-                                )
+                                runCatching {
+                                    defaultDeviceAudioLauncher.launch(
+                                        AlarmSoundPickerHelper.buildSafAudioPickerIntent(),
+                                    )
+                                }
                             },
                             modifier = Modifier.weight(1f),
                             shape = MaterialTheme.shapes.small,
@@ -1327,7 +1340,7 @@ fun SettingsScreen(
                             onClick = {
                                 showExportPasswordDialog = true
                             },
-                            enabled = backupStatus != BackupUiStatus.BUSY,
+                            enabled = !isBackupLocked,
                             shape = MaterialTheme.shapes.small,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = colors.sakuraDeep,
@@ -1341,9 +1354,11 @@ fun SettingsScreen(
                         }
                         OutlinedButton(
                             onClick = {
-                                importBackupLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+                                runCatching {
+                                    importBackupLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+                                }
                             },
-                            enabled = backupStatus != BackupUiStatus.BUSY,
+                            enabled = !isBackupLocked,
                             shape = MaterialTheme.shapes.small,
                             border = BorderStroke(1.dp, colors.sakuraPink),
                         ) {
@@ -1395,7 +1410,7 @@ fun SettingsScreen(
                         checked = prefs.autoBackupEnabled && prefs.autoBackupFolderUri != null,
                         onCheckedChange = { enabled ->
                             if (enabled && prefs.autoBackupFolderUri == null) {
-                                autoBackupFolderLauncher.launch(null)
+                                runCatching { autoBackupFolderLauncher.launch(null) }
                             } else {
                                 viewModel.onAutoBackupEnabledChange(enabled)
                             }
@@ -1418,8 +1433,8 @@ fun SettingsScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         OutlinedButton(
-                            onClick = { autoBackupFolderLauncher.launch(null) },
-                            enabled = backupStatus != BackupUiStatus.BUSY,
+                            onClick = { runCatching { autoBackupFolderLauncher.launch(null) } },
+                            enabled = !isBackupLocked,
                             shape = MaterialTheme.shapes.small,
                             border = BorderStroke(1.dp, colors.sakuraPink),
                         ) {
@@ -1438,7 +1453,7 @@ fun SettingsScreen(
                         if (prefs.autoBackupFolderUri != null) {
                             OutlinedButton(
                                 onClick = viewModel::onAutoBackupExportNow,
-                                enabled = backupStatus != BackupUiStatus.BUSY,
+                                enabled = !isBackupLocked,
                                 shape = MaterialTheme.shapes.small,
                                 border = BorderStroke(1.dp, colors.paperLine),
                             ) {
@@ -1450,7 +1465,7 @@ fun SettingsScreen(
                             }
                             OutlinedButton(
                                 onClick = viewModel::onAutoBackupImportFromFolder,
-                                enabled = backupStatus != BackupUiStatus.BUSY,
+                                enabled = !isBackupLocked,
                                 shape = MaterialTheme.shapes.small,
                                 border = BorderStroke(1.dp, colors.paperLine),
                             ) {
@@ -1462,7 +1477,7 @@ fun SettingsScreen(
                             }
                             TextButton(
                                 onClick = viewModel::onClearAutoBackupFolder,
-                                enabled = backupStatus != BackupUiStatus.BUSY,
+                                enabled = !isBackupLocked,
                             ) {
                                 Text(
                                     text = stringResource(id = R.string.settings_auto_backup_clear_folder),
@@ -1508,7 +1523,7 @@ fun SettingsScreen(
                 ) {
                     OutlinedButton(
                         onClick = { viewModel.onClearTemporaryCache() },
-                        enabled = backupStatus != BackupUiStatus.BUSY,
+                        enabled = !isBackupLocked,
                         shape = MaterialTheme.shapes.small,
                         border = BorderStroke(1.dp, colors.sakuraPink),
                     ) {
@@ -1680,7 +1695,12 @@ fun SettingsScreen(
                         pendingExportRequiresEncryption = sanitizedPassword != null
                         showExportPasswordDialog = false
                         val fileName = "mewori_backup_${LocalDate.now()}.${com.mewori.app.core.util.BackupManager.BACKUP_EXTENSION}"
-                        exportBackupLauncher.launch(fileName)
+                        runCatching {
+                            exportBackupLauncher.launch(fileName)
+                        }.onFailure {
+                            pendingExportRequiresEncryption = false
+                            viewModel.clearPendingExportPassword()
+                        }
                     },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colors.sakuraDeep,

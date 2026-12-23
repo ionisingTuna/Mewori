@@ -2,6 +2,7 @@ package com.mewori.app.data.local.datastore
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -9,6 +10,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.mewori.app.core.util.BackupManager
 import com.mewori.app.core.util.CycleCalculator
 import com.mewori.app.core.util.ThemePrefsCache
 import com.mewori.app.data.local.db.entity.DailyPageEntity
@@ -36,6 +38,7 @@ class UserPreferencesDataStore @Inject constructor(
 
     val preferencesFlow: Flow<UserPreferences> = dataStore.data
         .onEach { raw ->
+            if (BackupManager.isRestartPending) return@onEach
             val parsed = parsePreferences(raw)
             ThemePrefsCache.saveIfChanged(
                 appContext,
@@ -71,12 +74,17 @@ class UserPreferencesDataStore @Inject constructor(
             replay = 1,
         )
 
+    private suspend fun safeEdit(transform: suspend (MutablePreferences) -> Unit) {
+        if (BackupManager.isRestartPending) return
+        dataStore.edit(transform)
+    }
+
     suspend fun setDefaultTemplateId(templateId: String) {
-        dataStore.edit { prefs -> prefs[Keys.DEFAULT_TEMPLATE_ID] = templateId }
+        safeEdit { prefs -> prefs[Keys.DEFAULT_TEMPLATE_ID] = templateId }
     }
 
     suspend fun setDefaultFontAssetName(fontAssetName: String?) {
-        dataStore.edit { prefs ->
+        safeEdit { prefs ->
             if (fontAssetName.isNullOrBlank()) {
                 prefs.remove(Keys.DEFAULT_FONT_ASSET_NAME)
             } else {
@@ -86,51 +94,56 @@ class UserPreferencesDataStore @Inject constructor(
     }
 
     suspend fun setWeekStartsOnMonday(startsOnMonday: Boolean) {
-        dataStore.edit { prefs -> prefs[Keys.WEEK_STARTS_ON_MONDAY] = startsOnMonday }
+        safeEdit { prefs -> prefs[Keys.WEEK_STARTS_ON_MONDAY] = startsOnMonday }
     }
 
     suspend fun setCalendarSystem(calendarSystem: CalendarSystem) {
+        if (BackupManager.isRestartPending) return
         ThemePrefsCache.saveCalendarSystem(appContext, calendarSystem)
-        dataStore.edit { prefs -> prefs[Keys.CALENDAR_SYSTEM] = calendarSystem.name }
+        safeEdit { prefs -> prefs[Keys.CALENDAR_SYSTEM] = calendarSystem.name }
     }
 
     suspend fun setUse24HourTime(use24Hour: Boolean) {
+        if (BackupManager.isRestartPending) return
         ThemePrefsCache.saveUse24HourTime(appContext, use24Hour)
-        dataStore.edit { prefs -> prefs[Keys.USE_24_HOUR_TIME] = use24Hour }
+        safeEdit { prefs -> prefs[Keys.USE_24_HOUR_TIME] = use24Hour }
     }
 
     suspend fun setBatteryGuideDismissed(dismissed: Boolean) {
-        dataStore.edit { prefs -> prefs[Keys.BATTERY_GUIDE_DISMISSED] = dismissed }
+        safeEdit { prefs -> prefs[Keys.BATTERY_GUIDE_DISMISSED] = dismissed }
     }
 
     suspend fun setPageTurnStyle(style: PageTurnStyle) {
-        dataStore.edit { prefs -> prefs[Keys.PAGE_TURN_STYLE] = style.name }
+        safeEdit { prefs -> prefs[Keys.PAGE_TURN_STYLE] = style.name }
     }
 
     suspend fun setPageTurnSoundEnabled(enabled: Boolean) {
-        dataStore.edit { prefs -> prefs[Keys.PAGE_TURN_SOUND_ENABLED] = enabled }
+        safeEdit { prefs -> prefs[Keys.PAGE_TURN_SOUND_ENABLED] = enabled }
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {
+        if (BackupManager.isRestartPending) return
         ThemePrefsCache.saveThemeMode(appContext, mode)
-        dataStore.edit { prefs -> prefs[Keys.THEME_MODE] = mode.name }
+        safeEdit { prefs -> prefs[Keys.THEME_MODE] = mode.name }
     }
 
     suspend fun setColorTheme(colorTheme: AppColorTheme) {
+        if (BackupManager.isRestartPending) return
         ThemePrefsCache.saveColorTheme(appContext, colorTheme)
-        dataStore.edit { prefs ->
+        safeEdit { prefs ->
             prefs[Keys.APP_COLOR_THEME] = colorTheme.name
             prefs[Keys.DYNAMIC_COLOR_ENABLED] = (colorTheme == AppColorTheme.WALLPAPER)
         }
     }
 
     suspend fun setPaperToneMode(paperToneMode: PaperToneMode) {
+        if (BackupManager.isRestartPending) return
         ThemePrefsCache.savePaperToneMode(appContext, paperToneMode)
-        dataStore.edit { prefs -> prefs[Keys.PAPER_TONE_MODE] = paperToneMode.name }
+        safeEdit { prefs -> prefs[Keys.PAPER_TONE_MODE] = paperToneMode.name }
     }
 
     suspend fun setDiaryPaperStyle(style: DiaryPaperStyle) {
-        dataStore.edit { prefs -> prefs[Keys.DIARY_PAPER_STYLE] = style.name }
+        safeEdit { prefs -> prefs[Keys.DIARY_PAPER_STYLE] = style.name }
     }
 
     suspend fun setDynamicColorEnabled(enabled: Boolean) {
@@ -138,7 +151,7 @@ class UserPreferencesDataStore @Inject constructor(
     }
 
     suspend fun setAppLanguage(language: AppLanguage) {
-        dataStore.edit { prefs ->
+        safeEdit { prefs ->
             val tag = language.tag
             if (tag.isNullOrBlank()) {
                 prefs.remove(Keys.APP_LANGUAGE)
@@ -149,19 +162,21 @@ class UserPreferencesDataStore @Inject constructor(
     }
 
     suspend fun setShowCornerCat(show: Boolean) {
+        if (BackupManager.isRestartPending) return
         ThemePrefsCache.saveShowCornerCat(appContext, show)
-        dataStore.edit { prefs -> prefs[Keys.SHOW_CORNER_CAT] = show }
+        safeEdit { prefs -> prefs[Keys.SHOW_CORNER_CAT] = show }
     }
 
     suspend fun setCornerCatStickerId(stickerId: String) {
+        if (BackupManager.isRestartPending) return
         val canonical = StickerCatalog.findById(stickerId)?.id
             ?: UserPreferences.DEFAULT_CORNER_CAT_STICKER_ID
         ThemePrefsCache.saveCornerCatStickerId(appContext, canonical)
-        dataStore.edit { prefs -> prefs[Keys.CORNER_CAT_STICKER_ID] = canonical }
+        safeEdit { prefs -> prefs[Keys.CORNER_CAT_STICKER_ID] = canonical }
     }
 
     suspend fun setDefaultAlarmSound(uri: String?, title: String?) {
-        dataStore.edit { prefs ->
+        safeEdit { prefs ->
             if (uri.isNullOrBlank()) {
                 prefs.remove(Keys.DEFAULT_ALARM_SOUND_URI)
                 prefs.remove(Keys.DEFAULT_ALARM_SOUND_TITLE)
@@ -177,32 +192,34 @@ class UserPreferencesDataStore @Inject constructor(
     }
 
     suspend fun setAppIconShowCat(showCat: Boolean) {
+        if (BackupManager.isRestartPending) return
         ThemePrefsCache.saveAppIconShowCat(appContext, showCat)
-        dataStore.edit { prefs -> prefs[Keys.APP_ICON_SHOW_CAT] = showCat }
+        safeEdit { prefs -> prefs[Keys.APP_ICON_SHOW_CAT] = showCat }
     }
 
     suspend fun setLinkPreviewsEnabled(enabled: Boolean) {
-        dataStore.edit { prefs -> prefs[Keys.LINK_PREVIEWS_ENABLED] = enabled }
+        safeEdit { prefs -> prefs[Keys.LINK_PREVIEWS_ENABLED] = enabled }
     }
 
     suspend fun setAppLockEnabled(enabled: Boolean) {
+        if (BackupManager.isRestartPending) return
         ThemePrefsCache.saveAppLockEnabled(appContext, enabled)
-        dataStore.edit { prefs -> prefs[Keys.APP_LOCK_ENABLED] = enabled }
+        safeEdit { prefs -> prefs[Keys.APP_LOCK_ENABLED] = enabled }
     }
 
     suspend fun completeOnboarding(enableCycleTracking: Boolean) {
-        dataStore.edit { prefs ->
+        safeEdit { prefs ->
             prefs[Keys.ONBOARDING_COMPLETED] = true
             prefs[Keys.CYCLE_TRACKING_ENABLED] = enableCycleTracking
         }
     }
 
     suspend fun setCycleTrackingEnabled(enabled: Boolean) {
-        dataStore.edit { prefs -> prefs[Keys.CYCLE_TRACKING_ENABLED] = enabled }
+        safeEdit { prefs -> prefs[Keys.CYCLE_TRACKING_ENABLED] = enabled }
     }
 
     suspend fun setLastPeriodStartEpochDay(epochDay: Long?) {
-        dataStore.edit { prefs ->
+        safeEdit { prefs ->
             if (epochDay == null) {
                 prefs.remove(Keys.LAST_PERIOD_START_EPOCH_DAY)
             } else {
@@ -212,29 +229,30 @@ class UserPreferencesDataStore @Inject constructor(
     }
 
     suspend fun setCycleLengthDays(days: Int) {
-        dataStore.edit { prefs -> prefs[Keys.CYCLE_LENGTH_DAYS] = CycleCalculator.clampCycleLengthDays(days) }
+        safeEdit { prefs -> prefs[Keys.CYCLE_LENGTH_DAYS] = CycleCalculator.clampCycleLengthDays(days) }
     }
 
     suspend fun setPeriodDurationDays(days: Int) {
-        dataStore.edit { prefs -> prefs[Keys.PERIOD_DURATION_DAYS] = days.coerceIn(2, 10) }
+        safeEdit { prefs -> prefs[Keys.PERIOD_DURATION_DAYS] = days.coerceIn(2, 10) }
     }
 
     suspend fun setCycleColorArgb(colorArgb: Long) {
-        dataStore.edit { prefs -> prefs[Keys.CYCLE_COLOR_ARGB] = colorArgb }
+        safeEdit { prefs -> prefs[Keys.CYCLE_COLOR_ARGB] = colorArgb }
     }
 
     suspend fun setFertileColorArgb(colorArgb: Long) {
-        dataStore.edit { prefs -> prefs[Keys.FERTILE_COLOR_ARGB] = colorArgb }
+        safeEdit { prefs -> prefs[Keys.FERTILE_COLOR_ARGB] = colorArgb }
     }
 
     suspend fun setAlarmSnoozeMinutes(minutes: Int) {
+        if (BackupManager.isRestartPending) return
         val sanitized = sanitizeSnoozeMinutes(minutes)
         ThemePrefsCache.saveSnoozeMinutes(appContext, sanitized)
-        dataStore.edit { prefs -> prefs[Keys.ALARM_SNOOZE_MINUTES] = sanitized }
+        safeEdit { prefs -> prefs[Keys.ALARM_SNOOZE_MINUTES] = sanitized }
     }
 
     suspend fun setLastBackupAtMillis(millis: Long?) {
-        dataStore.edit { prefs ->
+        safeEdit { prefs ->
             if (millis == null) {
                 prefs.remove(Keys.LAST_BACKUP_AT_MILLIS)
             } else {
@@ -244,23 +262,29 @@ class UserPreferencesDataStore @Inject constructor(
     }
 
     suspend fun setAutoBackupFolderUri(uri: String?) {
-        dataStore.edit { prefs ->
+        safeEdit { prefs ->
             if (uri.isNullOrBlank()) {
                 prefs.remove(Keys.AUTO_BACKUP_FOLDER_URI)
                 prefs[Keys.AUTO_BACKUP_ENABLED] = false
+                prefs.remove(Keys.AUTO_BACKUP_LAST_EXPORTED_AT_MILLIS)
                 prefs.remove(Keys.AUTO_BACKUP_LAST_SYNC_SIGNATURE)
             } else {
+                val changed = prefs[Keys.AUTO_BACKUP_FOLDER_URI] != uri
                 prefs[Keys.AUTO_BACKUP_FOLDER_URI] = uri
+                if (changed) {
+                    prefs.remove(Keys.AUTO_BACKUP_LAST_EXPORTED_AT_MILLIS)
+                    prefs.remove(Keys.AUTO_BACKUP_LAST_SYNC_SIGNATURE)
+                }
             }
         }
     }
 
     suspend fun setAutoBackupEnabled(enabled: Boolean) {
-        dataStore.edit { prefs -> prefs[Keys.AUTO_BACKUP_ENABLED] = enabled }
+        safeEdit { prefs -> prefs[Keys.AUTO_BACKUP_ENABLED] = enabled }
     }
 
     suspend fun recordAutoBackupSync(exportedAtMillis: Long?, signature: String?) {
-        dataStore.edit { prefs ->
+        safeEdit { prefs ->
             if (exportedAtMillis != null) {
                 prefs[Keys.AUTO_BACKUP_LAST_EXPORTED_AT_MILLIS] = exportedAtMillis
                 prefs[Keys.LAST_BACKUP_AT_MILLIS] = exportedAtMillis
@@ -272,13 +296,13 @@ class UserPreferencesDataStore @Inject constructor(
     }
 
     suspend fun acknowledgeAutoImportSignature(signature: String) {
-        dataStore.edit { prefs ->
+        safeEdit { prefs ->
             prefs[Keys.AUTO_BACKUP_LAST_SYNC_SIGNATURE] = signature
         }
     }
 
     suspend fun recordRecentSticker(stickerId: String) {
-        dataStore.edit { prefs ->
+        safeEdit { prefs ->
             val current = parseRecentStickerIds(prefs[Keys.RECENT_STICKER_IDS])
             val updated = mergeRecentStickerIds(current, stickerId)
             if (updated.isEmpty()) {

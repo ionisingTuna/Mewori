@@ -35,6 +35,8 @@ data class AutoSyncExportResult(
 object AutoBackupSyncManager {
 
     const val AUTO_BACKUP_FILE_NAME = "mewori-auto-backup.mewori"
+    private const val AUTO_BACKUP_TEMP_FILE_NAME = "mewori-auto-backup.tmp.mewori"
+    private const val AUTO_BACKUP_PREV_FILE_NAME = "mewori-auto-backup.prev.mewori"
     private const val CLOCK_SKEW_TOLERANCE_MS = 2_000L
     private val autoSyncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val autoSyncMutex = Mutex()
@@ -70,10 +72,20 @@ object AutoBackupSyncManager {
         }
     }
 
-    fun takePersistableFolderPermission(context: Context, treeUri: Uri) {
+    fun takePersistableFolderPermission(context: Context, treeUri: Uri): Boolean {
+        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        return runCatching {
+            context.contentResolver.takePersistableUriPermission(treeUri, flags)
+            true
+        }.getOrDefault(false)
+    }
+
+    fun releasePersistableFolderPermission(context: Context, treeUriString: String?) {
+        if (treeUriString.isNullOrBlank()) return
         val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         runCatching {
-            context.contentResolver.takePersistableUriPermission(treeUri, flags)
+            val uri = Uri.parse(treeUriString)
+            context.contentResolver.releasePersistableUriPermission(uri, flags)
         }
     }
 
@@ -195,32 +207,12 @@ object AutoBackupSyncManager {
             database = database,
             password = null,
         ) { stagedFile ->
-            val existing = findSyncBackupInFolder(context, treeUriString)
-            val targetUri = existing?.documentUri ?: runCatching {
-                val parentDocId = DocumentsContract.getTreeDocumentId(treeUri)
-                val parentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, parentDocId)
-                DocumentsContract.createDocument(
-                    context.contentResolver,
-                    parentUri,
-                    BackupManager.BACKUP_MIME_TYPE,
-                    AUTO_BACKUP_FILE_NAME,
-                )
-            }.getOrNull() ?: return@exportBackupWithCallback false
-
-            runCatching {
-                val stream = runCatching { context.contentResolver.openOutputStream(targetUri, "wt") }.getOrNull()
-                    ?: context.contentResolver.openOutputStream(targetUri, "w")
-                    ?: return@runCatching false
-                stream.use { out ->
-                    if (out is FileOutputStream) {
-                        runCatching { out.channel.truncate(0L) }
-                    }
-                    FileInputStream(stagedFile).use { input ->
-                        input.copyTo(out)
-                    }
-                }
-                true
-            }.getOrDefault(false)
+            writeArchiveAtomicallyToTree(
+                context = context,
+                treeUri = treeUri,
+                treeUriString = treeUriString,
+                stagedFile = stagedFile,
+            )
         }
         if (!exportResult.success) {
             return@withContext AutoSyncExportResult(success = false, error = exportResult.error)
@@ -246,5 +238,163 @@ object AutoBackupSyncManager {
             if (walFile.exists()) walFile.lastModified() else 0L,
         )
         return latestMod > lastExportedAtMillis + CLOCK_SKEW_TOLERANCE_MS
+    }
+
+    private fun findDocumentByNameInTree(
+        context: Context,
+        treeUri: Uri,
+        displayName: String,
+    ): Uri? {
+        val treeDocId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull() ?: return null
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, treeDocId)
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+        )
+        return runCatching {
+            context.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+                val idIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val nameIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                while (cursor.moveToNext()) {
+                    val name = if (nameIdx >= 0) cursor.getString(nameIdx) else null
+                    if (name == displayName && idIdx >= 0) {
+                        return@use DocumentsContract.buildDocumentUriUsingTree(treeUri, cursor.getString(idIdx))
+                    }
+                }
+                null
+            }
+        }.getOrNull()
+    }
+
+    private fun displayNameOf(context: Context, documentUri: Uri): String? {
+        val projection = arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+        return runCatching {
+            context.contentResolver.query(documentUri, projection, null, null, null)?.use { cursor ->
+                val idx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                if (idx >= 0 && cursor.moveToFirst()) cursor.getString(idx) else null
+            }
+        }.getOrNull()
+    }
+
+    private fun streamFileToDocument(context: Context, targetUri: Uri, sourceFile: File) {
+        val stream = try {
+            context.contentResolver.openOutputStream(targetUri, "wt")
+        } catch (_: IllegalArgumentException) {
+            null
+        } catch (_: UnsupportedOperationException) {
+            null
+        } catch (_: java.io.FileNotFoundException) {
+            null
+        } ?: context.contentResolver.openOutputStream(targetUri, "w")
+            ?: throw java.io.IOException("Unable to open SAF output stream for $targetUri")
+        stream.use { out ->
+            if (out is FileOutputStream) {
+                runCatching { out.channel.truncate(0L) }
+            }
+            FileInputStream(sourceFile).use { input ->
+                input.copyTo(out)
+            }
+            out.flush()
+            if (out is FileOutputStream) {
+                runCatching { out.fd.sync() }
+            }
+        }
+    }
+
+    private suspend fun writeArchiveAtomicallyToTree(
+        context: Context,
+        treeUri: Uri,
+        treeUriString: String,
+        stagedFile: File,
+    ): Boolean {
+        val resolver = context.contentResolver
+        val parentDocId = DocumentsContract.getTreeDocumentId(treeUri)
+        val parentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, parentDocId)
+
+        // Clean up any leftover temp artifact from an interrupted previous run.
+        // Preserve any leftover .prev file until a valid live backup is confirmed in place.
+        findDocumentByNameInTree(context, treeUri, AUTO_BACKUP_TEMP_FILE_NAME)?.let {
+            runCatching { DocumentsContract.deleteDocument(resolver, it) }
+        }
+
+        val existing = findSyncBackupInFolder(context, treeUriString)
+        val lingeringPrev = findDocumentByNameInTree(context, treeUri, AUTO_BACKUP_PREV_FILE_NAME)
+
+        // Write to a sibling temp document first so mid-write interruption never corrupts the live backup.
+        val tempUri = DocumentsContract.createDocument(
+            resolver,
+            parentUri,
+            BackupManager.BACKUP_MIME_TYPE,
+            AUTO_BACKUP_TEMP_FILE_NAME,
+        ) ?: throw java.io.IOException("Unable to create temporary SAF backup document")
+
+        try {
+            streamFileToDocument(context, tempUri, stagedFile)
+        } catch (t: Throwable) {
+            runCatching { DocumentsContract.deleteDocument(resolver, tempUri) }
+            throw t
+        }
+
+        if (existing == null) {
+            val renamed = runCatching {
+                DocumentsContract.renameDocument(resolver, tempUri, AUTO_BACKUP_FILE_NAME)
+            }.getOrNull()
+            if (renamed != null && displayNameOf(context, renamed) == AUTO_BACKUP_FILE_NAME) {
+                lingeringPrev?.let { runCatching { DocumentsContract.deleteDocument(resolver, it) } }
+                return true
+            }
+            // Fallback for providers that disallow renameDocument or deduplicate names.
+            runCatching { DocumentsContract.deleteDocument(resolver, renamed ?: tempUri) }
+            val directUri = DocumentsContract.createDocument(
+                resolver,
+                parentUri,
+                BackupManager.BACKUP_MIME_TYPE,
+                AUTO_BACKUP_FILE_NAME,
+            ) ?: throw java.io.IOException("Unable to create SAF backup document")
+            streamFileToDocument(context, directUri, stagedFile)
+            lingeringPrev?.let { runCatching { DocumentsContract.deleteDocument(resolver, it) } }
+            return true
+        }
+
+        // Live backup is intact, so any old .prev can now be removed before swapping.
+        lingeringPrev?.let { runCatching { DocumentsContract.deleteDocument(resolver, it) } }
+
+        // Safely swap existing -> .prev, temp -> live, then delete .prev.
+        val prevUri = runCatching {
+            DocumentsContract.renameDocument(resolver, existing.documentUri, AUTO_BACKUP_PREV_FILE_NAME)
+        }.getOrNull()
+        if (prevUri != null) {
+            val promoted = runCatching {
+                DocumentsContract.renameDocument(resolver, tempUri, AUTO_BACKUP_FILE_NAME)
+            }.getOrNull()
+            if (promoted != null && displayNameOf(context, promoted) == AUTO_BACKUP_FILE_NAME) {
+                runCatching { DocumentsContract.deleteDocument(resolver, prevUri) }
+                return true
+            }
+            // Promotion failed or got deduplicated: clean up temp/promoted and restore .prev.
+            runCatching { DocumentsContract.deleteDocument(resolver, promoted ?: tempUri) }
+            val restoredLive = runCatching {
+                DocumentsContract.renameDocument(resolver, prevUri, AUTO_BACKUP_FILE_NAME)
+            }.getOrNull()
+            val fallbackTarget = restoredLive
+                ?: findSyncBackupInFolder(context, treeUriString)?.documentUri
+                ?: DocumentsContract.createDocument(
+                    resolver,
+                    parentUri,
+                    BackupManager.BACKUP_MIME_TYPE,
+                    AUTO_BACKUP_FILE_NAME,
+                )
+                ?: throw java.io.IOException("Unable to resolve SAF target backup document")
+            streamFileToDocument(context, fallbackTarget, stagedFile)
+            if (restoredLive == null) {
+                runCatching { DocumentsContract.deleteDocument(resolver, prevUri) }
+            }
+            return true
+        }
+
+        // Provider did not rename existing, so existing.documentUri is still valid.
+        runCatching { DocumentsContract.deleteDocument(resolver, tempUri) }
+        streamFileToDocument(context, existing.documentUri, stagedFile)
+        return true
     }
 }

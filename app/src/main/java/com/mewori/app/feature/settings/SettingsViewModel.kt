@@ -346,9 +346,9 @@ class SettingsViewModel @Inject constructor(
         destinationUri: Uri,
         password: String? = null,
     ) {
-        if (_backupStatus.value == BackupUiStatus.BUSY) return
+        if (_backupStatus.value == BackupUiStatus.BUSY || BackupManager.isOperationInFlight) return
+        _backupStatus.value = BackupUiStatus.BUSY
         viewModelScope.launch {
-            _backupStatus.value = BackupUiStatus.BUSY
             val previousLastBackup = userPreferencesDataStore.preferencesFlow.first().lastBackupAtMillis
             userPreferencesDataStore.setLastBackupAtMillis(System.currentTimeMillis())
             val result = BackupManager.exportBackupWithResult(appContext, database, destinationUri, password)
@@ -369,7 +369,7 @@ class SettingsViewModel @Inject constructor(
         syncSignature: String? = null,
         syncExportedAtMillis: Long? = null,
     ) {
-        if (_backupStatus.value == BackupUiStatus.BUSY) return
+        if (_backupStatus.value == BackupUiStatus.BUSY || BackupManager.isOperationInFlight) return
         _backupStatus.value = BackupUiStatus.BUSY
         pendingImportSyncSignature = syncSignature
         pendingImportSyncExportedAtMillis = syncExportedAtMillis
@@ -395,7 +395,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun onConfirmEncryptedImport(password: String) {
-        if (_backupStatus.value == BackupUiStatus.BUSY) return
+        if (_backupStatus.value == BackupUiStatus.BUSY || BackupManager.isOperationInFlight) return
         val sourceUri = _pendingEncryptedImportUri.value ?: return
         _backupStatus.value = BackupUiStatus.BUSY
         _importPasswordError.value = false
@@ -428,15 +428,32 @@ class SettingsViewModel @Inject constructor(
         syncExportedAtMillis: Long? = null,
     ) {
         _backupStatus.value = BackupUiStatus.BUSY
-        val result = BackupManager.importBackupWithResult(
-            context = appContext,
-            database = database,
-            sourceUri = sourceUri,
-            alarmScheduler = alarmScheduler,
-            password = password,
-            acknowledgedSyncSignature = syncSignature,
-            acknowledgedExportedAtMillis = syncExportedAtMillis,
-        )
+        val result = withContext(NonCancellable) {
+            val importResult = BackupManager.importBackupWithResult(
+                context = appContext,
+                database = database,
+                sourceUri = sourceUri,
+                alarmScheduler = alarmScheduler,
+                password = password,
+                acknowledgedSyncSignature = syncSignature,
+                acknowledgedExportedAtMillis = syncExportedAtMillis,
+            )
+            if (importResult.requiresRestart) {
+                if (importResult.success) {
+                    _pendingEncryptedImportUri.value = null
+                    _importPasswordError.value = false
+                    pendingImportSyncSignature = null
+                    pendingImportSyncExportedAtMillis = null
+                    _backupStatus.value = BackupUiStatus.IMPORT_SUCCESS
+                } else {
+                    _backupStatus.value = BackupUiStatus.FAILED
+                }
+                delay(RESTORE_RESTART_DELAY_MS)
+                BackupManager.restartApp(appContext)
+            }
+            importResult
+        }
+        if (result.requiresRestart) return
         if (result.success) {
             _pendingEncryptedImportUri.value = null
             _importPasswordError.value = false
@@ -463,20 +480,24 @@ class SettingsViewModel @Inject constructor(
             _backupStatus.value = BackupUiStatus.FAILED
         }
         refreshStorageSummary()
-        if (result.requiresRestart) {
-            withContext(NonCancellable) {
-                delay(RESTORE_RESTART_DELAY_MS)
-                BackupManager.restartApp(appContext)
-            }
-        } else if (result.success) {
+        if (result.success) {
             MeworiWidgetProvider.requestUpdate(appContext)
         }
     }
 
     fun onAutoBackupFolderSelected(treeUri: Uri) {
-        AutoBackupSyncManager.takePersistableFolderPermission(appContext, treeUri)
+        val granted = AutoBackupSyncManager.takePersistableFolderPermission(appContext, treeUri)
+        if (!granted) {
+            _backupStatus.value = BackupUiStatus.PERMISSION_DENIED
+            return
+        }
+        val previousUri = preferences.value.autoBackupFolderUri
+        val newUriString = treeUri.toString()
+        if (!previousUri.isNullOrBlank() && previousUri != newUriString) {
+            AutoBackupSyncManager.releasePersistableFolderPermission(appContext, previousUri)
+        }
         viewModelScope.launch {
-            userPreferencesDataStore.setAutoBackupFolderUri(treeUri.toString())
+            userPreferencesDataStore.setAutoBackupFolderUri(newUriString)
             userPreferencesDataStore.setAutoBackupEnabled(true)
         }
     }
@@ -488,16 +509,20 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun onClearAutoBackupFolder() {
+        val previousUri = preferences.value.autoBackupFolderUri
+        if (!previousUri.isNullOrBlank()) {
+            AutoBackupSyncManager.releasePersistableFolderPermission(appContext, previousUri)
+        }
         viewModelScope.launch {
             userPreferencesDataStore.setAutoBackupFolderUri(null)
         }
     }
 
     fun onAutoBackupExportNow() {
-        if (_backupStatus.value == BackupUiStatus.BUSY) return
+        if (_backupStatus.value == BackupUiStatus.BUSY || BackupManager.isOperationInFlight) return
         val folderUri = preferences.value.autoBackupFolderUri ?: return
+        _backupStatus.value = BackupUiStatus.BUSY
         viewModelScope.launch {
-            _backupStatus.value = BackupUiStatus.BUSY
             val result = AutoBackupSyncManager.exportToSyncFolder(appContext, database, folderUri)
             if (result.success) {
                 userPreferencesDataStore.recordAutoBackupSync(result.exportedAtMillis, result.signature)
@@ -521,7 +546,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun onAutoBackupImportFromFolder() {
-        if (_backupStatus.value == BackupUiStatus.BUSY) return
+        if (_backupStatus.value == BackupUiStatus.BUSY || BackupManager.isOperationInFlight) return
         val folderUri = preferences.value.autoBackupFolderUri ?: return
         _backupStatus.value = BackupUiStatus.BUSY
         viewModelScope.launch {

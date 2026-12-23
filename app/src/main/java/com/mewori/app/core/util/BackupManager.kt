@@ -126,9 +126,16 @@ object BackupManager {
     private const val V2_CHUNK_FLAG_FINAL: Byte = 0x01
 
     private val activeBackupOperations = java.util.concurrent.atomic.AtomicInteger(0)
+    private val restartPending = java.util.concurrent.atomic.AtomicBoolean(false)
     private val operationMutex = Mutex()
     val isOperationInFlight: Boolean
-        get() = activeBackupOperations.get() > 0
+        get() = activeBackupOperations.get() > 0 || restartPending.get()
+    val isRestartPending: Boolean
+        get() = restartPending.get()
+
+    internal fun resetRestartPendingForTest() {
+        restartPending.set(false)
+    }
 
     internal val MAGIC_HEADER = byteArrayOf(
         'M'.code.toByte(),
@@ -184,7 +191,8 @@ object BackupManager {
         dbFile: File,
         supportedSchemaVersion: Int = CURRENT_DB_SCHEMA_VERSION,
     ): Int? {
-        val version = readSqliteUserVersion(dbFile) ?: return null
+        val walVersion = readSqliteUserVersionFromWal(File("${dbFile.absolutePath}-wal"))
+        val version = walVersion ?: readSqliteUserVersion(dbFile) ?: return null
         return version.takeIf { it > supportedSchemaVersion }
     }
 
@@ -196,9 +204,45 @@ object BackupManager {
             activeBackupOperations.incrementAndGet()
             val timestamp = System.currentTimeMillis()
             val tempArchiveFile = File(context.cacheDir, "mewori_emergency_export_$timestamp.$BACKUP_EXTENSION")
+            val snapshotDbFile = File(context.cacheDir, "mewori_emergency_export_db_$timestamp.db")
             try {
                 val liveDb = context.getDatabasePath(MeworiDatabase.DATABASE_NAME)
-                val dbVersion = readSqliteUserVersion(liveDb)
+                if (!liveDb.exists()) {
+                    return@withLock BackupExportResult(success = false, error = BackupExportError.FAILED)
+                }
+                var dbVersion: Int? = null
+                val snapshotCreated = runCatching {
+                    val sqlDb = SQLiteDatabase.openDatabase(
+                        liveDb.absolutePath,
+                        null,
+                        SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+                    )
+                    try {
+                        dbVersion = sqlDb.rawQuery("PRAGMA user_version", null).use { cursor ->
+                            if (cursor.moveToFirst()) cursor.getInt(0) else null
+                        }
+                        val vacuumOk = runCatching {
+                            val escapedPath = snapshotDbFile.absolutePath.replace("'", "''")
+                            sqlDb.execSQL("VACUUM INTO '$escapedPath'")
+                            isValidSqliteHeader(snapshotDbFile)
+                        }.getOrDefault(false)
+                        if (vacuumOk) {
+                            true
+                        } else {
+                            sqlDb.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { cursor ->
+                                cursor.moveToFirst()
+                            }
+                            liveDb.copyTo(snapshotDbFile, overwrite = true)
+                            isValidSqliteHeader(snapshotDbFile)
+                        }
+                    } finally {
+                        sqlDb.close()
+                    }
+                }.getOrDefault(false)
+
+                val dbFileToArchive = if (snapshotCreated) snapshotDbFile else liveDb
+                val resolvedVersion = dbVersion
+                    ?: readSqliteUserVersion(dbFileToArchive)
                     ?: return@withLock BackupExportResult(success = false, error = BackupExportError.FAILED)
                 val prefsFile = File(context.filesDir, PREFS_ENTRY).takeIf { it.exists() }
                 val mediaFiles = collectMediaFiles(context.filesDir)
@@ -206,20 +250,20 @@ object BackupManager {
                     formatVersion = FORMAT_VERSION_V1,
                     appVersionName = BuildConfig.VERSION_NAME,
                     appVersionCode = BuildConfig.VERSION_CODE,
-                    dbSchemaVersion = dbVersion,
+                    dbSchemaVersion = resolvedVersion,
                     createdAtMillis = System.currentTimeMillis(),
-                    dbSha256 = sha256Hex(liveDb),
+                    dbSha256 = sha256Hex(dbFileToArchive),
                     mediaCount = mediaFiles.size,
                 )
                 val manifestBytesSize = json.encodeToString(manifest).toByteArray(Charsets.UTF_8).size.toLong()
-                if (exceedsArchiveLimits(manifestBytesSize, liveDb, prefsFile, mediaFiles)) {
+                if (exceedsArchiveLimits(manifestBytesSize, dbFileToArchive, prefsFile, mediaFiles)) {
                     return@withLock BackupExportResult(success = false, error = BackupExportError.TOO_LARGE)
                 }
                 FileOutputStream(tempArchiveFile).use { stream ->
                     writeMeworiArchive(
                         outputStream = stream,
                         manifest = manifest,
-                        dbFile = liveDb,
+                        dbFile = dbFileToArchive,
                         prefsFile = prefsFile,
                         mediaEntries = mediaFiles,
                     )
@@ -239,6 +283,7 @@ object BackupManager {
             } catch (t: Throwable) {
                 BackupExportResult(success = false, error = classifyExportFailure(t))
             } finally {
+                snapshotDbFile.delete()
                 tempArchiveFile.delete()
                 activeBackupOperations.decrementAndGet()
             }
@@ -314,11 +359,15 @@ object BackupManager {
                 if (!result.success) {
                     return@withLock result
                 }
-                val delivered = runCatching { onArchiveReady(stagedArchive) }.getOrDefault(false)
+                val delivered = try {
+                    onArchiveReady(stagedArchive)
+                } catch (t: Throwable) {
+                    return@withLock BackupExportResult(success = false, error = classifyExportFailure(t))
+                }
                 if (delivered) {
                     result
                 } else {
-                    BackupExportResult(success = false, error = BackupExportError.FAILED)
+                    BackupExportResult(success = false, error = BackupExportError.IO_ERROR)
                 }
             } finally {
                 stagedArchive.delete()
@@ -650,6 +699,7 @@ object BackupManager {
                     existingLocalPrefsFile = targetPrefs,
                     acknowledgedSyncSignature = acknowledgedSyncSignature,
                     acknowledgedExportedAtMillis = acknowledgedExportedAtMillis,
+                    currentFilesDir = context.filesDir,
                 )
                 if (!mergedOk) {
                     return BackupImportResult(success = false, requiresRestart = false)
@@ -673,6 +723,7 @@ object BackupManager {
             rollbackDir.mkdirs()
             database.close()
             dbClosed = true
+            restartPending.set(true)
 
             // Snapshot existing live data into rollback directory before mutating anything
             val rollbackDb = File(rollbackDir, DB_ENTRY)
@@ -762,6 +813,8 @@ object BackupManager {
                     File("${targetDb.absolutePath}-journal").delete()
                     if (rollbackDb.exists()) {
                         rollbackDb.copyTo(targetDb, overwrite = true)
+                    } else {
+                        targetDb.delete()
                     }
                     if (rollbackWal.exists()) {
                         rollbackWal.copyTo(targetWal, overwrite = true)
@@ -771,6 +824,8 @@ object BackupManager {
                     }
                     if (rollbackPrefs.exists()) {
                         rollbackPrefs.copyTo(targetPrefs, overwrite = true)
+                    } else {
+                        targetPrefs.delete()
                     }
                     MEDIA_FOLDERS.forEach { folderName ->
                         val destFolder = File(context.filesDir, folderName)
@@ -1375,6 +1430,7 @@ object BackupManager {
         existingLocalPrefsFile: File,
         acknowledgedSyncSignature: String? = null,
         acknowledgedExportedAtMillis: Long? = null,
+        currentFilesDir: File? = null,
     ): Boolean = withContext(Dispatchers.IO) {
         val tempFile = File(restoredPrefsFile.parentFile, "${restoredPrefsFile.name}.merge.tmp")
         try {
@@ -1422,6 +1478,21 @@ object BackupManager {
                 merged[lastSigKey] = effectiveSig
             } else {
                 merged.remove(lastSigKey)
+            }
+
+            if (currentFilesDir != null) {
+                val defaultSoundUriKey = stringPreferencesKey("default_alarm_sound_uri")
+                val defaultSoundTitleKey = stringPreferencesKey("default_alarm_sound_title")
+                val rawDefaultSound = merged[defaultSoundUriKey]
+                if (!rawDefaultSound.isNullOrBlank()) {
+                    val rebound = rebindMediaPath(rawDefaultSound, currentFilesDir)
+                    if (rebound != null) {
+                        merged[defaultSoundUriKey] = rebound
+                    } else {
+                        merged.remove(defaultSoundUriKey)
+                        merged.remove(defaultSoundTitleKey)
+                    }
+                }
             }
 
             restoredPrefsFile.parentFile?.mkdirs()
@@ -1502,6 +1573,11 @@ object BackupManager {
         val header = ByteArray(SQLITE_HEADER_SIZE)
         val bytesRead = FileInputStream(dbFile).use { fis -> readFully(fis, header) }
         if (bytesRead < SQLITE_HEADER_SIZE) return null
+        return readSqliteUserVersionFromHeaderBytes(header)
+    }
+
+    private fun readSqliteUserVersionFromHeaderBytes(header: ByteArray): Int? {
+        if (header.size < SQLITE_HEADER_SIZE) return null
         for (i in SQLITE_MAGIC.indices) {
             if (header[i] != SQLITE_MAGIC[i]) return null
         }
@@ -1510,6 +1586,108 @@ object BackupManager {
             ((header[o + 1].toInt() and 0xFF) shl 16) or
             ((header[o + 2].toInt() and 0xFF) shl 8) or
             (header[o + 3].toInt() and 0xFF)
+    }
+
+    internal fun readSqliteUserVersionFromWal(walFile: File): Int? {
+        if (!walFile.exists() || walFile.length() < 32L) return null
+        return runCatching {
+            FileInputStream(walFile).use { fis ->
+                val walHeader = ByteArray(32)
+                if (readFully(fis, walHeader) < 32) return@use null
+                val magic = readBigEndianInt(walHeader, 0)
+                val bigEndianChecksum = when (magic) {
+                    0x377F0682 -> false
+                    0x377F0683 -> true
+                    else -> return@use null
+                }
+                val formatVersion = readBigEndianInt(walHeader, 4)
+                if (formatVersion != 3_007_000) return@use null
+                val pageSize = readBigEndianInt(walHeader, 8)
+                if (pageSize < 512 || pageSize > 65_536 || (pageSize and (pageSize - 1)) != 0) {
+                    return@use null
+                }
+                val salt1 = readBigEndianInt(walHeader, 16)
+                val salt2 = readBigEndianInt(walHeader, 20)
+                val expectedHeaderS0 = readBigEndianInt(walHeader, 24)
+                val expectedHeaderS1 = readBigEndianInt(walHeader, 28)
+                val headerCheck = walChecksum(walHeader, 0, 24, 0, 0, bigEndianChecksum)
+                if (headerCheck.first != expectedHeaderS0 || headerCheck.second != expectedHeaderS1) {
+                    return@use null
+                }
+
+                var s0 = headerCheck.first
+                var s1 = headerCheck.second
+                val frameHeader = ByteArray(24)
+                val pageBuf = ByteArray(pageSize)
+                var pendingPage1Version: Int? = null
+                var committedPage1Version: Int? = null
+
+                while (true) {
+                    if (readFully(fis, frameHeader) < 24) break
+                    if (readFully(fis, pageBuf) < pageSize) break
+                    val frameSalt1 = readBigEndianInt(frameHeader, 8)
+                    val frameSalt2 = readBigEndianInt(frameHeader, 12)
+                    if (frameSalt1 != salt1 || frameSalt2 != salt2) break
+
+                    val afterHeader = walChecksum(frameHeader, 0, 8, s0, s1, bigEndianChecksum)
+                    val afterPage = walChecksum(pageBuf, 0, pageSize, afterHeader.first, afterHeader.second, bigEndianChecksum)
+                    val expectedS0 = readBigEndianInt(frameHeader, 16)
+                    val expectedS1 = readBigEndianInt(frameHeader, 20)
+                    if (afterPage.first != expectedS0 || afterPage.second != expectedS1) break
+                    s0 = afterPage.first
+                    s1 = afterPage.second
+
+                    val pageNumber = readBigEndianInt(frameHeader, 0)
+                    val dbSizeAfterCommit = readBigEndianInt(frameHeader, 4)
+                    if (pageNumber == 1) {
+                        readSqliteUserVersionFromHeaderBytes(pageBuf)?.let { pendingPage1Version = it }
+                    }
+                    if (dbSizeAfterCommit > 0) {
+                        if (pendingPage1Version != null) {
+                            committedPage1Version = pendingPage1Version
+                        }
+                        pendingPage1Version = null
+                    }
+                }
+                committedPage1Version
+            }
+        }.getOrNull()
+    }
+
+    private fun readBigEndianInt(bytes: ByteArray, offset: Int): Int {
+        return ((bytes[offset].toInt() and 0xFF) shl 24) or
+            ((bytes[offset + 1].toInt() and 0xFF) shl 16) or
+            ((bytes[offset + 2].toInt() and 0xFF) shl 8) or
+            (bytes[offset + 3].toInt() and 0xFF)
+    }
+
+    private fun readLittleEndianInt(bytes: ByteArray, offset: Int): Int {
+        return (bytes[offset].toInt() and 0xFF) or
+            ((bytes[offset + 1].toInt() and 0xFF) shl 8) or
+            ((bytes[offset + 2].toInt() and 0xFF) shl 16) or
+            ((bytes[offset + 3].toInt() and 0xFF) shl 24)
+    }
+
+    internal fun walChecksum(
+        data: ByteArray,
+        offset: Int,
+        length: Int,
+        initS0: Int,
+        initS1: Int,
+        bigEndian: Boolean,
+    ): Pair<Int, Int> {
+        var s0 = initS0
+        var s1 = initS1
+        var i = offset
+        val end = offset + length
+        while (i + 8 <= end) {
+            val x0 = if (bigEndian) readBigEndianInt(data, i) else readLittleEndianInt(data, i)
+            val x1 = if (bigEndian) readBigEndianInt(data, i + 4) else readLittleEndianInt(data, i + 4)
+            s0 += x0 + s1
+            s1 += x1 + s0
+            i += 8
+        }
+        return s0 to s1
     }
 
     internal fun isExpectedRoomIdentityHash(userVersion: Int, identityHash: String?): Boolean {

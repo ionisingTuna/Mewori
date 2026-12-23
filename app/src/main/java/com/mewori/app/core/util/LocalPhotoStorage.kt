@@ -448,7 +448,13 @@ object LocalPhotoStorage {
     }
 
     private fun backupTempEntries(context: Context): List<File> {
-        val prefixes = listOf("mewori_export_", "mewori_restore_", "mewori_rollback_")
+        val prefixes = listOf(
+            "mewori_export_",
+            "mewori_restore_",
+            "mewori_rollback_",
+            "mewori_staged_cb_",
+            "mewori_emergency_export_",
+        )
         return context.cacheDir.listFiles { file ->
             prefixes.any { prefix -> file.name.startsWith(prefix) }
         }?.toList().orEmpty()
