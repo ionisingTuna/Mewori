@@ -68,12 +68,15 @@ object MeworiWidgetRouter {
         )
     }
 
+    private const val WIDGET_LAUNCH_REQUEST_CODE_BASE = 9_100
+
     fun launchPendingIntent(
         context: Context,
         destination: String,
         requestCode: Int,
     ): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
+            action = "com.tempestian.mewori.action.WIDGET_LAUNCH.$destination"
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_CLEAR_TOP or
                 Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -81,7 +84,7 @@ object MeworiWidgetRouter {
         }
         return PendingIntent.getActivity(
             context,
-            requestCode,
+            WIDGET_LAUNCH_REQUEST_CODE_BASE + requestCode,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -97,11 +100,19 @@ object MeworiWidgetRouter {
         val appContext = context.applicationContext
         widgetScope.launch {
             try {
-                withTimeoutOrNull(8_000L) {
-                    updateKindNow(appContext, kind, widgetIds)
+                try {
+                    withTimeoutOrNull(8_000L) {
+                        updateKindNow(appContext, kind, widgetIds)
+                    }
+                } catch (t: Throwable) {
+                    if (t is kotlinx.coroutines.CancellationException) throw t
                 }
                 if (scheduleMidnight) {
-                    scheduleMidnightRefreshNow(appContext)
+                    try {
+                        scheduleMidnightRefreshNow(appContext)
+                    } catch (t: Throwable) {
+                        if (t is kotlinx.coroutines.CancellationException) throw t
+                    }
                 }
             } finally {
                 pendingResult.finish()

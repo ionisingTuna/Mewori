@@ -155,11 +155,19 @@ class VoiceNotePlayer(private val wakeContext: Context? = null) {
                     }
                 }
             }
-            player.setOnCompletionListener {
+            player.setOnCompletionListener { mp ->
+                if (mediaPlayer !== mp) {
+                    runCatching { mp.release() }
+                    return@setOnCompletionListener
+                }
                 stop()
                 onCompleted()
             }
-            player.setOnErrorListener { _, _, _ ->
+            player.setOnErrorListener { mp, _, _ ->
+                if (mediaPlayer !== mp) {
+                    runCatching { mp.release() }
+                    return@setOnErrorListener true
+                }
                 stop()
                 onCompleted()
                 true

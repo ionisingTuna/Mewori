@@ -62,24 +62,27 @@ class AlarmPlaybackService : Service() {
     private val timeoutHandler = Handler(Looper.getMainLooper())
     private val autoStopRunnable = Runnable {
         val missedId = currentHistoryId
+        currentHistoryId = -1L
         val missedTaskId = activeTaskId
         val missedTitle = activeTitle
         val missedNotes = activeNotes
-        if (missedId > 0L) {
-            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+        val appContext = applicationContext
+        if (missedId <= 0L) {
+            recordPendingEarlyStatus(AlarmHistoryStatus.MISSED)
+        }
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            if (missedId > 0L) {
                 runCatching {
                     alarmHistoryRepository.updateStatus(missedId, AlarmHistoryStatus.MISSED)
                 }
             }
-        } else {
-            recordPendingEarlyStatus(AlarmHistoryStatus.MISSED)
+            AlarmNotificationChannels.postMissedAlarmNotification(
+                context = appContext,
+                taskId = missedTaskId,
+                title = missedTitle,
+                notes = missedNotes,
+            )
         }
-        AlarmNotificationChannels.postMissedAlarmNotification(
-            context = this@AlarmPlaybackService,
-            taskId = missedTaskId,
-            title = missedTitle,
-            notes = missedNotes,
-        )
         stopSelf()
     }
 
@@ -97,12 +100,21 @@ class AlarmPlaybackService : Service() {
         val gen = activeGeneration.incrementAndGet()
         activeRecordJob?.cancel()
         val supersededHistoryId = currentHistoryId
+        val supersededTaskId = activeTaskId
+        val supersededTitle = activeTitle
+        val supersededNotes = activeNotes
         if (supersededHistoryId > 0L) {
             serviceScope.launch {
                 withContext(NonCancellable) {
                     runCatching {
                         alarmHistoryRepository.updateStatus(supersededHistoryId, AlarmHistoryStatus.MISSED)
                     }
+                    AlarmNotificationChannels.postMissedAlarmNotification(
+                        context = applicationContext,
+                        taskId = supersededTaskId,
+                        title = supersededTitle,
+                        notes = supersededNotes,
+                    )
                 }
             }
         }
@@ -156,10 +168,13 @@ class AlarmPlaybackService : Service() {
                     )
                 }.getOrDefault(-1L)
                 if (historyId <= 0L) return@withContext
-                val earlyStatus = withContext(Dispatchers.Main.immediate) {
+                val (earlyStatus, notifySupersededMissed) = withContext(Dispatchers.Main.immediate) {
+                    if (activeGeneration.get() != gen) {
+                        return@withContext AlarmHistoryStatus.MISSED to true
+                    }
                     val pending = pendingEarlyStatus.getAndSet(null)
-                    if (pending != null || isDestroyed || activeGeneration.get() != gen) {
-                        return@withContext pending
+                    if (pending != null || isDestroyed) {
+                        return@withContext pending to false
                     }
                     currentHistoryId = historyId
                     val updatedNotification = buildAlarmNotification(
@@ -169,6 +184,7 @@ class AlarmPlaybackService : Service() {
                         notes = notes,
                         epochDay = epochDay,
                         soundUri = soundUriString,
+                        isUpdate = true,
                     )
                     getSystemService(NotificationManager::class.java)
                         ?.notify(FOREGROUND_NOTIFICATION_ID, updatedNotification)
@@ -180,12 +196,20 @@ class AlarmPlaybackService : Service() {
                         epochDay = epochDay,
                         soundUri = soundUriString,
                     )
-                    null
+                    null to false
                 }
                 if (earlyStatus != null) {
                     runCatching {
                         alarmHistoryRepository.updateStatus(historyId, earlyStatus)
                     }
+                }
+                if (notifySupersededMissed) {
+                    AlarmNotificationChannels.postMissedAlarmNotification(
+                        context = applicationContext,
+                        taskId = taskId,
+                        title = title,
+                        notes = notes,
+                    )
                 }
             }
         }
@@ -244,9 +268,10 @@ class AlarmPlaybackService : Service() {
         notes: String,
         epochDay: Long,
         soundUri: String?,
+        isUpdate: Boolean = false,
     ): android.app.Notification {
         val alertIntent = createFullScreenPendingIntent(taskId, historyId, title, notes, epochDay, soundUri)
-        return NotificationCompat.Builder(this, AlarmNotificationChannels.ALARM_CHANNEL_ID)
+        val builder = NotificationCompat.Builder(this, AlarmNotificationChannels.ALARM_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_alarm_notification)
             .setContentTitle(title)
             .setContentText(
@@ -257,8 +282,13 @@ class AlarmPlaybackService : Service() {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setAutoCancel(false)
+            .setOnlyAlertOnce(true)
             .setContentIntent(alertIntent)
             .setFullScreenIntent(alertIntent, true)
+        if (isUpdate) {
+            builder.setSilent(true)
+        }
+        return builder
             .addAction(
                 0,
                 getString(R.string.alarm_action_dismiss),
@@ -537,6 +567,12 @@ class AlarmPlaybackService : Service() {
 
         fun recordPendingEarlyStatus(status: AlarmHistoryStatus) {
             pendingEarlyStatus.set(status)
+        }
+
+        fun clearActiveHistoryId(expectedHistoryId: Long) {
+            if (expectedHistoryId <= 0L || currentHistoryId == expectedHistoryId) {
+                currentHistoryId = -1L
+            }
         }
     }
 }

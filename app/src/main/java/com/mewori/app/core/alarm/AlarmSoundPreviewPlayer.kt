@@ -133,6 +133,7 @@ class AlarmSoundPreviewPlayer(
                         onStopped = onStopped,
                     )
                     if (!fallbackStarted) {
+                        onStoppedCallback = onStopped
                         stop()
                     }
                 } else {

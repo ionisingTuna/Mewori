@@ -13,12 +13,14 @@ import com.mewori.app.R
 import com.mewori.app.core.util.AppLocaleManager
 
 object AlarmNotificationChannels {
-    const val ALARM_CHANNEL_ID = "mewori_alarm_channel"
+    private const val LEGACY_ALARM_CHANNEL_ID = "mewori_alarm_channel"
+    const val ALARM_CHANNEL_ID = "mewori_alarm_channel_v2"
     const val MISSED_ALARM_CHANNEL_ID = "mewori_missed_alarm_channel"
     private const val MISSED_NOTIFICATION_BASE_ID = 4600
 
     fun createAll(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        runCatching { manager.deleteNotificationChannel(LEGACY_ALARM_CHANNEL_ID) }
 
         val alarmAudioAttributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ALARM)
@@ -32,7 +34,7 @@ object AlarmNotificationChannels {
         ).apply {
             description = context.getString(R.string.channel_alarms_desc)
             setSound(null, alarmAudioAttributes)
-            enableVibration(true)
+            enableVibration(false)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             setBypassDnd(true)
         }

@@ -314,8 +314,8 @@ class AlarmSchedulerLogicTest {
     @Test
     fun bootCompletedReceiver_supportsQuickbootAndDropsLockedBootCompleted() {
         assertTrue(BootCompletedReceiver.isSupportedAction("android.intent.action.BOOT_COMPLETED", 34))
-        assertTrue(BootCompletedReceiver.isSupportedAction(BootCompletedReceiver.ACTION_QUICKBOOT_POWERON, 34))
-        assertTrue(BootCompletedReceiver.isSupportedAction(BootCompletedReceiver.ACTION_HTC_QUICKBOOT_POWERON, 34))
+        assertFalse(BootCompletedReceiver.isSupportedAction(BootCompletedReceiver.ACTION_QUICKBOOT_POWERON, 34))
+        assertFalse(BootCompletedReceiver.isSupportedAction(BootCompletedReceiver.ACTION_HTC_QUICKBOOT_POWERON, 34))
         assertFalse(BootCompletedReceiver.isSupportedAction("android.intent.action.LOCKED_BOOT_COMPLETED", 34))
         assertFalse(BootCompletedReceiver.isSupportedAction(null, 34))
     }

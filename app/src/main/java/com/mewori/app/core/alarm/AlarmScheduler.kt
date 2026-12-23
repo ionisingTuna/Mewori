@@ -254,8 +254,9 @@ class AlarmScheduler @Inject constructor(
             if (useAlarmClock) {
                 val showIntent = PendingIntent.getActivity(
                     context,
-                    requestCode,
+                    REQUEST_CODE_ALARM_CLOCK_SHOW,
                     Intent(context, MainActivity::class.java).apply {
+                        action = ACTION_ALARM_CLOCK_SHOW
                         flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                             Intent.FLAG_ACTIVITY_CLEAR_TOP or
                             Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -294,6 +295,8 @@ class AlarmScheduler @Inject constructor(
     }
 
     companion object {
+        private const val REQUEST_CODE_ALARM_CLOCK_SHOW = 3_000_000
+        private const val ACTION_ALARM_CLOCK_SHOW = "com.tempestian.mewori.action.ALARM_CLOCK_SHOW"
         private const val MAX_SPECIAL_DAY_OFFSETS = 14
         private const val MAX_REPEATING_SKIP_OCCURRENCES = 366
         internal const val MISSED_ALARM_LOOKBACK_MS = 24L * 60L * 60L * 1000L

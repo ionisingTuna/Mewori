@@ -93,8 +93,6 @@ class BootCompletedReceiver : BroadcastReceiver() {
 
         private val VALID_ACTIONS = setOf(
             Intent.ACTION_BOOT_COMPLETED,
-            ACTION_QUICKBOOT_POWERON,
-            ACTION_HTC_QUICKBOOT_POWERON,
             Intent.ACTION_MY_PACKAGE_REPLACED,
             Intent.ACTION_DATE_CHANGED,
             Intent.ACTION_TIME_CHANGED,

@@ -16,10 +16,18 @@ class WidgetMidnightRefreshReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
-                withTimeoutOrNull(8_000L) {
-                    MeworiWidgetRouter.updateAllNow(context)
+                try {
+                    withTimeoutOrNull(8_000L) {
+                        MeworiWidgetRouter.updateAllNow(context)
+                    }
+                } catch (t: Throwable) {
+                    if (t is kotlinx.coroutines.CancellationException) throw t
                 }
-                MeworiWidgetRouter.scheduleMidnightRefreshNow(context)
+                try {
+                    MeworiWidgetRouter.scheduleMidnightRefreshNow(context)
+                } catch (t: Throwable) {
+                    if (t is kotlinx.coroutines.CancellationException) throw t
+                }
             } finally {
                 pendingResult.finish()
             }

@@ -148,6 +148,8 @@ class AlarmReceiver : BroadcastReceiver() {
                 val effectiveHistoryId = if (historyId > 0L) historyId else AlarmPlaybackService.currentHistoryId
                 if (effectiveHistoryId <= 0L) {
                     AlarmPlaybackService.recordPendingEarlyStatus(AlarmHistoryStatus.DISMISSED)
+                } else {
+                    AlarmPlaybackService.clearActiveHistoryId(effectiveHistoryId)
                 }
                 context.stopService(Intent(context, AlarmPlaybackService::class.java))
                 if (effectiveHistoryId > 0L) {
@@ -173,6 +175,8 @@ class AlarmReceiver : BroadcastReceiver() {
                 val effectiveHistoryId = if (historyId > 0L) historyId else AlarmPlaybackService.currentHistoryId
                 if (effectiveHistoryId <= 0L) {
                     AlarmPlaybackService.recordPendingEarlyStatus(AlarmHistoryStatus.SNOOZED)
+                } else {
+                    AlarmPlaybackService.clearActiveHistoryId(effectiveHistoryId)
                 }
                 context.stopService(Intent(context, AlarmPlaybackService::class.java))
                 val snoozeMinutes = intent.getIntExtra(AlarmExtras.EXTRA_SNOOZE_MINUTES, -1)
