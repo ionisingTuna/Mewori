@@ -425,6 +425,7 @@
 
     <string name="app_lock_prompt_title">Mewori entsperren</string>
     <string name="app_lock_prompt_subtitle">Mit Fingerabdruck, Gesicht oder Geräte-PIN bestätigen.</string>
+    <string name="app_lock_use_device_credential">PIN / Muster nutzen</string>
     <string name="app_lock_screen_title">Mewori ist gesperrt</string>
     <string name="app_lock_screen_desc">Bestätige deine Identität, um dein Notizbuch zu öffnen.</string>
     <string name="app_lock_unlock_button">Entsperren</string>
@@ -707,6 +708,7 @@
     <string name="confirm_delete_reference_message">Diese Erinnerungsverknüpfung entfernen?</string>
     <string name="confirm_delete_cycle_log_message">Möchtest du diesen Periodeneintrag wirklich löschen?</string>
     <string name="confirm_delete_notification_message">Diesen Benachrichtigungseintrag löschen?</string>
+    <string name="confirm_clear_all_notifications_message">Alle Einträge im Benachrichtigungsverlauf löschen?</string>
     <string name="confirm_delete_extra_page_message">Diese Zusatzseite samt Notizen und Stickern löschen?</string>
     <string name="confirm_discard_draft_title">Änderungen verwerfen?</string>
     <string name="confirm_discard_draft_message">Es gibt ungespeicherten Text. Wirklich ohne Speichern schließen?</string>

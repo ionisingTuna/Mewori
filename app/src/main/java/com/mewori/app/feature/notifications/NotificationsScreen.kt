@@ -46,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.mewori.app.R
 import com.mewori.app.core.util.LocalCalendarSystem
+import com.mewori.app.core.util.LocalIsAppLocked
 import com.mewori.app.core.util.LocalUse24HourTime
 import com.mewori.app.core.util.MeworiDateFormatter
 import com.mewori.app.data.local.datastore.CalendarSystem
@@ -72,9 +73,10 @@ fun NotificationsScreen(
     var showClearAllConfirm by remember { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
+    val isAppLocked = LocalIsAppLocked.current
     val hasUnread = items.any { !it.isRead }
-    LaunchedEffect(lifecycleOwner, hasUnread) {
-        if (!hasUnread) return@LaunchedEffect
+    LaunchedEffect(lifecycleOwner, hasUnread, isAppLocked) {
+        if (!hasUnread || isAppLocked) return@LaunchedEffect
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             viewModel.markAllAsRead()
         }
@@ -173,7 +175,7 @@ fun NotificationsScreen(
 
     if (showClearAllConfirm) {
         ConfirmDeleteDialog(
-            message = stringResource(id = R.string.confirm_delete_notification_message),
+            message = stringResource(id = R.string.confirm_clear_all_notifications_message),
             confirmLabel = stringResource(id = R.string.notifications_clear_all),
             onConfirm = {
                 viewModel.onClearAll()

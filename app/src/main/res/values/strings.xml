@@ -425,6 +425,7 @@
 
     <string name="app_lock_prompt_title">Unlock Mewori</string>
     <string name="app_lock_prompt_subtitle">Verify with fingerprint, face, or device PIN.</string>
+    <string name="app_lock_use_device_credential">Use PIN / Pattern</string>
     <string name="app_lock_screen_title">Mewori is Locked</string>
     <string name="app_lock_screen_desc">Authenticate to open your personal notebook.</string>
     <string name="app_lock_unlock_button">Unlock</string>
@@ -707,6 +708,7 @@
     <string name="confirm_delete_reference_message">Remove this linked memory reference?</string>
     <string name="confirm_delete_cycle_log_message">Are you sure you want to delete this period record?</string>
     <string name="confirm_delete_notification_message">Delete this notification entry?</string>
+    <string name="confirm_clear_all_notifications_message">Delete all notification history entries?</string>
     <string name="confirm_delete_extra_page_message">Delete this extra page and all notes or stickers on it?</string>
     <string name="confirm_discard_draft_title">Discard Changes?</string>
     <string name="confirm_discard_draft_message">You have unsaved text. Are you sure you want to close without saving?</string>

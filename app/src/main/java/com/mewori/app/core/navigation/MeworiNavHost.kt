@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -104,6 +105,18 @@ fun MeworiNavHost(
         onConsumeWidgetDestination()
     }
 
+    fun navigateSingleTop(route: Any) {
+        navController.navigate(route) {
+            launchSingleTop = true
+        }
+    }
+
+    fun popBackSafely() {
+        if (navController.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) {
+            navController.popBackStack()
+        }
+    }
+
     Scaffold(
         modifier = modifier,
         containerColor = colors.paperCream,
@@ -174,37 +187,25 @@ fun MeworiNavHost(
             composable<CalendarRoute> {
                 CalendarScreen(
                     onDayClick = { epochDay ->
-                        navController.navigate(DailyPageRoute(epochDay = epochDay)) {
-                            launchSingleTop = true
-                        }
+                        navigateSingleTop(DailyPageRoute(epochDay = epochDay))
                     },
                     onOpenDiaryDay = { epochDay ->
-                        navController.navigate(DiaryEntryRoute(epochDay = epochDay)) {
-                            launchSingleTop = true
-                        }
+                        navigateSingleTop(DiaryEntryRoute(epochDay = epochDay))
                     },
                     onSearchClick = {
-                        navController.navigate(SearchRoute) {
-                            launchSingleTop = true
-                        }
+                        navigateSingleTop(SearchRoute)
                     },
                     onGalleryClick = {
-                        navController.navigate(MediaGalleryRoute) {
-                            launchSingleTop = true
-                        }
+                        navigateSingleTop(MediaGalleryRoute)
                     },
                     onUpcomingClick = {
                         navigateTopTab(UpcomingRoute)
                     },
                     onNotificationsClick = {
-                        navController.navigate(NotificationsRoute) {
-                            launchSingleTop = true
-                        }
+                        navigateSingleTop(NotificationsRoute)
                     },
                     onSettingsClick = {
-                        navController.navigate(SettingsRoute) {
-                            launchSingleTop = true
-                        }
+                        navigateSingleTop(SettingsRoute)
                     },
                 )
             }
@@ -212,55 +213,55 @@ fun MeworiNavHost(
             composable<DiaryRoute> {
                 DiaryScreen(
                     onOpenEntry = { epochDay ->
-                        navController.navigate(DiaryEntryRoute(epochDay = epochDay))
+                        navigateSingleTop(DiaryEntryRoute(epochDay = epochDay))
                     },
                     onSearchClick = {
-                        navController.navigate(SearchRoute)
+                        navigateSingleTop(SearchRoute)
                     },
                     onGalleryClick = {
-                        navController.navigate(MediaGalleryRoute)
+                        navigateSingleTop(MediaGalleryRoute)
                     },
                 )
             }
 
             composable<DiaryEntryRoute> {
                 DiaryEntryScreen(
-                    onBackClick = { navController.popBackStack() },
+                    onBackClick = ::popBackSafely,
                     onOpenPlannerDay = { epochDay ->
-                        navController.navigate(DailyPageRoute(epochDay = epochDay))
+                        navigateSingleTop(DailyPageRoute(epochDay = epochDay))
                     },
                 )
             }
 
             composable<DailyPageRoute> {
                 DailyPageScreen(
-                    onBackClick = { navController.popBackStack() },
+                    onBackClick = ::popBackSafely,
                 )
             }
 
             composable<SearchRoute> {
                 SearchScreen(
-                    onBackClick = { navController.popBackStack() },
+                    onBackClick = ::popBackSafely,
                     onOpenDayClick = { epochDay ->
-                        navController.navigate(DailyPageRoute(epochDay = epochDay))
+                        navigateSingleTop(DailyPageRoute(epochDay = epochDay))
                     },
                     onOpenDiaryClick = { epochDay ->
-                        navController.navigate(DiaryEntryRoute(epochDay = epochDay))
+                        navigateSingleTop(DiaryEntryRoute(epochDay = epochDay))
                     },
                 )
             }
 
             composable<MediaGalleryRoute> {
                 MediaGalleryScreen(
-                    onBackClick = { navController.popBackStack() },
+                    onBackClick = ::popBackSafely,
                     onSearchClick = {
-                        navController.navigate(SearchRoute)
+                        navigateSingleTop(SearchRoute)
                     },
                     onOpenDayClick = { epochDay ->
-                        navController.navigate(DailyPageRoute(epochDay = epochDay))
+                        navigateSingleTop(DailyPageRoute(epochDay = epochDay))
                     },
                     onOpenDiaryClick = { epochDay ->
-                        navController.navigate(DiaryEntryRoute(epochDay = epochDay))
+                        navigateSingleTop(DiaryEntryRoute(epochDay = epochDay))
                     },
                 )
             }
@@ -269,23 +270,23 @@ fun MeworiNavHost(
                 UpcomingEventsScreen(
                     onBackClick = null,
                     onOpenDayClick = { epochDay ->
-                        navController.navigate(DailyPageRoute(epochDay = epochDay))
+                        navigateSingleTop(DailyPageRoute(epochDay = epochDay))
                     },
                 )
             }
 
             composable<NotificationsRoute> {
                 NotificationsScreen(
-                    onBackClick = { navController.popBackStack() },
+                    onBackClick = ::popBackSafely,
                     onOpenDayClick = { epochDay ->
-                        navController.navigate(DailyPageRoute(epochDay = epochDay))
+                        navigateSingleTop(DailyPageRoute(epochDay = epochDay))
                     },
                 )
             }
 
             composable<SettingsRoute> {
                 SettingsScreen(
-                    onBackClick = { navController.popBackStack() },
+                    onBackClick = ::popBackSafely,
                     onAppLockSessionUnlocked = onAppLockSessionUnlocked,
                     isAppLocked = isAppLocked,
                 )

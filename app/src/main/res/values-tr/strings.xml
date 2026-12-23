@@ -425,6 +425,7 @@
 
     <string name="app_lock_prompt_title">Mewori Kilidini Aç</string>
     <string name="app_lock_prompt_subtitle">Parmak izi, yüz tanıma veya cihaz PIN\'i ile doğrula.</string>
+    <string name="app_lock_use_device_credential">PIN / Desen Kullan</string>
     <string name="app_lock_screen_title">Mewori Kilitli</string>
     <string name="app_lock_screen_desc">Kişisel defterini açmak için kimliğini doğrula.</string>
     <string name="app_lock_unlock_button">Kilidi Aç</string>
@@ -707,6 +708,7 @@
     <string name="confirm_delete_reference_message">Bu anı bağlantısı kaldırılsın mı?</string>
     <string name="confirm_delete_cycle_log_message">Bu regl kaydını silmek istediğine emin misin?</string>
     <string name="confirm_delete_notification_message">Bu bildirim kaydı silinsin mi?</string>
+    <string name="confirm_clear_all_notifications_message">Tüm bildirim geçmişi kayıtları silinsin mi?</string>
     <string name="confirm_delete_extra_page_message">Bu ek sayfa ve üzerindeki tüm notlar/çıkartmalar silinsin mi?</string>
     <string name="confirm_discard_draft_title">Değişiklikler Silinsin mi?</string>
     <string name="confirm_discard_draft_message">Kaydedilmemiş metin var. Kaydetmeden kapatmak istediğine emin misin?</string>

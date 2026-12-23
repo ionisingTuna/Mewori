@@ -30,10 +30,16 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -47,12 +53,20 @@ import com.mewori.app.core.alarm.AlarmScheduler
 import com.mewori.app.core.util.AutoBackupSyncManager
 import com.mewori.app.core.util.BackupManager
 import com.mewori.app.core.util.LocalCalendarSystem
+import com.mewori.app.core.util.LocalIsAppLocked
 import com.mewori.app.core.util.LocalUse24HourTime
 import com.mewori.app.core.util.MeworiDateFormatter
 import com.mewori.app.core.util.RemoteSyncBackupInfo
 import com.mewori.app.data.local.db.MeworiDatabase
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -95,10 +109,10 @@ class MainActivity : ComponentActivity() {
     lateinit var alarmScheduler: AlarmScheduler
 
     private var isUnlocked by mutableStateOf(false)
+    private var isDeviceSecure by mutableStateOf(false)
     private var pendingWidgetRequest by mutableStateOf<WidgetNavRequest?>(null)
     private var authCancellationSignal: CancellationSignal? = null
     private var pendingAutoImportBackup by mutableStateOf<RemoteSyncBackupInfo?>(null)
-    private var hasCheckedAutoImportThisSession = false
     private var detectedDowngradeSchemaVersion by mutableStateOf<Int?>(null)
     private var emergencyBackupStatusRes by mutableStateOf<Int?>(null)
     private var emergencyBackupBusy by mutableStateOf(false)
@@ -145,6 +159,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        isDeviceSecure = AppLockHelper.isDeviceSecure(this)
         if (detectedDowngradeSchemaVersion != null) return
         MeworiWidgetRouter.requestUpdateAll(this)
         MeworiWidgetRouter.scheduleMidnightRefresh(this)
@@ -212,6 +227,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         detectedDowngradeSchemaVersion = BackupManager.detectInstalledDatabaseDowngradeVersion(this)
         isUnlocked = savedInstanceState?.getBoolean(STATE_IS_UNLOCKED, false) ?: false
+        isDeviceSecure = AppLockHelper.isDeviceSecure(this)
         volumeControlStream = AudioManager.STREAM_MUSIC
         val restoredWidgetDest = savedInstanceState?.getString(STATE_WIDGET_DESTINATION)
         if (!restoredWidgetDest.isNullOrBlank()) {
@@ -290,7 +306,7 @@ class MainActivity : ComponentActivity() {
                 AppIconManager.applyTaskDescription(this@MainActivity, resolvedIconVariant)
             }
 
-            val needsLock = prefs.appLockEnabled && !isUnlocked && AppLockHelper.isDeviceSecure(this)
+            val needsLock = prefs.appLockEnabled && !isUnlocked && isDeviceSecure
 
             LaunchedEffect(needsLock) {
                 if (needsLock) {
@@ -298,14 +314,24 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            LaunchedEffect(needsLock, detectedDowngradeSchemaVersion, prefs.autoBackupEnabled, prefs.autoBackupFolderUri) {
+            val autoImportBusy by autoImportBusyFlow.collectAsStateWithLifecycle()
+            val autoImportErrorRes by autoImportErrorResFlow.collectAsStateWithLifecycle()
+
+            LaunchedEffect(
+                needsLock,
+                detectedDowngradeSchemaVersion,
+                autoImportBusy,
+                prefs.autoBackupEnabled,
+                prefs.autoBackupFolderUri,
+            ) {
                 if (!needsLock &&
                     detectedDowngradeSchemaVersion == null &&
-                    !hasCheckedAutoImportThisSession &&
+                    !autoImportBusy &&
+                    !BackupManager.isOperationInFlight &&
                     prefs.autoBackupEnabled &&
-                    !prefs.autoBackupFolderUri.isNullOrBlank()
+                    !prefs.autoBackupFolderUri.isNullOrBlank() &&
+                    autoImportCheckedSession.compareAndSet(false, true)
                 ) {
-                    hasCheckedAutoImportThisSession = true
                     val newer = AutoBackupSyncManager.findNewerRemoteBackup(
                         context = applicationContext,
                         treeUriString = prefs.autoBackupFolderUri,
@@ -318,11 +344,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            val mainScope = rememberCoroutineScope()
-
             CompositionLocalProvider(
                 LocalCalendarSystem provides prefs.calendarSystem,
                 LocalUse24HourTime provides prefs.use24HourTime,
+                LocalIsAppLocked provides needsLock,
             ) {
             MeworiTheme(
                 darkTheme = darkTheme,
@@ -340,7 +365,9 @@ class MainActivity : ComponentActivity() {
                             statusResId = emergencyBackupStatusRes,
                             onExportBackup = {
                                 val fileName = "mewori_emergency_backup_${java.time.LocalDate.now()}.${BackupManager.BACKUP_EXTENSION}"
-                                emergencyExportLauncher.launch(fileName)
+                                runCatching { emergencyExportLauncher.launch(fileName) }.onFailure {
+                                    emergencyBackupStatusRes = R.string.settings_backup_failed
+                                }
                             },
                         )
                     } else {
@@ -402,19 +429,38 @@ class MainActivity : ComponentActivity() {
                             confirmButton = {
                                 TextButton(
                                     onClick = {
+                                        if (autoImportBusyFlow.value || BackupManager.isOperationInFlight) return@TextButton
                                         pendingAutoImportBackup = null
-                                        mainScope.launch {
-                                            val result = BackupManager.importBackupWithResult(
-                                                context = applicationContext,
-                                                database = database,
-                                                sourceUri = remoteBackup.documentUri,
-                                                alarmScheduler = alarmScheduler,
-                                                password = null,
-                                                acknowledgedSyncSignature = remoteBackup.signature,
-                                                acknowledgedExportedAtMillis = remoteBackup.lastModifiedMillis,
-                                            )
+                                        autoImportBusyFlow.value = true
+                                        autoImportErrorResFlow.value = null
+                                        val appContext = applicationContext
+                                        val db = database
+                                        val scheduler = alarmScheduler
+                                        autoImportScope.launch {
+                                            val result = withContext(NonCancellable) {
+                                                BackupManager.importBackupWithResult(
+                                                    context = appContext,
+                                                    database = db,
+                                                    sourceUri = remoteBackup.documentUri,
+                                                    alarmScheduler = scheduler,
+                                                    password = null,
+                                                    acknowledgedSyncSignature = remoteBackup.signature,
+                                                    acknowledgedExportedAtMillis = remoteBackup.lastModifiedMillis,
+                                                )
+                                            }
                                             if (result.requiresRestart) {
-                                                BackupManager.restartApp(applicationContext)
+                                                withContext(NonCancellable) {
+                                                    BackupManager.restartApp(appContext)
+                                                }
+                                            } else {
+                                                autoImportBusyFlow.value = false
+                                                if (!result.success) {
+                                                    autoImportErrorResFlow.value = when (result.error) {
+                                                        com.mewori.app.core.util.BackupImportError.TOO_LARGE ->
+                                                            R.string.settings_backup_too_large
+                                                        else -> R.string.settings_backup_failed
+                                                    }
+                                                }
                                             }
                                         }
                                     },
@@ -429,7 +475,7 @@ class MainActivity : ComponentActivity() {
                                 TextButton(
                                     onClick = {
                                         pendingAutoImportBackup = null
-                                        mainScope.launch {
+                                        lifecycleScope.launch {
                                             userPreferencesDataStore.acknowledgeAutoImportSignature(remoteBackup.signature)
                                         }
                                     },
@@ -437,6 +483,65 @@ class MainActivity : ComponentActivity() {
                                     Text(
                                         text = stringResource(id = R.string.auto_import_action_ignore),
                                         color = dialogColors.inkSecondary,
+                                    )
+                                }
+                            },
+                        )
+                    }
+                    if (autoImportBusy) {
+                        val busyColors = MeworiThemeTokens.colors
+                        Dialog(
+                            onDismissRequest = {},
+                            properties = DialogProperties(
+                                dismissOnBackPress = false,
+                                dismissOnClickOutside = false,
+                            ),
+                        ) {
+                            Surface(
+                                shape = MaterialTheme.shapes.medium,
+                                color = busyColors.paperSurface,
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(22.dp),
+                                        strokeWidth = 2.5.dp,
+                                        color = busyColors.sakuraDeep,
+                                    )
+                                    Spacer(modifier = Modifier.width(14.dp))
+                                    Text(
+                                        text = stringResource(id = R.string.settings_backup_busy),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = busyColors.inkPrimary,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    autoImportErrorRes?.let { errorRes ->
+                        val errColors = MeworiThemeTokens.colors
+                        AlertDialog(
+                            onDismissRequest = { autoImportErrorResFlow.value = null },
+                            containerColor = errColors.paperSurface,
+                            title = {
+                                Text(
+                                    text = stringResource(id = R.string.auto_import_prompt_title),
+                                    color = errColors.inkPrimary,
+                                )
+                            },
+                            text = {
+                                Text(
+                                    text = stringResource(id = errorRes),
+                                    color = errColors.inkSecondary,
+                                )
+                            },
+                            confirmButton = {
+                                TextButton(onClick = { autoImportErrorResFlow.value = null }) {
+                                    Text(
+                                        text = stringResource(id = R.string.action_ok),
+                                        color = errColors.sakuraDeep,
                                     )
                                 }
                             },
@@ -454,6 +559,10 @@ class MainActivity : ComponentActivity() {
     )
 
     companion object {
+        private val autoImportScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        private val autoImportBusyFlow = MutableStateFlow(false)
+        private val autoImportErrorResFlow = MutableStateFlow<Int?>(null)
+        private val autoImportCheckedSession = AtomicBoolean(false)
         private const val STATE_IS_UNLOCKED = "mewori_is_unlocked"
         private const val STATE_WIDGET_DESTINATION = "mewori_widget_dest"
         private const val STATE_WIDGET_NONCE = "mewori_widget_nonce"
