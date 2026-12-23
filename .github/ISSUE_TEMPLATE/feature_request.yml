@@ -1,0 +1,50 @@
+name: Feature Request
+description: Suggest a new capability, sticker pack idea, or UX improvement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Mewori is strictly **local-first, private, and offline-friendly** (no accounts, no cloud servers, no ads, no tracking).
+        Share your idea below!
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Feature Area
+      options:
+        - Calendar & Calendar Systems
+        - Daily Planner (Notes / Drawing / Templates)
+        - Personal Diary & Backlinks
+        - Tasks, Reminders & Alarms
+        - Cycle Tracker
+        - Stickers, Fonts & Themes
+        - Home-Screen Widgets
+        - Backup, Restore & Sync Folder
+        - Search, Gallery & Settings
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Use Case
+      description: What workflow or pain point would this improve?
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed Solution
+      description: Describe how you envision this working in Mewori.
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional Context or Mockups (Optional)
+      description: Add sketches, screenshots, or examples if helpful.

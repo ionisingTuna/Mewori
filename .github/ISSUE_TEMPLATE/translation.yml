@@ -1,0 +1,31 @@
+name: Translation / Localization
+description: Fix a wording issue in EN/TR/DE or propose a new language for Mewori
+title: "[Translation]: "
+labels: ["translation"]
+body:
+  - type: input
+    id: language
+    attributes:
+      label: Language
+      placeholder: "e.g., German (de), Turkish (tr), French (fr)"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: request_type
+    attributes:
+      label: Type of Request
+      options:
+        - Fix typo or awkward wording in an existing language
+        - Propose or contribute a new language
+        - Missing or mismatched string / date format
+    validations:
+      required: true
+
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: List the screen, current text (or string key in strings.xml), and suggested translation.
+    validations:
+      required: true

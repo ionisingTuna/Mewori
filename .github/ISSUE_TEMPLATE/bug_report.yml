@@ -1,0 +1,89 @@
+name: Bug Report
+description: Report a crash, incorrect behavior, or visual glitch in Mewori
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve Mewori! Please fill out the details below so we can reproduce and fix the issue quickly.
+        If this is a security vulnerability, please report it privately via **Security → Advisories** instead.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected Area
+      options:
+        - Calendar
+        - Daily Planner (Notes / Tasks / Drawing / Stickers)
+        - Personal Diary (Entries / Extra Pages / Backlinks)
+        - Planned & Reminders / Cycle Tracker
+        - Alarms & Notifications
+        - Media / Voice Notes / Gallery
+        - Home-Screen Widgets
+        - Backup & Restore / Auto-Backup
+        - App Lock / Privacy / Settings
+        - Theme / AMOLED / Localization
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: app_version
+    attributes:
+      label: Mewori Version
+      description: Found at the bottom of Settings (e.g., 0.6.1)
+      placeholder: "0.6.1"
+    validations:
+      required: true
+
+  - type: input
+    id: device_android
+    attributes:
+      label: Device & Android Version
+      placeholder: "e.g., Pixel 7 / Samsung S23, Android 14 (One UI 6.1)"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear and concise description of the bug.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Open ...
+        2. Tap on ...
+        3. Observe ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected Behavior
+      description: What did you expect to happen instead?
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs_screenshots
+    attributes:
+      label: Screenshots, Screen Recording, or Logs (Optional)
+      description: Attach screenshots or paste relevant logcat output if available.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I tested on the latest GitHub Release or main build.
+          required: false
+        - label: I searched existing issues to confirm this is not a duplicate.
+          required: true

@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a Security Vulnerability
+    url: https://github.com/tempestian/Mewori/security/advisories/new
+    about: Please report security issues privately instead of opening a public issue.
+  - name: Questions & Ideas (GitHub Discussions)
+    url: https://github.com/tempestian/Mewori/discussions
+    about: Ask questions, share sticker/theme ideas, or discuss workflows with the community.
+  - name: Latest Releases & Changelogs
+    url: https://github.com/tempestian/Mewori/releases
+    about: Check if your issue is already fixed in the newest Mewori release.
