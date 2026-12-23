@@ -84,6 +84,7 @@ fun DiaryScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+    com.mewori.app.ui.components.ObserveMidnightDateChange(onDateChanged = viewModel::onRefreshToday)
     val currentLocale = androidx.compose.ui.text.intl.Locale.current.platformLocale
     val calendarSystem = LocalCalendarSystem.current
 

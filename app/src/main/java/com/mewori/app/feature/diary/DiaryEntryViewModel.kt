@@ -8,6 +8,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
+import com.mewori.app.core.alarm.AlarmSoundPickerHelper
 import com.mewori.app.core.navigation.DiaryEntryRoute
 import com.mewori.app.core.util.LocalPhotoStorage
 import com.mewori.app.core.util.ThemePrefsCache
@@ -48,8 +49,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
+import java.util.Collections
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 
@@ -325,6 +329,9 @@ class DiaryEntryViewModel @Inject constructor(
                     emptyList()
                 }
 
+                val diaryMedia = core.allMedia.filter { it.pageIndex == DIARY_MEDIA_PAGE_INDEX }
+                val diaryVoices = core.allVoices.filter { it.pageIndex == DIARY_MEDIA_PAGE_INDEX }
+
                 DiaryEntryUiState(
                     epochDay = epochDay,
                     date = LocalDate.ofEpochDay(epochDay),
@@ -335,13 +342,17 @@ class DiaryEntryViewModel @Inject constructor(
                     ),
                     extraPages = core.extraPages,
                     activePageSlot = core.activePageSlot,
-                    mediaAttachments = core.allMedia.filter { it.pageIndex == DIARY_MEDIA_PAGE_INDEX },
-                    voiceNotes = core.allVoices.filter { it.pageIndex == DIARY_MEDIA_PAGE_INDEX },
+                    mediaAttachments = diaryMedia,
+                    voiceNotes = diaryVoices,
                     stickers = core.stickers,
                     outgoingReferences = resolvedOutgoing,
                     incomingReferences = resolvedIncoming,
                     linkableDays = linkable,
-                    hasPersistedEntry = core.persisted != null,
+                    hasPersistedEntry = core.persisted != null ||
+                        core.extraPages.isNotEmpty() ||
+                        diaryMedia.isNotEmpty() ||
+                        diaryVoices.isNotEmpty() ||
+                        core.stickers.isNotEmpty(),
                     defaultFontAssetName = core.defaultFontAssetName,
                     diaryPaperStyle = core.diaryPaperStyle,
                     showCornerCat = core.showCornerCat,
@@ -392,10 +403,14 @@ class DiaryEntryViewModel @Inject constructor(
 
     fun onAddExtraPage() {
         val epochDay = epochDayFlow.value
-        val nextSlot = uiState.value.extraPages.size + 1
-        viewModelScope.launch {
-            diaryRepository.addExtraPage(epochDay)
-            activePageSlotFlow.value = nextSlot
+        diaryPersistScope.launch {
+            diaryPersistMutex.withLock {
+                diaryRepository.addExtraPage(epochDay)
+                val updatedCount = diaryRepository.observeExtraPages(epochDay).first().size
+                if (epochDayFlow.value == epochDay) {
+                    activePageSlotFlow.value = updatedCount.coerceAtLeast(1)
+                }
+            }
         }
     }
 
@@ -405,7 +420,9 @@ class DiaryEntryViewModel @Inject constructor(
         content: String,
     ) {
         diaryPersistScope.launch {
-            diaryRepository.saveExtraPageContent(targetEpochDay, pageIndex, content)
+            diaryPersistMutex.withLock {
+                diaryRepository.saveExtraPageContent(targetEpochDay, pageIndex, content)
+            }
         }
     }
 
@@ -419,14 +436,18 @@ class DiaryEntryViewModel @Inject constructor(
         val epochDay = state.epochDay
         val stickerPageIndex = state.stickerPageIndexForSlot(state.activePageSlot)
         val targetSlot = (state.activePageSlot - 1).coerceAtLeast(0)
-        diaryPersistScope.launch {
-            diaryRepository.deleteExtraPage(epochDay, extra.pageIndex)
-            stickerRepository.deleteStickersForPage(
-                epochDay = epochDay,
-                pageIndex = stickerPageIndex,
-                surfaceType = StickerSurfaceType.DIARY,
-            )
+        if (epochDayFlow.value == epochDay) {
             activePageSlotFlow.value = targetSlot
+        }
+        diaryPersistScope.launch {
+            diaryPersistMutex.withLock {
+                diaryRepository.deleteExtraPage(epochDay, extra.pageIndex)
+                stickerRepository.deleteStickersForPage(
+                    epochDay = epochDay,
+                    pageIndex = stickerPageIndex,
+                    surfaceType = StickerSurfaceType.DIARY,
+                )
+            }
         }
     }
 
@@ -455,14 +476,16 @@ class DiaryEntryViewModel @Inject constructor(
         targetEpochDay: Long = epochDayFlow.value,
     ) {
         diaryPersistScope.launch {
-            diaryRepository.saveEntry(
-                DiaryEntry(
-                    epochDay = targetEpochDay,
-                    title = title,
-                    content = content,
-                    mood = mood,
-                ),
-            )
+            diaryPersistMutex.withLock {
+                diaryRepository.saveEntry(
+                    DiaryEntry(
+                        epochDay = targetEpochDay,
+                        title = title,
+                        content = content,
+                        mood = mood,
+                    ),
+                )
+            }
             MeworiWidgetProvider.requestUpdate(appContext)
         }
     }
@@ -470,23 +493,27 @@ class DiaryEntryViewModel @Inject constructor(
     fun onDeleteEntry() {
         val epochDay = epochDayFlow.value
         val extraPages = uiState.value.extraPages
+        if (epochDayFlow.value == epochDay) {
+            activePageSlotFlow.value = 0
+        }
         diaryPersistScope.launch {
-            diaryRepository.deleteEntry(epochDay)
-            mediaAttachmentRepository.deleteAttachmentsForPage(epochDay, DIARY_MEDIA_PAGE_INDEX)
-            stickerRepository.deleteStickersForPage(
-                epochDay = epochDay,
-                pageIndex = DIARY_MEDIA_PAGE_INDEX,
-                surfaceType = StickerSurfaceType.DIARY,
-            )
-            extraPages.forEach { extra ->
+            diaryPersistMutex.withLock {
+                diaryRepository.deleteEntry(epochDay)
+                mediaAttachmentRepository.deleteAttachmentsForPage(epochDay, DIARY_MEDIA_PAGE_INDEX)
                 stickerRepository.deleteStickersForPage(
                     epochDay = epochDay,
-                    pageIndex = -(1 + extra.pageIndex),
+                    pageIndex = DIARY_MEDIA_PAGE_INDEX,
                     surfaceType = StickerSurfaceType.DIARY,
                 )
+                extraPages.forEach { extra ->
+                    stickerRepository.deleteStickersForPage(
+                        epochDay = epochDay,
+                        pageIndex = -(1 + extra.pageIndex),
+                        surfaceType = StickerSurfaceType.DIARY,
+                    )
+                }
+                voiceNoteRepository.deleteVoiceNotesForPage(epochDay, DIARY_MEDIA_PAGE_INDEX)
             }
-            voiceNoteRepository.deleteVoiceNotesForPage(epochDay, DIARY_MEDIA_PAGE_INDEX)
-            activePageSlotFlow.value = 0
             MeworiWidgetProvider.requestUpdate(appContext)
         }
     }
@@ -570,6 +597,76 @@ class DiaryEntryViewModel @Inject constructor(
         }
     }
 
+    fun onImportPhotos(uris: List<Uri>, targetEpochDay: Long) {
+        if (uris.isEmpty()) return
+        mediaImportScope.launch {
+            uris.forEach { uri ->
+                val savedPath = LocalPhotoStorage.importNotePhoto(appContext, uri, targetEpochDay) ?: return@forEach
+                try {
+                    mediaAttachmentRepository.addAttachment(
+                        MediaAttachment(
+                            epochDay = targetEpochDay,
+                            pageIndex = DIARY_MEDIA_PAGE_INDEX,
+                            type = MediaType.PHOTO,
+                            filePath = savedPath,
+                        ),
+                    )
+                } catch (t: Throwable) {
+                    LocalPhotoStorage.deleteLocalFiles(appContext, savedPath)
+                    if (t is kotlinx.coroutines.CancellationException) throw t
+                }
+            }
+        }
+    }
+
+    fun onImportVideos(uris: List<Uri>, targetEpochDay: Long) {
+        if (uris.isEmpty()) return
+        mediaImportScope.launch {
+            uris.forEach { uri ->
+                val imported = LocalPhotoStorage.importNoteVideo(appContext, uri, targetEpochDay) ?: return@forEach
+                try {
+                    mediaAttachmentRepository.addAttachment(
+                        MediaAttachment(
+                            epochDay = targetEpochDay,
+                            pageIndex = DIARY_MEDIA_PAGE_INDEX,
+                            type = MediaType.VIDEO,
+                            filePath = imported.first,
+                            thumbnailPath = imported.second,
+                        ),
+                    )
+                } catch (t: Throwable) {
+                    LocalPhotoStorage.deleteLocalFiles(appContext, imported.first, imported.second)
+                    if (t is kotlinx.coroutines.CancellationException) throw t
+                }
+            }
+        }
+    }
+
+    fun onImportVoiceAudios(uris: List<Uri>, targetEpochDay: Long) {
+        if (uris.isEmpty()) return
+        mediaImportScope.launch {
+            uris.forEach { uri ->
+                val title = AlarmSoundPickerHelper.resolveSoundTitle(appContext, uri)
+                val copiedPath = LocalPhotoStorage.importAudioFile(appContext, uri, targetEpochDay) ?: return@forEach
+                try {
+                    val duration = LocalPhotoStorage.extractAudioDurationMillis(copiedPath)
+                    voiceNoteRepository.addVoiceNote(
+                        VoiceNoteItem(
+                            epochDay = targetEpochDay,
+                            pageIndex = DIARY_MEDIA_PAGE_INDEX,
+                            title = title,
+                            filePath = copiedPath,
+                            durationMillis = duration,
+                        ),
+                    )
+                } catch (t: Throwable) {
+                    LocalPhotoStorage.deleteLocalFiles(appContext, copiedPath)
+                    if (t is kotlinx.coroutines.CancellationException) throw t
+                }
+            }
+        }
+    }
+
     fun onUpdateMediaCaption(id: Long, caption: String) {
         viewModelScope.launch {
             mediaAttachmentRepository.updateCaption(id, caption)
@@ -636,14 +733,18 @@ class DiaryEntryViewModel @Inject constructor(
     }
 
     fun onUpdateStickerTransform(sticker: PlacedSticker) {
+        if (deletedStickerIds.contains(sticker.id)) return
         val diarySticker = sticker.copy(surfaceType = StickerSurfaceType.DIARY)
         val seq = stickerWriteSeq.incrementAndGet()
         pendingStickerPreviewFlow.update { it + (diarySticker.id to (seq to diarySticker)) }
         stickerPersistScope.launch {
             var succeeded = false
             try {
-                stickerRepository.saveSticker(diarySticker)
-                succeeded = true
+                stickerPersistMutex.withLock {
+                    if (deletedStickerIds.contains(diarySticker.id)) return@withLock
+                    stickerRepository.saveSticker(diarySticker)
+                    succeeded = true
+                }
             } catch (_: Throwable) {
                 pendingStickerPreviewFlow.update { current ->
                     if (current[diarySticker.id]?.first == seq) current - diarySticker.id else current
@@ -666,9 +767,12 @@ class DiaryEntryViewModel @Inject constructor(
     }
 
     fun onDeleteSticker(id: Long) {
+        deletedStickerIds.add(id)
         pendingStickerPreviewFlow.update { it - id }
         stickerPersistScope.launch {
-            stickerRepository.deleteSticker(id)
+            stickerPersistMutex.withLock {
+                stickerRepository.deleteSticker(id)
+            }
         }
     }
 
@@ -696,11 +800,14 @@ class DiaryEntryViewModel @Inject constructor(
         private val diaryPersistScope = CoroutineScope(
             SupervisorJob() + Dispatchers.IO.limitedParallelism(1),
         )
+        private val diaryPersistMutex = Mutex()
 
         @OptIn(ExperimentalCoroutinesApi::class)
         private val stickerPersistScope = CoroutineScope(
             SupervisorJob() + Dispatchers.IO.limitedParallelism(1),
         )
+        private val stickerPersistMutex = Mutex()
+        private val deletedStickerIds = Collections.synchronizedSet(HashSet<Long>())
 
         private val mediaImportScope = CoroutineScope(
             SupervisorJob() + Dispatchers.IO,

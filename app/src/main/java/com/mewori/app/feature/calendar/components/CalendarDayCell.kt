@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mewori.app.core.util.LocalCalendarSystem
 import com.mewori.app.core.util.MeworiDateFormatter
+import com.mewori.app.data.local.datastore.CalendarSystem
 import com.mewori.app.domain.model.CalendarDay
 import com.mewori.app.ui.theme.MeworiThemeTokens
 
@@ -39,6 +40,7 @@ fun CalendarDayCell(
     showMoodColors: Boolean = true,
     cycleColor: Color? = null,
     fertileColor: Color? = null,
+    calendarSystem: CalendarSystem = LocalCalendarSystem.current,
 ) {
     val colors = MeworiThemeTokens.colors
     val onSelectedColor = MaterialTheme.colorScheme.onPrimary
@@ -99,7 +101,6 @@ fun CalendarDayCell(
         val density = LocalDensity.current
         val fontScale = density.fontScale.coerceAtLeast(1f)
         val clampedScale = fontScale.coerceAtMost(1.35f)
-        val calendarSystem = LocalCalendarSystem.current
         val dayNumber = MeworiDateFormatter.dayOfMonth(day.date, calendarSystem)
         Text(
             text = dayNumber.toString(),

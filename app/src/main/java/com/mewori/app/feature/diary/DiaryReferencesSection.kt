@@ -342,6 +342,8 @@ internal fun DiaryReferencePickerDialog(
         }
     }
 
+    var submitted by remember(currentEpochDay) { mutableStateOf(false) }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.paperSurface,
@@ -502,10 +504,13 @@ internal fun DiaryReferencePickerDialog(
         confirmButton = {
             Button(
                 onClick = {
+                    if (submitted) return@Button
                     val target = selectedEpochDay ?: return@Button
+                    submitted = true
                     onConfirm(target, noteText)
                 },
-                enabled = selectedEpochDay != null &&
+                enabled = !submitted &&
+                    selectedEpochDay != null &&
                     selectedEpochDay != currentEpochDay &&
                     selectedEpochDay !in alreadyLinkedEpochDays,
                 colors = ButtonDefaults.buttonColors(

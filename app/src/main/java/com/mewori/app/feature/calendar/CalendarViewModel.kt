@@ -158,6 +158,24 @@ class CalendarViewModel @Inject constructor(
     private val todayFlow = MutableStateFlow(LocalDate.now())
     private val selectedEpochDayFlow = MutableStateFlow(LocalDate.now().toEpochDay())
 
+    init {
+        viewModelScope.launch {
+            userPreferencesDataStore.preferencesFlow
+                .map { it.calendarSystem }
+                .distinctUntilChanged()
+                .collect { system ->
+                    val previousSystem = activeCalendarSystemFlow.value
+                    activeCalendarSystemFlow.value = system
+                    if (previousSystem != system || displayedMonthFlow.value.calendarSystem != system) {
+                        displayedMonthFlow.value = CalendarMonthKey.fromDate(
+                            LocalDate.ofEpochDay(selectedEpochDayFlow.value),
+                            system,
+                        )
+                    }
+                }
+        }
+    }
+
     private val selectedDayAgendaFlow = selectedEpochDayFlow.flatMapLatest { epochDay ->
         combine(
             taskRepository.observeTasksForDay(epochDay),

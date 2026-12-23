@@ -57,6 +57,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -209,23 +211,16 @@ fun DiaryEntryScreen(
         AssetFontLoader.resolveFontFamily(context, uiState.defaultFontAssetName)
     }
 
+    var pendingPickerEpochDay by rememberSaveable { mutableLongStateOf(uiState.epochDay) }
+
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(20),
     ) { uris ->
         if (uris.isNotEmpty()) {
-            val targetEpochDay = uiState.epochDay
-            scope.launch {
-                uris.forEach { uri ->
-                    val savedPath = LocalPhotoStorage.importNotePhoto(context, uri, targetEpochDay)
-                    if (savedPath != null) {
-                        viewModel.onAddMedia(
-                            targetEpochDay = targetEpochDay,
-                            type = MediaType.PHOTO,
-                            filePath = savedPath,
-                        )
-                    }
-                }
-            }
+            viewModel.onImportPhotos(
+                uris = uris,
+                targetEpochDay = pendingPickerEpochDay,
+            )
         }
     }
 
@@ -233,20 +228,10 @@ fun DiaryEntryScreen(
         contract = ActivityResultContracts.PickMultipleVisualMedia(20),
     ) { uris ->
         if (uris.isNotEmpty()) {
-            val targetEpochDay = uiState.epochDay
-            scope.launch {
-                uris.forEach { uri ->
-                    val imported = LocalPhotoStorage.importNoteVideo(context, uri, targetEpochDay)
-                    if (imported != null) {
-                        viewModel.onAddMedia(
-                            targetEpochDay = targetEpochDay,
-                            type = MediaType.VIDEO,
-                            filePath = imported.first,
-                            thumbnailPath = imported.second,
-                        )
-                    }
-                }
-            }
+            viewModel.onImportVideos(
+                uris = uris,
+                targetEpochDay = pendingPickerEpochDay,
+            )
         }
     }
 
@@ -283,26 +268,10 @@ fun DiaryEntryScreen(
         if (result.resultCode == Activity.RESULT_OK) {
             val uris = AlarmSoundPickerHelper.extractPickedUris(result.data)
             if (uris.isNotEmpty()) {
-                val targetEpochDay = uiState.epochDay
-                scope.launch {
-                    uris.forEach { uri ->
-                        val title = withContext(Dispatchers.IO) {
-                            AlarmSoundPickerHelper.resolveSoundTitle(context, uri)
-                        }
-                        val copiedPath = LocalPhotoStorage.importAudioFile(context, uri, targetEpochDay)
-                        if (copiedPath != null) {
-                            val duration = withContext(Dispatchers.IO) {
-                                LocalPhotoStorage.extractAudioDurationMillis(copiedPath)
-                            }
-                            viewModel.onAddVoiceNote(
-                                targetEpochDay = targetEpochDay,
-                                title = title,
-                                filePath = copiedPath,
-                                durationMillis = duration,
-                            )
-                        }
-                    }
-                }
+                viewModel.onImportVoiceAudios(
+                    uris = uris,
+                    targetEpochDay = pendingPickerEpochDay,
+                )
             }
         }
     }
@@ -434,6 +403,9 @@ fun DiaryEntryScreen(
 
     val activeExtraPage = uiState.activeExtraPage()
     val extraPageKey = activeExtraPage?.let { "${it.epochDay}_${it.pageIndex}" }
+    LaunchedEffect(pageKey, extraPageKey) {
+        focusManager.clearFocus(force = true)
+    }
     val extraDraftHolder = remember(extraPageKey) {
         activeExtraPage?.let { extra ->
             DiaryExtraPageDraftHolder(
@@ -878,26 +850,28 @@ fun DiaryEntryScreen(
                                         color = colors.inkMuted,
                                     )
                                 }
-                                BasicTextField(
-                                    value = localTitle,
-                                    onValueChange = {
-                                        if (uiState.isLoading || isEditingLocked) return@BasicTextField
-                                        hasLocalEdits = true
-                                        localTitle = it
-                                        draftHolder.title = it
-                                        draftHolder.dirty = true
-                                    },
-                                    enabled = !uiState.isLoading,
-                                    readOnly = isEditingLocked,
-                                    singleLine = true,
-                                    textStyle = MaterialTheme.typography.titleMedium.copy(
-                                        fontFamily = activeFontFamily,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = colors.inkPrimary,
-                                    ),
-                                    cursorBrush = SolidColor(colors.sakuraDeep),
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
+                                key(pageKey) {
+                                    BasicTextField(
+                                        value = localTitle,
+                                        onValueChange = {
+                                            if (uiState.isLoading || isEditingLocked) return@BasicTextField
+                                            hasLocalEdits = true
+                                            localTitle = it
+                                            draftHolder.title = it
+                                            draftHolder.dirty = true
+                                        },
+                                        enabled = !uiState.isLoading,
+                                        readOnly = isEditingLocked,
+                                        singleLine = true,
+                                        textStyle = MaterialTheme.typography.titleMedium.copy(
+                                            fontFamily = activeFontFamily,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = colors.inkPrimary,
+                                        ),
+                                        cursorBrush = SolidColor(colors.sakuraDeep),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
                             }
 
                             Box(
@@ -1031,79 +1005,81 @@ fun DiaryEntryScreen(
                                     onTextLayout = { diaryHintLayout = it },
                                 )
                             }
-                            BasicTextField(
-                                value = currentFieldValue,
-                                onValueChange = { updated ->
-                                    if (uiState.isLoading || isEditingLocked) return@BasicTextField
-                                    val previousText = currentFieldValue.text
-                                    val previousSelection = currentFieldValue.selection
-                                    val textChanged = updated.text != previousText
-                                    if (activeExtraPage != null) {
-                                        if (textChanged) {
-                                            extraHasLocalEdits = true
-                                            extraDraftHolder?.content = updated.text
-                                            extraDraftHolder?.dirty = true
+                            key(pageKey, extraPageKey) {
+                                BasicTextField(
+                                    value = currentFieldValue,
+                                    onValueChange = { updated ->
+                                        if (uiState.isLoading || isEditingLocked) return@BasicTextField
+                                        val previousText = currentFieldValue.text
+                                        val previousSelection = currentFieldValue.selection
+                                        val textChanged = updated.text != previousText
+                                        if (activeExtraPage != null) {
+                                            if (textChanged) {
+                                                extraHasLocalEdits = true
+                                                extraDraftHolder?.content = updated.text
+                                                extraDraftHolder?.dirty = true
+                                            }
+                                            extraContentValue = updated
+                                        } else {
+                                            if (textChanged) {
+                                                hasLocalEdits = true
+                                                draftHolder.content = updated.text
+                                                draftHolder.dirty = true
+                                            }
+                                            localContentValue = updated
                                         }
-                                        extraContentValue = updated
-                                    } else {
-                                        if (textChanged) {
-                                            hasLocalEdits = true
-                                            draftHolder.content = updated.text
-                                            draftHolder.dirty = true
-                                        }
-                                        localContentValue = updated
-                                    }
 
-                                    if (textChanged && updated.selection.collapsed) {
-                                        diaryPendingEditScroll = true
-                                        diaryTextLayout?.let { layout ->
-                                            if (updated.text.length <= layout.layoutInput.text.length) {
+                                        if (textChanged && updated.selection.collapsed) {
+                                            diaryPendingEditScroll = true
+                                            diaryTextLayout?.let { layout ->
+                                                if (updated.text.length <= layout.layoutInput.text.length) {
+                                                    bringDiaryOffsetIntoView(
+                                                        layout = layout,
+                                                        offset = updated.selection.end,
+                                                        topMarginPx = 0f,
+                                                        bottomMarginPx = extraBottomPx,
+                                                    )
+                                                    diaryPendingEditScroll = false
+                                                }
+                                            }
+                                        } else if (!textChanged && updated.selection != previousSelection && !updated.selection.collapsed) {
+                                            diaryTextLayout?.let { layout ->
+                                                val activeOffset = if (updated.selection.start != previousSelection.start) {
+                                                    updated.selection.start
+                                                } else {
+                                                    updated.selection.end
+                                                }
                                                 bringDiaryOffsetIntoView(
                                                     layout = layout,
-                                                    offset = updated.selection.end,
-                                                    topMarginPx = 0f,
-                                                    bottomMarginPx = extraBottomPx,
+                                                    offset = activeOffset,
+                                                    topMarginPx = selectionEdgeMarginPx,
+                                                    bottomMarginPx = selectionEdgeMarginPx,
                                                 )
-                                                diaryPendingEditScroll = false
                                             }
                                         }
-                                    } else if (!textChanged && updated.selection != previousSelection && !updated.selection.collapsed) {
-                                        diaryTextLayout?.let { layout ->
-                                            val activeOffset = if (updated.selection.start != previousSelection.start) {
-                                                updated.selection.start
-                                            } else {
-                                                updated.selection.end
-                                            }
+                                    },
+                                    textStyle = diaryAlignedStyle,
+                                    enabled = !uiState.isLoading,
+                                    readOnly = isEditingLocked,
+                                    cursorBrush = SolidColor(colors.sakuraDeep),
+                                    onTextLayout = { layout ->
+                                        diaryTextLayout = layout
+                                        if (diaryPendingEditScroll && currentFieldValue.selection.collapsed) {
+                                            diaryPendingEditScroll = false
                                             bringDiaryOffsetIntoView(
                                                 layout = layout,
-                                                offset = activeOffset,
-                                                topMarginPx = selectionEdgeMarginPx,
-                                                bottomMarginPx = selectionEdgeMarginPx,
+                                                offset = currentFieldValue.selection.end,
+                                                topMarginPx = 0f,
+                                                bottomMarginPx = extraBottomPx,
                                             )
                                         }
-                                    }
-                                },
-                                textStyle = diaryAlignedStyle,
-                                enabled = !uiState.isLoading,
-                                readOnly = isEditingLocked,
-                                cursorBrush = SolidColor(colors.sakuraDeep),
-                                onTextLayout = { layout ->
-                                    diaryTextLayout = layout
-                                    if (diaryPendingEditScroll && currentFieldValue.selection.collapsed) {
-                                        diaryPendingEditScroll = false
-                                        bringDiaryOffsetIntoView(
-                                            layout = layout,
-                                            offset = currentFieldValue.selection.end,
-                                            topMarginPx = 0f,
-                                            bottomMarginPx = extraBottomPx,
-                                        )
-                                    }
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 238.dp)
-                                    .bringIntoViewRequester(diaryBringIntoViewRequester),
-                            )
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 238.dp)
+                                        .bringIntoViewRequester(diaryBringIntoViewRequester),
+                                )
+                            }
                         }
 
                         Row(
@@ -1220,14 +1196,20 @@ fun DiaryEntryScreen(
                     MediaAttachmentsSection(
                         attachments = uiState.mediaAttachments,
                         onPickPhoto = {
-                            photoPickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                            )
+                            pendingPickerEpochDay = uiState.epochDay
+                            runCatching {
+                                photoPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                )
+                            }
                         },
                         onPickVideo = {
-                            videoPickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly),
-                            )
+                            pendingPickerEpochDay = uiState.epochDay
+                            runCatching {
+                                videoPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly),
+                                )
+                            }
                         },
                         onCapturePhoto = {
                             cameraController.launch(
@@ -1282,9 +1264,12 @@ fun DiaryEntryScreen(
                             }
                         },
                         onAttachAudioFile = {
-                            voiceAudioPickerLauncher.launch(
-                                AlarmSoundPickerHelper.buildSafAudioPickerIntent(allowMultiple = true),
-                            )
+                            pendingPickerEpochDay = uiState.epochDay
+                            runCatching {
+                                voiceAudioPickerLauncher.launch(
+                                    AlarmSoundPickerHelper.buildSafAudioPickerIntent(allowMultiple = true),
+                                )
+                            }
                         },
                         onTogglePlay = { item ->
                             if (playingVoiceNoteId == item.id) {

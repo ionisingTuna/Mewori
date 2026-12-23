@@ -63,6 +63,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import com.mewori.app.core.util.LocalIsAppLocked
+import com.mewori.app.ui.components.ObserveMidnightDateChange
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -111,6 +113,7 @@ fun CalendarScreen(
     val fertileColor = Color(uiState.fertileColorArgb)
 
     val pageTurnSoundPlayer = remember(context) { PageTurnSoundPlayer.get(context) }
+    val isAppLocked = LocalIsAppLocked.current
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -121,6 +124,7 @@ fun CalendarScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+    ObserveMidnightDateChange(onDateChanged = viewModel::onRefreshToday)
 
     fun switchMonthPrevious() {
         if (uiState.pageTurnSoundEnabled) pageTurnSoundPlayer.play()
@@ -333,6 +337,7 @@ fun CalendarScreen(
                                             },
                                             cycleColor = cycleColor,
                                             fertileColor = fertileColor,
+                                            calendarSystem = targetMonth.calendarSystem,
                                             modifier = Modifier.weight(1f),
                                         )
                                     }
@@ -602,7 +607,7 @@ fun CalendarScreen(
         }
     }
 
-    if (uiState.showOnboarding) {
+    if (uiState.showOnboarding && !isAppLocked) {
         WelcomeProfileDialog(
             onComplete = { enableCycleTracking ->
                 viewModel.onCompleteOnboarding(enableCycleTracking = enableCycleTracking)

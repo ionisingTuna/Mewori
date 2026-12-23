@@ -154,6 +154,7 @@ fun UpcomingEventsScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+    com.mewori.app.ui.components.ObserveMidnightDateChange(onDateChanged = viewModel::onRefreshToday)
 
     var showPeriodDatePicker by remember { mutableStateOf(false) }
     var showPermissionDialog by remember { mutableStateOf(false) }
