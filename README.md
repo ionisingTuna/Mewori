@@ -28,6 +28,10 @@
   <a href="https://github.com/tempestian/Mewori/discussions">Discussions</a>
 </p>
 
+<p align="center">
+  <a href="assets/promo.mp4">Watch the 8-second promo video</a>
+</p>
+
 ---
 
 ## Screenshots
